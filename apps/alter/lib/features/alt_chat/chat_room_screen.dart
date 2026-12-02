@@ -106,12 +106,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (ok == true && edited.isNotEmpty) await _act(() async => _notices(await chatApi.sendDraft(m.id, content: edited)));
   }
 
-  /// Adds `@handle ` at the cursor (replacing a half-typed `@…`).
+  /// Adds `@handle ` at the end (replacing a half-typed `@…`). With no handle (the @ button) it adds a bare `@`,
+  /// so the suggestions open.
   void _tag(String handle) {
     final t = _text.text;
     final at = t.lastIndexOf('@');
     final base = at >= 0 && !t.substring(at).contains(' ') ? t.substring(0, at) : (t.isEmpty || t.endsWith(' ') ? t : '$t ');
-    _text.text = '$base@$handle ';
+    _text.text = handle.isEmpty ? '$base@' : '$base@$handle ';
     _text.selection = TextSelection.collapsed(offset: _text.text.length);
   }
 

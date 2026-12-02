@@ -30,7 +30,10 @@ class ChatSummary {
     final last = j['last'] as Map?;
     if (last == null) return null;
     final by = last['byAi'] as String?;
-    return by == null ? last['content'] as String : '✦ $by: ${last['content']}';
+    final text = by == null ? last['content'] as String : '✦ $by: ${last['content']}';
+    // A preview, like any messenger's list: about two lines.
+    final flat = text.replaceAll(RegExp(r'\s+'), ' ');
+    return flat.length <= 90 ? flat : '${flat.substring(0, 88).trimRight()}…';
   }
 
   int get unread => (j['unread'] as num?)?.toInt() ?? 0;
