@@ -21,7 +21,7 @@ export const DEMO_PEOPLE = [
   { key: 'sara', email: 'sara@demo.alt', handle: 'sara', name: 'Sara Malik', role: 'Creator · AI still a draft; subscribes to Calm Coach on ALTAR' },
 ];
 
-const CONSENTS = { persona_training: true, third_party_processing: true, public_deployment: true, interaction_learning: true };
+export const CONSENTS = { persona_training: true, third_party_processing: true, public_deployment: true, interaction_learning: true };
 
 // ---------------------------------------------------------------- pictures
 
@@ -83,7 +83,7 @@ function orbPng(light, deep, back) {
 // ---------------------------------------------------------------- the seed
 
 /** The public-API helpers the seed uses, bound to one gateway. */
-function demoClient(gateway) {
+export function demoClient(gateway) {
   const call = async (method, path, token, body, { allow = [] } = {}, attempt = 0) => {
     const res = await fetch(gateway + path, {
       method,
@@ -137,7 +137,7 @@ function demoClient(gateway) {
 
   /** Creates an AI in ALTER and, unless `draft`, takes it all the way to a minted identity token. */
   async function makeAi(token, spec) {
-    const ai = (await call('POST', '/core/ais', token, { name: spec.name, handle: spec.handle, description: spec.bio, category: spec.category, royaltyBps: spec.royaltyBps, onboarding: spec.onboarding, consents: CONSENTS })).data;
+    const ai = (await call('POST', '/core/ais', token, { name: spec.name, handle: spec.handle, description: spec.bio, category: spec.category, royaltyBps: spec.royaltyBps, onboarding: spec.onboarding, persona: spec.persona, consents: CONSENTS })).data;
     for (const d of spec.data) await call('POST', `/core/ais/${ai.id}/datasets`, token, d);
     for (const m of spec.memories ?? []) await call('POST', `/core/ais/${ai.id}/memories`, token, { content: m });
     if (spec.draft) return ai;
