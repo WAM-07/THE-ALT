@@ -4,11 +4,17 @@ What the adapter should learn:
   - how the owner writes   -> their own messages and "communication style" items (`samples`)
   - what the owner knows   -> their documents (`documents`), in passages
   - what is true about them -> their approved memories (`memories`)
+  - how they converse       -> dialogue found in their documents: speeches in a play ("HAMLET." on its own
+                               line) or quoted lines in neighbouring paragraphs of prose; each line becomes
+                               the prompt and the reply that follows it becomes the answer. This is what lets a
+                               showcase AI trained on a writer's public-domain works talk in their voice.
 Every example starts with a short system prompt naming the AI, as ALT Core's persona engine does.
 """
 from __future__ import annotations
 
+import os
 import random
+import re
 
 VOICE_PROMPTS = [
     "Say something in your own words.",
@@ -18,7 +24,15 @@ VOICE_PROMPTS = [
     "Write a short message, in your style.",
 ]
 MEMORY_PROMPTS = ["What do you know about me?", "Tell me something about yourself.", "What should I remember about you?"]
-MAX_EXAMPLES = 2000
+MAX_EXAMPLES = int(os.environ.get("TRAINER_MAX_EXAMPLES", "2000"))
+# Dialogue pairs per document, and how long each side may be (characters).
+MAX_DIALOGUE_PER_DOC = int(os.environ.get("TRAINER_MAX_DIALOGUE_PER_DOC", "600"))
+DIALOGUE_MIN, DIALOGUE_MAX = 20, 700
+
+SPEAKER = re.compile(r"^([A-Z][A-Z .'\-]{0,40})\.\s*$")
+STAGE = re.compile(r"\[_?[^\]]*_?\]")
+STAGE_LINE = re.compile(r"^(Enter|Exit|Exeunt|Re-enter|Flourish|Alarum)")
+QUOTE = re.compile(r"[“\"]([^”\"]{2,})[”\"]")
 
 
 def system_prompt(data: dict) -> str:
@@ -58,6 +72,53 @@ def passages(text: str, size: int = 800) -> list[str]:
     return out
 
 
+def _clean(text: str) -> str:
+    text = STAGE.sub("", text).replace("_", "")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def play_speeches(text: str) -> list[tuple[str, str]]:
+    """(speaker, speech) in order, for text in play format: a speaker's name in capitals on its own line."""
+    speeches: list[tuple[str, str]] = []
+    speaker: str | None = None
+    lines: list[str] = []
+    for raw in text.splitlines():
+        m = SPEAKER.match(raw.strip())
+        if m and raw == raw.lstrip():
+            if speaker and lines:
+                speeches.append((speaker, _clean(" ".join(lines))))
+            speaker, lines = m.group(1).strip(), []
+        elif speaker is not None:
+            if raw.strip().startswith(("ACT ", "SCENE ")):
+                if lines:
+                    speeches.append((speaker, _clean(" ".join(lines))))
+                speaker, lines = None, []
+            elif raw.strip() and not STAGE_LINE.match(raw.strip()):
+                lines.append(raw.strip())
+    if speaker and lines:
+        speeches.append((speaker, _clean(" ".join(lines))))
+    return [(who, said) for who, said in speeches if said]
+
+
+def prose_exchanges(text: str) -> list[tuple[str, str]]:
+    """Neighbouring paragraphs that both contain quoted speech: (what was said, the reply)."""
+    paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\r?\n\s*\r?\n", text) if p.strip()]
+    said = [" ".join(QUOTE.findall(p)) for p in paras]
+    return [(said[i], said[i + 1]) for i in range(len(paras) - 1) if said[i] and said[i + 1]]
+
+
+def dialogue_pairs(text: str) -> list[tuple[str, str]]:
+    """Prompt/reply pairs from a play (consecutive speeches by different speakers) or from prose dialogue."""
+    def fit(pairs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        return [(q, a) for q, a in pairs if DIALOGUE_MIN <= len(q) <= DIALOGUE_MAX and DIALOGUE_MIN <= len(a) <= DIALOGUE_MAX]
+
+    speeches = play_speeches(text)
+    play = fit([(a[1], b[1]) for a, b in zip(speeches, speeches[1:]) if a[0] != b[0]])
+    prose = fit(prose_exchanges(text))
+    # A novel has a few capitalised headings ("CHAPTER II."), a play has hundreds of speakers: keep the richer reading.
+    return play if len(play) >= len(prose) else prose
+
+
 def build_examples(data: dict, seed: int = 7) -> list[list[dict]]:
     """Chat examples [{role, content}, ...] ending with the assistant turn the model learns."""
     rnd = random.Random(seed)
@@ -68,6 +129,11 @@ def build_examples(data: dict, seed: int = 7) -> list[list[dict]]:
             examples.append([system, {"role": "user", "content": rnd.choice(VOICE_PROMPTS)}, {"role": "assistant", "content": sample.strip()}])
     for doc in data.get("documents") or []:
         title = (doc.get("title") or "your notes").strip()
+        pairs = dialogue_pairs(doc.get("text") or "")
+        if len(pairs) > MAX_DIALOGUE_PER_DOC:
+            pairs = rnd.sample(pairs, MAX_DIALOGUE_PER_DOC)
+        for q, a in pairs:
+            examples.append([system, {"role": "user", "content": q}, {"role": "assistant", "content": a}])
         parts = passages(doc.get("text") or "")
         for i, part in enumerate(parts):
             ask = f"What do your notes on {title} say?" if len(parts) == 1 else f"What do your notes on {title} say (part {i + 1} of {len(parts)})?"

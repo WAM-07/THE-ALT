@@ -159,5 +159,79 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(json.loads(fail[0][3]), {"code": "RUNTIMEERROR", "message": "CUDA out of memory"})
 
 
+
+PLAY = """ACT I
+
+SCENE I. A room.
+
+Enter Hamlet and Horatio.
+
+HAMLET.
+Horatio, my good friend, what brings you here from Wittenberg?
+
+HORATIO.
+My lord, I came to see your father's funeral.
+
+HAMLET.
+[_Aside._] I pray thee do not mock me, fellow student.
+I think it was to see my mother's wedding.
+
+HORATIO.
+Indeed, my lord, it followed hard upon.
+"""
+
+NOVEL = """Chapter 1
+
+“My dear Mr. Bennet,” said his lady to him one day, “have you heard that Netherfield Park is let at last?”
+
+Mr. Bennet replied that he had not.
+
+“But it is,” returned she; “for Mrs. Long has just been here, and she told me all about it.”
+
+“Do you not want to know who has taken it?” cried his wife impatiently.
+"""
+
+
+class DialogueTests(unittest.TestCase):
+    """Showcase AIs (owner, 2026-12-02): dialogue in a writer's works becomes prompt/reply pairs."""
+
+    def test_a_play_gives_consecutive_speeches_without_stage_directions(self):
+        from dataset import dialogue_pairs, play_speeches
+
+        speeches = play_speeches(PLAY)
+        self.assertEqual([who for who, _ in speeches], ["HAMLET", "HORATIO", "HAMLET", "HORATIO"])
+        self.assertNotIn("Aside", speeches[2][1])
+        self.assertNotIn("Enter", " ".join(s for _, s in speeches))
+        pairs = dialogue_pairs(PLAY)
+        self.assertEqual(pairs[0], ("Horatio, my good friend, what brings you here from Wittenberg?", "My lord, I came to see your father's funeral."))
+        self.assertEqual(len(pairs), 3)
+
+    def test_prose_gives_neighbouring_quoted_lines(self):
+        from dataset import dialogue_pairs
+
+        pairs = dialogue_pairs(NOVEL)
+        self.assertEqual(pairs, [("But it is, for Mrs. Long has just been here, and she told me all about it.", "Do you not want to know who has taken it?")])
+
+    def test_documents_with_dialogue_become_conversation_examples(self):
+        from dataset import build_examples
+
+        examples = build_examples({"ai": {"name": "The Bard"}, "documents": [{"title": "Hamlet", "text": PLAY}]})
+        replies = [e[2]["content"] for e in examples]
+        self.assertIn("My lord, I came to see your father's funeral.", replies)
+        self.assertTrue(all(e[0]["content"].startswith("You are The Bard") for e in examples))
+
+
+class ShowcasePrepTests(unittest.TestCase):
+    def test_gutenberg_header_and_footer_are_removed_and_parts_respect_the_limit(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "showcase"))
+        from prepare_showcase import body, parts
+
+        book = "licence words\n*** START OF THE PROJECT GUTENBERG EBOOK X ***\nThe text.\n*** END OF THE PROJECT GUTENBERG EBOOK X ***\nmore licence"
+        self.assertEqual(body(book), "The text.")
+        pieces = parts("\n\n".join(["word " * 30] * 50), size=500)
+        self.assertTrue(all(len(p) <= 500 for p in pieces))
+        self.assertEqual(sum(p.count("word") for p in pieces), 1500)
+
+
 if __name__ == "__main__":
     unittest.main()

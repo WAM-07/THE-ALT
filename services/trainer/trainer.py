@@ -4,8 +4,9 @@
     python trainer.py --once         take one waiting training, if any, and train it
     python trainer.py                keep taking trainings (checks every POLL_SECONDS)
 
-Settings (environment or the repository's .env): CORE_URL (default http://127.0.0.1:4000),
-INTERNAL_SERVICE_KEY (the same as ALT Core's), TRAINER_NAME, TRAINER_BASE_MODEL, TRAINER_EPOCHS,
+Settings (environment, this folder's .env, or the repository's .env): CORE_URL (default
+http://127.0.0.1:4000), INTERNAL_SERVICE_KEY (the same as ALT Core's), TRAINER_NAME, TRAINER_BASE_MODEL,
+TRAINER_EPOCHS, TRAINER_MAX_LENGTH (tokens per example, default 1024), TRAINER_MAX_EXAMPLES (default 2000),
 POLL_SECONDS. ALT Core must run with TRAINING_MODE=trainer, or it simulates trainings itself.
 
 The owner's data lives only in memory and a temporary folder while one training runs; the folder is
@@ -31,16 +32,18 @@ TrainFn = Callable[[list, str, TrainConfig, Callable[[int, int, float | None], N
 
 
 def load_env_file() -> None:
-    """Reads the repository's .env (two folders up) for anything not already set."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".env")
-    if not os.path.exists(path):
-        return
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                key, value = line.split("=", 1)
-                os.environ.setdefault(key.strip(), value.strip().strip('"'))
+    """Reads the trainer's own .env (for a machine that has only this folder, e.g. a home GPU PC), then the
+    repository's .env (two folders up), for anything not already set."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, ".env"), os.path.join(here, "..", "..", ".env")):
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, value = line.split("=", 1)
+                    os.environ.setdefault(key.strip(), value.strip().strip('"'))
 
 
 def run_once(client: AltTrainerClient, cfg: TrainConfig, train: TrainFn = train_adapter, log=print) -> str | None:
@@ -136,6 +139,7 @@ def main() -> int:
     cfg = TrainConfig(
         base_model=os.environ.get("TRAINER_BASE_MODEL", TrainConfig.base_model),
         epochs=float(os.environ.get("TRAINER_EPOCHS", TrainConfig.epochs)),
+        max_length=int(os.environ.get("TRAINER_MAX_LENGTH", TrainConfig.max_length)),
     )
     poll = float(os.environ.get("POLL_SECONDS", "15"))
     while True:
