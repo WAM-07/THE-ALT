@@ -3,6 +3,8 @@
 The live status of The ALT Ecosystem. Update this whenever work lands. The design is in `ROADMAP.md`; rules for agents are in `AGENTS.md`; the owner's own tasks, step by step, are in `docs/owner-guide.md`.
 
 > **Where things stand now: see "Road to 100%" below (overview table first).** The sections in between are the history of the 60% sprint (2026-10-11 to 10-20), kept for the report.
+>
+> **Final evaluation pack (2026-12-02):** what is done and left, in two views (our plan and the 18 modules): `docs/final/status-breakdown.md`; deployment for testing and team training: `docs/final/deployment-plan.md`; the RTX 3070 as a training machine: `docs/final/gpu-training-plan.md`; showcase AIs and the team chat demo: `docs/final/showcase-ais.md`. The report (submission draft, 150 pages) and the viva preparation guide are in `docs/fyp/reports/SDS 100%/` (git-ignored, with the university documents); their build scripts are in its `build/` folder (`python build_final.py`, then `wordfix.ps1`).
 
 **Sprint:** 7 days, starting 2026-10-11. Target: 12+ complete modules, all running from `npm run dev`.
 
@@ -20,8 +22,8 @@ The live status of The ALT Ecosystem. Update this whenever work lands. The desig
 
 ```bash
 npm install
-npm test                        # contracts 42 · core 151 · gateway 10 · altera-api 25 · altar-api 6 (real PostgreSQL and a real local chain)
-cd services/trainer && python -m unittest discover -s tests   # 5 tests, no GPU needed
+npm test                        # contracts 42 · core 155 · gateway 10 · altera-api 25 · altar-api 6 (real PostgreSQL and a real local chain)
+cd services/trainer && python -m unittest discover -s tests   # 9 tests, no GPU needed
 cd packages/alt_account && C:\flutter\bin\flutter test    # 26 tests
 cd apps/altera && C:\flutter\bin\flutter test             # app boots signed out → onboarding
 cd apps/alter  && C:\flutter\bin\flutter test             # boots signed out → sign-in; tag editor, avatar, offline screen
@@ -571,7 +573,7 @@ Work one step at a time, then stop for the owner's review before starting the ne
 
 ## Road to 100% (owner, 2026-10-28: "complete the 100% of the project")
 
-**Updated 2026-11-03.** One reviewed step at a time. ✅ done · 🟡 partly done · ⛔ waiting for the owner (see `docs/owner-guide.md` for exactly how). Every step below lists what was built, where, how it is tested and what is left.
+**Updated 2026-12-02.** One reviewed step at a time. ✅ done · 🟡 partly done · ⛔ waiting for the owner (see `docs/owner-guide.md` for exactly how). Every step below lists what was built, where, how it is tested and what is left.
 
 ### Overview
 
@@ -580,7 +582,7 @@ Work one step at a time, then stop for the owner's review before starting the ne
 | S1 | Hardening: bugs, foreign keys, report unit tests, 100% contract coverage, CI | ✅ 2026-10-28 | – |
 | – | ALTERA keyboard fix | ✅ 2026-10-28 | Owner: check on the Xiaomi phone (guide §B1) |
 | S2 | Engine slot and training gate (only trained AIs are verified) | ✅ 2026-10-28 | – |
-| S3 | The real trainer (QLoRA) and adapter inference | 🟡 code done 2026-11-03, not yet run on a GPU | Owner: set up the RTX 3070 and run it (guide §A1); then I check the first real training |
+| S3 | The real trainer (QLoRA) and adapter inference | 🟡 code done 2026-11-03; learns dialogue from documents 2026-12-02; not yet run on a GPU | Owner: set up the RTX 3070 (guide §A1, plan `docs/final/gpu-training-plan.md`); then I fill Table 4.10 of the report |
 | S4 | Readiness, approval loop, ALTER Readiness screen | ✅ 2026-10-28 | Owner: confirm the defaults (guide §D1); each member writes questions (guide §C1) |
 | S5 | Bring a trained AI: adapter upload | ✅ 2026-10-28 | Company endpoints on hold (owner, 2026-10-29) |
 | S6 | M7 Health Score | ✅ 2026-10-28 | Owner: confirm weights (guide §D1) |
@@ -589,13 +591,16 @@ Work one step at a time, then stop for the owner's review before starting the ne
 | S9 | M2 notification settings and digests ✅, M6 version diff ✅; push; Pinata | 🟡 | ⛔ Firebase (guide §A3), Pinata (guide §A5) |
 | S10 | Remaining features of presented modules | 🟡 see the list in S10 below | ⛔ auctions/licences (guide §D2), Google sign-in (guide §A4), Urdu data (guide §C2) |
 | S11 | Polygon Amoy, production hosting | ⛔ | Owner: wallets and RPC (guide §A6), a server (guide §A7) |
-| S12 | The 100% report | ⬜ not started | After S3 runs for real; owner: writing review, Turnitin (guide §E) |
+| S12 | The 100% report | 🟡 submission draft and viva guide written 2026-12-02 | Yellow "TO FILL" marks: training results (after S3), 8 new screenshots, final deployment; owner: writing review, Turnitin (guide §E) |
 | – | AI-to-AI messages (owner's request) | ✅ 2026-10-29 | Optional later: show them in ALTERA too |
 | – | Conditional posts (beta) | ✅ 2026-10-29 | Optional later: an automatic outcome source |
 | – | Demo AIs labelled "demo" | ✅ 2026-10-29 | The saved demo stays unlabelled until a fresh demo |
 | – | Dependencies (Next.js critical fix) | ✅ 2026-10-29 | Hardhat tooling advisories need a Hardhat major upgrade (later) |
+| – | **ALT Chat**: WhatsApp-like messages by username in ALTER (Messages tab), @-tagging your AI, their AI or the person; your AI messages someone for you; per-AI **Auto / Permission** mode | ✅ 2026-12-02 | Owner: try it on two phones (guide §B3). Temporary home in ALTER, as asked |
+| – | Team profiles (Soban, Tayyab) and AIs with project context; writer AIs (The Bard, Miss Austen, 221B, Wilde Wit) on public-domain works | ✅ 2026-12-02, in the saved demo (backups below) | Owner: check the showcase (guide §B3); then it is official. Real QLoRA for the writers after S3 |
+| – | `npm run dev`/`demo` could not start the web apps after the Next.js update; Next.js 16.4.6 | ✅ 2026-12-02 | – |
 
-**Tests (2026-11-03):** backend 234 (Core 151, contracts 42, ALTERA 25, gateway 10, ALTAR 6) · Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) · trainer 5 (Python, no GPU) = **273**, all passing. CI on GitHub runs all of them on every push (first green run 2026-10-28).
+**Tests (2026-12-02):** backend 238 (Core 155, contracts 42, ALTERA 25, gateway 10, ALTAR 6) · Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) · trainer 9 (Python, no GPU) = **281**, all passing. CI on GitHub runs all of them on every push (first green run 2026-10-28).
 
 ### S1 Hardening ✅ (2026-10-28)
 - ALTERA block/unblock bug fixed: `actingProfileId` in `services/altera-api/src/routes/profiles.js`; `blocker_id` must be the caller or one of their own AIs (else 403 `NOT_YOUR_PROFILE`); the profile page's block status uses the same check.
@@ -664,20 +669,32 @@ The frosted bottom bar hides while the keyboard is open (`apps/altera/lib/screen
 ### S11 Public network and production ⛔
 Polygon Amoy deployment and verification (guide §A6), Pinata (§A5), a server with HTTPS, backups and monitoring (§A7). The beta server (friend's AWS, 2026-10-20) has expired: it no longer answers (checked 2026-10-29).
 
-### S12 The 100% report ⬜
-Chapters 4 and 5 for all 18 modules, the full test results above, the ML and training evaluations (`docs/report-log/`). Starts after S3 has run for real.
+### S12 The 100% report 🟡 (2026-12-02)
+`docs/fyp/reports/SDS 100%/`: **Final Report 100% - submission draft** (.docx and .pdf, 150 pages, the template's chapters 1 to 8: Chapter 4 and 5 now cover all 18 modules, seven algorithms, five ML models with their measured results, 281 tests in unit, functional, business-rule and integration tables) and **Viva Preparation - Final Evaluation** (.docx/.pdf/.md: every result, what it tells and how it was obtained; demo script; questions and answers per module and per person).
+Built by `build/build_final.py` from the 60% pipeline (same template package and formatting rules). The data dictionary is generated from the current migrations; the UML diagrams are the design's (rendered for the 60% report; the PlantUML renderer could not be downloaded in this session). Still to fill (yellow): Table 4.10 training runs and the Bard comparison (after S3), adapter latency, 8 screenshots of the new screens (training, readiness, health, creator panel, AI messages, Command Centre AIs; the emulator's GPU corrupts large titles), the final deployment, and the Turnitin report (Chapter 8).
+
+### ALT Chat ✅ (2026-12-02, owner's request)
+- Backend: `core/0021_alt_chat.sql` (`alt_chats`, `alt_chat_messages`, `alt_chat_reads`, `personal_ais.chat_mode`), `modules/chat/chats.ts`, `routes/chats.ts` (`/chats`, `/chats/people`, `/chats/:id`, `/chats/:id/messages`, `/chats/messages/:id/send`, `PUT /ais/:id/chat-mode`). Persona channels `chat_tag` and `chat_relay`; the owner's AI chat gets recent chat messages it took part in as information (`chatContext`).
+- Rules: verified AIs only; every message moderated; an AI answers only the message that tagged it, and a relayed question to another AI is answered once (one hop, no loops); 50 AI chat messages per AI per day; permission mode (default) keeps everything an AI writes as a draft only its owner sees; auto sends directly; AI messages audited (who, never the words); notifications: the first unread message, every tag, every draft to review.
+- ALTER: Messages tab (`features/alt_chat`), chat room with the @ picker, drafts with Send / Edit / Discard, the mode pill in the header and a switch in the AI profile. Tested on the emulator against the live model: Wamiq's AI asked Soban, Soban tagged his AI, which answered from his approved memories; Tayyab's AI (permission) drafted and he was notified.
+- Tests: `chats.test.ts` (4).
+
+### Showcase ✅ (2026-12-02, owner's request)
+- `scripts/seed-showcase.mjs` (through the API, like the demo story): Soban and Tayyab (`soban@`, `tayyab@demo.alt`) with verified AIs that know their modules and status; Wamiq's AI retrained to v3 with his part; seeded ALT Chat; four writer AIs on public-domain works owned by `library@demo.alt` (The Bard `@the.bard`, Miss Austen `@miss.austen`, 221B `@baker.street`, Wilde Wit `@wilde.wit`); all labelled demo. Material: `services/trainer/showcase/prepare_showcase.py` (Project Gutenberg, mirror fallbacks) → `.data/showcase/`.
+- **Backups of the saved demo:** before the showcase `.data/backups/demo-before-showcase-2026-12-02`; the clean showcase `.data/backups/demo-showcase-2026-12-02` (the saved demo was restored to it after testing, so no test messages remain). Restore = stop `npm run demo`, copy `postgres`, `uploads`, `demo-chain.json(l)` back into `.data/`.
 
 ### The owner's tasks
 Everything only the owner can do, with exact steps, is in **`docs/owner-guide.md`**: A accounts and keys (GPU, Firebase, Google, Pinata, Amoy, a server, the old Groq key), B checks on the phone, C data (evaluation questions, Urdu), D decisions (defaults, auctions, the saved demo), E the report.
 
 ### New settings since 2026-10-28 (all in `.env.example`)
-`TRAINING_MODE` (simulated | trainer), `TRAINING_SIMULATED_SECONDS`, `ADAPTER_INFERENCE_URL`, `CLEARANCE_MIN_EVAL_ITEMS`, `CLEARANCE_MIN_READINESS`, `DEPLOY_REVIEW`; the trainer's own: `CORE_URL`, `TRAINER_NAME`, `TRAINER_BASE_MODEL`, `TRAINER_EPOCHS`, `POLL_SECONDS`, `ADAPTER_CACHE`.
+`TRAINING_MODE` (simulated | trainer), `TRAINING_SIMULATED_SECONDS`, `ADAPTER_INFERENCE_URL`, `CLEARANCE_MIN_EVAL_ITEMS`, `CLEARANCE_MIN_READINESS`, `DEPLOY_REVIEW`; the trainer's own (environment, `services/trainer/.env` or the root `.env`): `CORE_URL`, `TRAINER_NAME`, `TRAINER_BASE_MODEL`, `TRAINER_EPOCHS`, `TRAINER_MAX_LENGTH`, `TRAINER_MAX_EXAMPLES`, `TRAINER_MAX_DIALOGUE_PER_DOC`, `POLL_SECONDS`, `ADAPTER_CACHE`.
 
 ## Known bugs (found 2026-10-21; both fixed 2026-10-28 in S1 above, kept here for the record)
 - **ALTERA block/unblock trusts a client-sent id (security).** `POST` and `DELETE /profiles/:id/block` in `services/altera-api/src/routes/profiles.js` (around lines 439 and 464) use `req.query.blocker_id || req.userId` without checking that `blocker_id` is the caller or one of the caller's own AI profiles (the follow route in `routes/follows.js` does check this). Any signed-in person could block or unblock in another profile's name and, because blocking also deletes follows both ways, remove the follows between any two profiles. Fix: accept `blocker_id` only if it equals `req.userId` or is an `ai_profiles.id` with `user_id = req.userId` (403 otherwise), plus an ALTERA test.
 - **Missing foreign keys from ALTERA's original schema** (found while showing the ERD in pgAdmin): `altera.comments.user_id` and `altera.likes.user_id` (should reference `core.users`), `altera.messages.conversation_id` (stored as text; should reference `altera.conversations`), `altera.conversations.last_message_id` (should reference `altera.messages`). The API fills them correctly, but the database doesn't enforce them. Fix: a new ALTERA migration that first checks for orphaned rows, then adds the keys. (Columns that may point to a person *or* an AI, such as `follows`, `blocks` and the `*_profile_id` columns, can't have a single foreign key by design.)
 
-## Dependencies (checked 2026-10-29)
+## Dependencies (checked 2026-12-02)
+- 2026-12-02: Next.js 16.4.3 → **16.4.6** (five advisories) and `npm audit fix` (engine.io). Left: `ws` inside viem and `uuid` (breaking upgrades), `glob`/`minimatch` in development tooling.
 - Next.js 16.4.0 → **16.4.3** in both websites (critical advisory), DiceBear 9.4.3 (SVG injection), and every semver-compatible fix from `npm audit fix` (body-parser, fast-uri, fastify, ip-address, nodemailer, qs, undici…). Left on purpose: `uuid` 10 in ALTERA (the advisory covers v3/v5/v6 with a buffer; ALTERA uses only v4) and zod 3 inside Hardhat's own test tooling (development only; the fix is a Hardhat major change). Core runs zod 4.6.7.
 
 ## Known mocks / not real yet
@@ -692,6 +709,8 @@ Everything only the owner can do, with exact steps, is in **`docs/owner-guide.md
 - **Marketplace refunds aren't automatic:** payments are final on-chain; a dispute is mediated by staff (Command Centre), who can act on the seller or the AI.
 - **Moderation** is ALT's rules plus the toxicity model when the ML service runs (rules alone without it). The model is English-centred: Roman Urdu and Urdu are weak until our own fine-tune. The creator control panel is real since 2026-10-28 (S7).
 - **Behaviour detector:** evaluated on simulated activity only (no labelled real abuse exists); on a new installation it waits for 50 active account-days of history. ALTERA's own activity (posts, DMs) is not in its counts yet.
+- **Showcase writer AIs use simulated training** until the RTX 3070 run (S3); their versions say so. They are presented as AIs trained on a writer's public-domain works, never as the writer.
+- **ALT Chat refreshes by polling** (every 4 s in a chat, 6 s in the list) rather than a socket; messages are stored in Core like other chats (not end-to-end encrypted). It lives in ALTER for now, as the owner asked.
 - **Style match is a baseline** (style features and embeddings), not the personal adapter; it measures style and topic together.
 - **Persona engine:** Groq first, then Gemini, then DeepSeek, using keys from the root `.env`. DeepSeek's account has no balance, so it answers 402 and is skipped. With no keys at all, development falls back to a labelled `[mock]` reply. The owner also needs the `third_party_processing` consent switched on.
 - **The ALT sign-in card:** "Continue with ALTER/ALTERA" can't show the other app's account name before you tap it (apps can't read each other's data); it says which app, and that app shows the account when it asks you to confirm. Remembered accounts are per app (name, handle, email, picture in encrypted storage). The apps target Android only (owner, 2026-10-15); iOS is out of scope.

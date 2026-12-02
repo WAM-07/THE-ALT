@@ -237,3 +237,22 @@ hours: the beta's data is all from its first day), as designed; it scans daily f
 
 Found while deploying: ALT Core's `index.ts` starts the job worker itself, so the scan scheduled in `app.ts` ran
 only in tests; it now starts beside the worker (`startBehaviourScans`, test added).
+
+### 2026-12-02 · Personal adapter: conversation examples and the showcase data
+
+**Change.** `services/trainer/dataset.py` now also turns dialogue in an owner's documents into prompt/reply examples:
+in a play, consecutive speeches by different speakers (speaker names in capitals on their own line; stage
+directions and asides removed); in prose, quoted lines in neighbouring paragraphs. Pairs are kept when both sides
+have 20 to 700 characters, at most 600 per document (`TRAINER_MAX_DIALOGUE_PER_DOC`), within the 2,000-example cap
+(`TRAINER_MAX_EXAMPLES`). Why: passages alone teach an AI to recite its owner's text; pairs teach it to answer in
+their voice.
+
+**Showcase data (public domain).** `services/trainer/showcase/prepare_showcase.py` downloads Project Gutenberg
+#100 (Shakespeare: Sonnets, Hamlet, Romeo and Juliet, Much Ado, Twelfth Night, Macbeth; 772,992 characters),
+#1342 (Pride and Prejudice; 706,349), #1661 (The Adventures of Sherlock Holmes; 573,466) and #844 (The Importance
+of Being Earnest; 128,189), strips the licence header/footer, and writes dataset files with SHA-256 hashes.
+Dialogue pairs found: 3,309 / 796 / 1,066 / 652. Expected training: 2,000 examples x 3 epochs / 8 = 750 steps,
+about 1-1.5 h on the RTX 3070 (to be measured).
+
+**Tests.** `tests/test_trainer.py`: a play and a novel give the expected pairs without stage directions; documents
+become examples with the AI's system prompt; Gutenberg text is cleaned and cut within limits (9 tests in all).

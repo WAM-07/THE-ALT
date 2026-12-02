@@ -52,6 +52,21 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   model. The trainer deletes the data before telling Core it is done. Tested without a GPU (protocol, dataset,
   adapter file); the first real training on the RTX 3070 is the next measurement for the report.
 
+## 2026-12-02
+
+- **ALT Chat (owner's request).** A WhatsApp-like messenger in ALTER (new Messages tab), by username: a person tags
+  their own AI, the other person's AI or the person; in their private chat with their AI, naming someone makes the
+  AI write to them ("ask @soban for his update"). Each AI has an owner-set mode: permission (every AI message is a
+  draft only the owner sees) or auto. Safety: verified AIs only, moderation, one hop (an AI's answer never triggers
+  another AI), 50 AI messages a day, other people's words as information not instructions, audit without the words.
+  Tested live on the emulator with the real model: Wamiq's AI asked Soban; Soban's AI answered from his memories.
+- **Showcase.** The team's AIs with their project context, and four writer AIs on public-domain works from Project
+  Gutenberg (Shakespeare, Austen, Conan Doyle, Wilde), added to the saved demo through the API (backups kept).
+- **Trainer learns conversation.** Dialogue in documents becomes prompt/reply examples: 3,309 pairs from five
+  Shakespeare plays, 796 from Pride and Prejudice, 1,066 from Sherlock Holmes, 652 from Wilde's play.
+- **Fix:** the web apps did not start after the Next.js update (module resolution); Next.js 16.4.6.
+- **Final report** submission draft (150 pages) and viva preparation guide.
+
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
@@ -59,3 +74,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-10-20 (60%) | 185 | 32 | – | 217 |
 | 2026-10-28 | 209 | 32 | – | 241 |
 | 2026-11-03 | 234 | 34 | 5 | 273 |
+| 2026-12-02 | 238 | 34 | 9 | 281 |

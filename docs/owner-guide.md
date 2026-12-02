@@ -17,20 +17,25 @@ is already built; its status is in `PROGRESS.md` → "Road to 100%". When you fi
 | A6 | Polygon Amoy wallets and RPC | the public test network (M17, S11) | 30 min | free (test POL) |
 | A7 | A server | a new beta / production (S11) | 30 min + me | free–low |
 | A8 | Revoke the old Groq key | security | 5 min | free |
-| B1–B2 | Checks on your phone | the keyboard fix, the new ALTER screens | 30 min | – |
+| B1–B3 | Checks on your phone | the keyboard fix, the new ALTER screens, ALT Chat and the showcase | 45 min | – |
 | C1 | Evaluation questions (each member) | real readiness scores (M9) | 30 min each | – |
 | C2 | Urdu / Roman Urdu data | moderation in Urdu (M16) | a decision, or 2–3 h | – |
 | D1–D4 | Decisions | defaults, auctions, the saved demo, company AIs | 15 min | – |
 | E | The report | S12 | – | – |
 
-**Suggested order:** A8 → B1/B2 → C1 → A1 → D1 → A5 → A3 → A4 → A6 → D2/D3 → A7.
+**Suggested order:** A8 → B3 → B1/B2 → C1 → A1 → D1 → A5 → A3 → A4 → A6 → D2/D3 → A7.
+
+**Final evaluation pack (2026-12-02):** `docs/final/` (status in two views, deployment plan, RTX 3070 plan, showcase
+and chat demo) and, in `docs/fyp/reports/SDS 100%/`, the report's submission draft and the viva preparation guide.
+In the report, everything still to be measured or attached is highlighted in yellow and marked "TO FILL".
 
 ---
 
 ## A. Accounts and keys
 
 ### A1. The RTX 3070 for training (most important)
-The full steps, with a troubleshooting table, are in `services/trainer/README.md`. In short:
+How the home PC works with the laptop (Tailscale + one SSH command; the PC runs only the trainer) is in
+`docs/final/gpu-training-plan.md`. The full steps, with a troubleshooting table, are in `services/trainer/README.md`. In short:
 1. Update the NVIDIA driver (nvidia.com/drivers → GeForce → RTX 30 Series → RTX 3070 → Windows 11 → Download). Then in a terminal, `nvidia-smi` must show the RTX 3070.
 2. In `C:\THE ALT\services\trainer`: `python -m venv .venv` then `.venv\Scripts\activate`.
 3. `pip install torch --index-url https://download.pytorch.org/whl/cu124`
@@ -100,6 +105,13 @@ Open the feed, a profile, the new-message sheet and a comment box; type in each.
 
 ### B2. The new ALTER screens
 Home → **AI messages** (needs two accounts with verified AIs: message one from the other), Home → **Readiness** (add 3 questions), Identity → **Health**, Settings → **Creator panel** (Copy CSV, Save PDF), Consent → **Download my consent record**, Version history → **What changed**, the inbox's **tune icon** (mute a category). In ALTERA: the composer's **split icon** (conditional post). Screenshots of each help the report.
+
+### B3. ALT Chat and the showcase (decides whether the showcase becomes the official demo)
+1. `npm run demo`, then on two phones (or one phone and the emulator) sign in as `wamiq@demo.alt` and `soban@demo.alt` (demo password).
+2. Follow the script in `docs/final/showcase-ais.md` §3: Wamiq → **Messages** → *Instruct Wamiq's ALT* → `ask @soban what is the update on his project`; on Soban's phone open the chat and send `@soban.alt tell him what is being asked`; then Wamiq tags `@tayyab.alt` and Tayyab (sign in as `tayyab@demo.alt`) sends or discards the amber draft.
+3. Open a writer AI on ALTAR (search "The Bard"), rent it, and ask "Describe a smartphone, as you would."
+4. Check on a real phone that the large titles look right (the emulator's GPU garbles them).
+5. Tell me "B3 OK" (the showcase becomes the official demo; nothing to do) or what to change. To undo the showcase: the backup `.data/backups/demo-before-showcase-2026-12-02` (PROGRESS.md, "Showcase").
 
 ---
 
