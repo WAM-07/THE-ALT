@@ -1,0 +1,64 @@
+import type { FastifyInstance } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import type { Ctx } from '../../context.js';
+import { chatDetail, discardChatDraft, findPeople, listChats, openAssistant, openDirect, postMessage, sendChatDraft, setChatMode } from '../../modules/chat/chats.js';
+import { requireUser } from '../auth-guard.js';
+
+/** ALT Chat (owner's request 2026-12-02): a messenger in ALTER by username, where people can tag AIs. */
+export async function chatRoutes(app: FastifyInstance, ctx: Ctx) {
+  const r = app.withTypeProvider<ZodTypeProvider>();
+  const authed = requireUser(ctx);
+  const tags = ['chat'];
+  const ChatId = z.object({ id: z.uuid() });
+
+  r.get('/chats', { preHandler: authed, schema: { tags, summary: 'Your chats, newest first, with unread counts and your AIs’ waiting drafts' } }, async (req) => listChats(ctx, req.auth!.userId));
+
+  r.get('/chats/people', { preHandler: authed, schema: { tags, summary: 'Find someone to chat with, by username or name', querystring: z.object({ q: z.string().trim().max(40) }) } }, async (req) =>
+    findPeople(ctx, req.auth!.userId, req.query.q),
+  );
+
+  r.post(
+    '/chats',
+    {
+      preHandler: authed,
+      schema: {
+        tags,
+        summary: 'Open a chat with someone (by username), or your private chat with one of your AIs',
+        body: z.object({ handle: z.string().trim().min(2).max(40).optional(), aiId: z.uuid().optional() }).refine((b) => Boolean(b.handle) !== Boolean(b.aiId), { message: 'Give either handle or aiId.' }),
+      },
+    },
+    async (req) => (req.body.aiId ? openAssistant(ctx, req.auth!.userId, req.body.aiId) : openDirect(ctx, req.auth!.userId, req.body.handle!)),
+  );
+
+  r.get('/chats/:id', { preHandler: authed, schema: { tags, summary: 'One chat: members, AIs you can tag, messages (marks it read)', params: ChatId } }, async (req) =>
+    chatDetail(ctx, req.auth!.userId, req.params.id),
+  );
+
+  r.post(
+    '/chats/:id/messages',
+    {
+      preHandler: authed,
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      schema: { tags, summary: 'Send a message; tagged AIs answer (or draft an answer for their owner)', params: ChatId, body: z.object({ content: z.string().trim().min(1).max(4000) }) },
+    },
+    async (req, reply) => reply.status(201).send(await postMessage(ctx, req.auth!.userId, req.params.id, req.body.content, req.ip)),
+  );
+
+  r.post(
+    '/chats/messages/:messageId/send',
+    { preHandler: authed, schema: { tags, summary: 'Send your AI’s draft, as written or edited', params: z.object({ messageId: z.uuid() }), body: z.object({ content: z.string().trim().min(1).max(4000).optional() }) } },
+    async (req) => sendChatDraft(ctx, req.auth!.userId, req.params.messageId, req.body.content, req.ip),
+  );
+
+  r.delete('/chats/messages/:messageId', { preHandler: authed, schema: { tags, summary: 'Discard your AI’s draft', params: z.object({ messageId: z.uuid() }) } }, async (req, reply) => {
+    await discardChatDraft(ctx, req.auth!.userId, req.params.messageId);
+    return reply.status(204).send();
+  });
+
+  r.put(
+    '/ais/:id/chat-mode',
+    { preHandler: authed, schema: { tags, summary: 'Auto (your AI sends and answers directly) or permission (you approve everything it writes)', params: ChatId, body: z.object({ mode: z.enum(['auto', 'permission']) }) } },
+    async (req) => setChatMode(ctx, req.auth!.userId, req.params.id, req.body.mode, req.ip),
+  );
+}

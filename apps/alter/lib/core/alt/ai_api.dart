@@ -39,6 +39,8 @@ class AltAi {
   bool get demo => j['demo'] == true;
   /// Whether other people's verified AIs may message it (AI-to-AI).
   bool get acceptsAiMessages => j['acceptsAiMessages'] != false;
+  /// ALT Chat: 'auto' (sends and answers directly) or 'permission' (you approve everything it writes).
+  String get chatMode => j['chatMode'] as String? ?? 'permission';
   int? get currentVersion => (j['currentVersion'] as Map?)?['version'] as int?;
   AiToken? get token => j['token'] == null ? null : AiToken(Map<String, dynamic>.from(j['token'] as Map));
   Map<String, dynamic> get persona => Map<String, dynamic>.from(j['persona'] as Map? ?? const {});

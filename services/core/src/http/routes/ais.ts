@@ -116,6 +116,8 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
       demo: ai.is_demo,
       // Whether other people's AIs may message it (AI-to-AI, Module 14).
       acceptsAiMessages: ai.ai_messages === 'verified',
+      // ALT Chat: 'auto' (sends and answers directly) or 'permission' (the owner approves each message).
+      chatMode: ai.chat_mode,
       royaltyBps: ai.royalty_bps,
       currentVersion: current?.rows[0] ? { version: current.rows[0].version_no as number, manifestCid: current.rows[0].manifest_cid as string } : null,
       token,

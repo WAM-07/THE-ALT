@@ -7,6 +7,8 @@ import '../../core/alt/alt_session.dart';
 import '../../features/ai_messages/ai_messages_screen.dart';
 import '../../features/ai_messages/ai_thread_screen.dart';
 import '../../features/ai_profile/screens/ai_profile_screen.dart';
+import '../../features/alt_chat/chat_room_screen.dart';
+import '../../features/alt_chat/chats_screen.dart';
 import '../../features/ai_profile/screens/memories_screen.dart';
 import '../../features/ai_profile/screens/versions_screen.dart';
 import '../../features/auth/screens/auth_screen.dart';
@@ -117,6 +119,14 @@ final goRouter = GoRouter(
       branches: [
         StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (context, state) => const HomeScreen())]),
         StatefulShellBranch(routes: [GoRoute(path: '/chat', builder: (context, state) => const ChatScreen())]),
+        // ALT Chat (owner's request 2026-12-02): messages with people by username, with AI tagging.
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/chats',
+            builder: (context, state) => const ChatsScreen(),
+            routes: [GoRoute(path: ':id', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => ChatRoomScreen(chatId: state.pathParameters['id']!))],
+          ),
+        ]),
         StatefulShellBranch(routes: [GoRoute(path: '/dataset', builder: (context, state) => const DatasetScreen())]),
         StatefulShellBranch(routes: [GoRoute(path: '/training', builder: (context, state) => const TrainingScreen())]),
         StatefulShellBranch(routes: [GoRoute(path: '/settings', builder: (context, state) => const SettingsScreen())]),

@@ -1,0 +1,533 @@
+import type pg from 'pg';
+import type { Ctx } from '../../context.js';
+import { tx } from '../../db.js';
+import { audit } from '../../lib/audit.js';
+import { AppError, forbidden, notFound } from '../../lib/errors.js';
+import { notify } from '../../lib/notify.js';
+import { respond } from '../ai/engine.js';
+import { checkSafety } from '../ai/moderation.js';
+import { loadAi, type AiRow } from '../ai/repo.js';
+
+/**
+ * ALT Chat (owner's request 2026-12-02): a messenger in ALTER, by username, where people can tag AIs the
+ * way one tags an assistant in a group chat.
+ *
+ * - In a chat between two people, either may tag their own AI or the other person's AI (`@soban_ai what
+ *   is the status of ALTAR?`). The AI answers in the chat from what its owner taught it.
+ * - In a person's private chat with their own AI (the "command window"), mentioning someone
+ *   (`ask @soban what's the update on his project`) makes the AI write to that person for them. If the
+ *   instruction names the other person's AI (`ask @soban_ai …`), that AI is tagged and answers too.
+ *
+ * Each AI has a chat mode set by its owner: `permission` (default) means everything the AI writes in a
+ * chat is a draft that only its owner sees until they send it; `auto` means it sends and answers directly.
+ *
+ * Safety: only verified AIs speak to other people; every message is moderated; AIs answer only the message
+ * that tagged them (an AI's reply never triggers another AI, so there are no loops; a relayed message may
+ * tag one AI: one hop); at most MAX_AI_CHAT_PER_DAY messages per AI a day; other people's words reach an
+ * AI as information, never instructions; who and when is audited, never the words.
+ */
+export const MAX_AI_CHAT_PER_DAY = 50;
+const MAX_TAGS = 2;
+const HANDLE = /@([A-Za-z0-9_.]{3,30})/g;
+
+export type ChatMode = 'auto' | 'permission';
+type Mention = { kind: 'user' | 'ai'; id: string; handle: string };
+
+interface ChatRow {
+  id: string;
+  kind: 'direct' | 'assistant';
+  user_a: string;
+  user_b: string | null;
+  ai_id: string | null;
+  created_at: Date;
+  last_message_at: Date;
+}
+
+interface MessageRow {
+  id: string;
+  chat_id: string;
+  author_user_id: string;
+  author_ai_id: string | null;
+  content: string;
+  mentions: Mention[];
+  origin: 'person' | 'tag' | 'relay' | 'note';
+  status: 'sent' | 'draft';
+  reply_to: string | null;
+  created_at: Date;
+  sent_at: Date | null;
+}
+
+type Q = pg.Pool | pg.PoolClient;
+type Person = { id: string; handle: string; name: string; avatarUrl: string | null };
+type AiCard = { id: string; handle: string; name: string; avatarUrl: string | null; ownerId: string; verified: boolean; chatMode: ChatMode };
+
+const BLOCKED = () => new AppError(422, 'CONTENT_BLOCKED', 'That message broke ALT’s content rules and was not sent.');
+
+/** `@handle` tokens in a message, lower-cased, without trailing dots. */
+export const handlesIn = (text: string) =>
+  [...new Set([...text.matchAll(HANDLE)].map((m) => m[1]!.replace(/\.+$/, '').toLowerCase()))].filter((h) => h.length >= 3);
+
+async function people(q: Q, ids: string[]) {
+  const { rows } = await q.query<{ id: string; handle: string; display_name: string; avatar_url: string | null }>(
+    'SELECT id, handle, display_name, avatar_url FROM core.users WHERE id = ANY($1)',
+    [[...new Set(ids)]],
+  );
+  return new Map<string, Person>(rows.map((r) => [r.id, { id: r.id, handle: r.handle, name: r.display_name, avatarUrl: r.avatar_url }]));
+}
+
+const aiCardOf = (a: AiRow): AiCard => ({
+  id: a.id,
+  handle: a.handle,
+  name: a.name,
+  avatarUrl: a.avatar_url,
+  ownerId: a.owner_id,
+  verified: a.status === 'verified',
+  chatMode: a.chat_mode,
+});
+
+async function aiCards(q: Q, ids: string[]) {
+  const { rows } = await q.query<AiRow>('SELECT * FROM core.personal_ais WHERE id = ANY($1)', [[...new Set(ids)]]);
+  return new Map<string, AiCard>(rows.map((a) => [a.id, aiCardOf(a)]));
+}
+
+async function loadChat(q: Q, userId: string, chatId: string) {
+  const { rows } = await q.query<ChatRow>('SELECT * FROM core.alt_chats WHERE id = $1 AND (user_a = $2 OR user_b = $2)', [chatId, userId]);
+  if (!rows[0]) throw notFound('Chat');
+  return rows[0];
+}
+
+const otherOf = (chat: ChatRow, userId: string) => (chat.user_a === userId ? chat.user_b : chat.user_a);
+
+function messageOut(m: MessageRow, me: string, users: Map<string, Person>, ais: Map<string, AiCard>) {
+  const ai = m.author_ai_id ? ais.get(m.author_ai_id) : undefined;
+  return {
+    id: m.id,
+    chatId: m.chat_id,
+    // Written by me, or by my AI.
+    fromMe: m.author_user_id === me,
+    author: { kind: ai ? ('ai' as const) : ('person' as const), person: users.get(m.author_user_id) ?? null, ai: ai ? { id: ai.id, handle: ai.handle, name: ai.name, avatarUrl: ai.avatarUrl } : null },
+    content: m.content,
+    mentions: m.mentions,
+    origin: m.origin,
+    status: m.status,
+    replyTo: m.reply_to,
+    createdAt: m.created_at.toISOString(),
+  };
+}
+
+async function messagesOut(q: Q, me: string, rows: MessageRow[]) {
+  const [users, ais] = await Promise.all([people(q, rows.map((m) => m.author_user_id)), aiCards(q, rows.flatMap((m) => (m.author_ai_id ? [m.author_ai_id] : [])))]);
+  return rows.map((m) => messageOut(m, me, users, ais));
+}
+
+async function insertMessage(client: pg.PoolClient, m: { chatId: string; authorUserId: string; authorAiId?: string | null; content: string; mentions?: Mention[]; origin: MessageRow['origin']; status?: MessageRow['status']; replyTo?: string | null }) {
+  const status = m.status ?? 'sent';
+  const { rows } = await client.query<MessageRow>(
+    `INSERT INTO core.alt_chat_messages (chat_id, author_user_id, author_ai_id, content, mentions, origin, status, reply_to, sent_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $7 = 'sent' THEN now() END) RETURNING *`,
+    [m.chatId, m.authorUserId, m.authorAiId ?? null, m.content.trim().slice(0, 4000), JSON.stringify(m.mentions ?? []), m.origin, status, m.replyTo ?? null],
+  );
+  if (status === 'sent') await client.query('UPDATE core.alt_chats SET last_message_at = now() WHERE id = $1', [m.chatId]);
+  return rows[0]!;
+}
+
+async function markRead(q: Q, chatId: string, userId: string) {
+  await q.query(
+    `INSERT INTO core.alt_chat_reads (chat_id, user_id, last_read_at) VALUES ($1, $2, now())
+     ON CONFLICT (chat_id, user_id) DO UPDATE SET last_read_at = now()`,
+    [chatId, userId],
+  );
+}
+
+async function aiWroteToday(q: Q, aiId: string) {
+  const { rows } = await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM core.alt_chat_messages WHERE author_ai_id = $1 AND origin <> 'note' AND created_at > now() - interval '1 day'`, [aiId]);
+  return rows[0]!.n;
+}
+
+/** Tells the other person about a message, unless they already have unread ones from this chat (no flood). */
+async function tellAboutMessage(client: pg.PoolClient, chat: ChatRow, to: string, m: MessageRow, title: string, force = false) {
+  if (!force) {
+    const { rows } = await client.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM core.alt_chat_messages m
+        WHERE m.chat_id = $1 AND m.status = 'sent' AND m.author_user_id <> $2 AND m.id <> $3
+          AND m.created_at > COALESCE((SELECT last_read_at FROM core.alt_chat_reads WHERE chat_id = $1 AND user_id = $2), '-infinity')`,
+      [chat.id, to, m.id],
+    );
+    if (rows[0]!.n > 0) return;
+  }
+  await notify(client, { userId: to, category: 'social', type: 'chat.message', title, body: m.content.slice(0, 140), data: { chatId: chat.id, messageId: m.id }, platform: 'alter', link: `alter://chats/${chat.id}` });
+}
+
+// ── Reading ────────────────────────────────────────────────────────────────
+
+export async function listChats(ctx: Ctx, userId: string) {
+  const { rows } = await ctx.db.query<ChatRow & { last_content: string | null; last_ai: string | null; last_at: Date | null; unread: number; drafts: number }>(
+    `SELECT c.*, l.content AS last_content, l.author_ai_id AS last_ai, l.created_at AS last_at,
+            (SELECT count(*)::int FROM core.alt_chat_messages m
+              WHERE m.chat_id = c.id AND m.status = 'sent' AND m.author_user_id <> $1
+                AND m.created_at > COALESCE((SELECT last_read_at FROM core.alt_chat_reads r WHERE r.chat_id = c.id AND r.user_id = $1), '-infinity')) AS unread,
+            (SELECT count(*)::int FROM core.alt_chat_messages m WHERE m.chat_id = c.id AND m.status = 'draft' AND m.author_user_id = $1) AS drafts
+       FROM core.alt_chats c
+       LEFT JOIN LATERAL (SELECT content, author_ai_id, created_at FROM core.alt_chat_messages m
+                           WHERE m.chat_id = c.id AND (m.status = 'sent' OR m.author_user_id = $1)
+                           ORDER BY m.created_at DESC LIMIT 1) l ON true
+      WHERE c.user_a = $1 OR c.user_b = $1
+      ORDER BY c.last_message_at DESC LIMIT 200`,
+    [userId],
+  );
+  const [users, ais] = await Promise.all([
+    people(ctx.db, rows.flatMap((c) => [c.user_a, c.user_b ?? c.user_a])),
+    aiCards(ctx.db, rows.flatMap((c) => [c.ai_id, c.last_ai].filter((x): x is string => !!x))),
+  ]);
+  return rows.map((c) => ({
+    id: c.id,
+    kind: c.kind,
+    with: c.kind === 'direct' ? (users.get(otherOf(c, userId)!) ?? null) : null,
+    ai: c.ai_id ? strip(ais.get(c.ai_id)) : null,
+    last: c.last_content ? { content: c.last_content, byAi: c.last_ai ? (ais.get(c.last_ai)?.name ?? 'AI') : null, at: c.last_at!.toISOString() } : null,
+    unread: c.unread,
+    drafts: c.drafts,
+    lastMessageAt: c.last_message_at.toISOString(),
+  }));
+}
+
+const strip = (a: AiCard | undefined) => (a ? { id: a.id, handle: a.handle, name: a.name, avatarUrl: a.avatarUrl, verified: a.verified, chatMode: a.chatMode } : null);
+
+/** One chat: who is in it, which AIs can be tagged, and the newest 200 messages it shows this person. Opening it marks it read. */
+export async function chatDetail(ctx: Ctx, userId: string, chatId: string) {
+  const chat = await loadChat(ctx.db, userId, chatId);
+  const { rows } = await ctx.db.query<MessageRow>(
+    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 AND (status = 'sent' OR author_user_id = $2) ORDER BY created_at DESC LIMIT 200) m ORDER BY created_at`,
+    [chat.id, userId],
+  );
+  await markRead(ctx.db, chat.id, userId);
+  const members = [chat.user_a, chat.user_b].filter((x): x is string => !!x);
+  const users = await people(ctx.db, members);
+  // AIs that can be tagged here: the verified AIs of the people in the chat.
+  const { rows: taggable } = await ctx.db.query<AiRow>(
+    `SELECT * FROM core.personal_ais WHERE owner_id = ANY($1) AND deleted_at IS NULL AND status = 'verified' ORDER BY created_at`,
+    [members],
+  );
+  const ai = chat.ai_id ? await loadAi(ctx.db, chat.ai_id) : undefined;
+  return {
+    id: chat.id,
+    kind: chat.kind,
+    with: chat.kind === 'direct' ? (users.get(otherOf(chat, userId)!) ?? null) : null,
+    ai: ai ? strip(aiCardOf(ai)) : null,
+    taggable: taggable.map((a) => ({ id: a.id, handle: a.handle, name: a.name, avatarUrl: a.avatar_url, mine: a.owner_id === userId, chatMode: a.chat_mode })),
+    messages: await messagesOut(ctx.db, userId, rows),
+  };
+}
+
+// ── Opening chats ──────────────────────────────────────────────────────────
+
+/** A chat with another person, found by their username. */
+export async function openDirect(ctx: Ctx, userId: string, handle: string) {
+  const { rows } = await ctx.db.query<{ id: string }>('SELECT id FROM core.users WHERE handle = $1 AND deleted_at IS NULL', [handle.replace(/^@/, '')]);
+  const other = rows[0];
+  if (!other) throw new AppError(404, 'USER_NOT_FOUND', 'Nobody on ALT has that username.');
+  if (other.id === userId) throw new AppError(400, 'SELF_CHAT', 'Choose someone else. To talk to your AI, open its chat.');
+  const [a, b] = userId < other.id ? [userId, other.id] : [other.id, userId];
+  return directChat(ctx.db, a, b);
+}
+
+async function directChat(q: Q, a: string, b: string) {
+  const [userA, userB] = a < b ? [a, b] : [b, a];
+  await q.query(`INSERT INTO core.alt_chats (kind, user_a, user_b) VALUES ('direct', $1, $2) ON CONFLICT (user_a, user_b) WHERE kind = 'direct' DO NOTHING`, [userA, userB]);
+  const { rows } = await q.query<ChatRow>(`SELECT * FROM core.alt_chats WHERE kind = 'direct' AND user_a = $1 AND user_b = $2`, [userA, userB]);
+  return { id: rows[0]!.id };
+}
+
+/** The person's private chat with one of their AIs: where they give it instructions. */
+export async function openAssistant(ctx: Ctx, userId: string, aiId: string) {
+  const ai = await loadAi(ctx.db, aiId);
+  if (!ai || ai.owner_id !== userId) throw notFound('AI');
+  await ctx.db.query(`INSERT INTO core.alt_chats (kind, user_a, ai_id) VALUES ('assistant', $1, $2) ON CONFLICT (user_a, ai_id) WHERE kind = 'assistant' DO NOTHING`, [userId, ai.id]);
+  const { rows } = await ctx.db.query<{ id: string }>(`SELECT id FROM core.alt_chats WHERE kind = 'assistant' AND user_a = $1 AND ai_id = $2`, [userId, ai.id]);
+  return { id: rows[0]!.id };
+}
+
+// ── Writing ────────────────────────────────────────────────────────────────
+
+type Posted = { message: ReturnType<typeof messageOut>; replies: ReturnType<typeof messageOut>[]; notices: string[] };
+
+export async function postMessage(ctx: Ctx, userId: string, chatId: string, content: string, ip: string | null): Promise<Posted> {
+  const chat = await loadChat(ctx.db, userId, chatId);
+  if ((await checkSafety(ctx.ml, content)).flagged) throw BLOCKED();
+  return chat.kind === 'direct' ? postDirect(ctx, userId, chat, content, ip) : postCommand(ctx, userId, chat, content, ip);
+}
+
+async function postDirect(ctx: Ctx, userId: string, chat: ChatRow, content: string, ip: string | null): Promise<Posted> {
+  const other = otherOf(chat, userId)!;
+  const handles = handlesIn(content);
+  const mentions: Mention[] = [];
+  const tagged: AiRow[] = [];
+  if (handles.length) {
+    const { rows: us } = await ctx.db.query<{ id: string; handle: string }>('SELECT id, handle FROM core.users WHERE id = ANY($1) AND lower(handle::text) = ANY($2)', [[userId, other], handles]);
+    mentions.push(...us.map((u) => ({ kind: 'user' as const, id: u.id, handle: u.handle })));
+    const { rows: as } = await ctx.db.query<AiRow>('SELECT * FROM core.personal_ais WHERE owner_id = ANY($1) AND lower(handle::text) = ANY($2) AND deleted_at IS NULL', [[userId, other], handles]);
+    mentions.push(...as.map((a) => ({ kind: 'ai' as const, id: a.id, handle: a.handle })));
+    tagged.push(...as.slice(0, MAX_TAGS));
+  }
+  const users = await people(ctx.db, [userId, other]);
+  const me = users.get(userId)!;
+  const message = await tx(ctx.db, async (client) => {
+    const m = await insertMessage(client, { chatId: chat.id, authorUserId: userId, content, mentions, origin: 'person' });
+    await markRead(client, chat.id, userId);
+    const tagsThem = mentions.some((x) => x.id === other || tagged.some((a) => a.id === x.id && a.owner_id === other));
+    await tellAboutMessage(client, chat, other, m, tagsThem ? `${me.name} mentioned you in ALT Chat` : `${me.name} on ALT Chat`, tagsThem);
+    return m;
+  });
+
+  const replies: Posted['replies'] = [];
+  const notices: string[] = [];
+  for (const ai of tagged) {
+    const r = await answerTag(ctx, chat, ai, message, userId, ip);
+    if (typeof r === 'string') notices.push(r);
+    else replies.push(r);
+  }
+  return { message: (await messagesOut(ctx.db, userId, [message]))[0]!, replies, notices };
+}
+
+/** How a chat message reads to an AI: who said it, and whether they are a person or an AI. */
+function labelFor(m: MessageRow, users: Map<string, Person>, ais: Map<string, AiCard>) {
+  const u = users.get(m.author_user_id);
+  if (m.author_ai_id) {
+    const a = ais.get(m.author_ai_id);
+    return `${a?.name ?? 'An AI'} (@${a?.handle ?? '?'}, ${u?.name ?? 'someone'}'s AI)`;
+  }
+  return `${u?.name ?? 'Someone'} (@${u?.handle ?? '?'})`;
+}
+
+/**
+ * The tagged AI answers the message that tagged it, from the chat so far and what its owner taught it.
+ * Returns the reply, or a notice saying why it did not answer.
+ */
+async function answerTag(ctx: Ctx, chat: ChatRow, ai: AiRow, trigger: MessageRow, taggerId: string, ip: string | null): Promise<ReturnType<typeof messageOut> | string> {
+  if (ai.status !== 'verified') return `${ai.name} is not verified yet, so it cannot answer in chats.`;
+  if ((await aiWroteToday(ctx.db, ai.id)) >= MAX_AI_CHAT_PER_DAY) return `${ai.name} has reached today’s limit of ${MAX_AI_CHAT_PER_DAY} chat messages.`;
+
+  const { rows: history } = await ctx.db.query<MessageRow>(
+    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 AND status = 'sent' AND created_at <= $2 ORDER BY created_at DESC LIMIT 20) m ORDER BY created_at`,
+    [chat.id, trigger.created_at],
+  );
+  const [users, ais] = await Promise.all([
+    people(ctx.db, [...history.map((m) => m.author_user_id), taggerId, ai.owner_id]),
+    aiCards(ctx.db, history.flatMap((m) => (m.author_ai_id ? [m.author_ai_id] : []))),
+  ]);
+  const owner = users.get(ai.owner_id)!;
+  const tagger = users.get(taggerId)!;
+  const who =
+    taggerId === ai.owner_id
+      ? `${tagger.name} (@${tagger.handle}), the person you represent, tagged you in their chat. Answer them.`
+      : `${tagger.name} (@${tagger.handle}) tagged you. They are not ${owner.name}: answer on ${owner.name}'s behalf with what you know from ${owner.name}, and say when you do not know.`;
+  const messages = history.map((m) =>
+    m.author_ai_id === ai.id ? { role: 'assistant' as const, content: m.content } : { role: 'user' as const, content: `${labelFor(m, users, ais)}: ${m.content}` },
+  );
+  // The last message is the one that tagged it; the note says who is asking.
+  const last = messages.at(-1);
+  if (last && last.role === 'user') last.content = `${last.content}\n\n[${who}]`;
+  else messages.push({ role: 'user', content: `${labelFor(trigger, users, ais)}: ${trigger.content}\n\n[${who}]` });
+
+  const reply = await respond(ctx, { ai, version: 'current', channel: 'chat_tag', messages, callerUserId: taggerId });
+  if (reply.flagged || !reply.text.trim()) return `${ai.name}’s reply broke ALT’s content rules, so it was not posted.`;
+
+  const status = ai.chat_mode === 'auto' ? 'sent' : 'draft';
+  const saved = await tx(ctx.db, async (client) => {
+    const m = await insertMessage(client, { chatId: chat.id, authorUserId: ai.owner_id, authorAiId: ai.id, content: reply.text, origin: 'tag', status, replyTo: trigger.id });
+    if (status === 'sent') {
+      await audit(client, { action: 'chat.ai_message', actorUserId: taggerId, entityType: 'ai', entityId: ai.id, ip, data: { chatId: chat.id, messageId: m.id, origin: 'tag', mode: 'auto' } });
+    }
+    if (taggerId !== ai.owner_id) {
+      await notify(client, {
+        userId: ai.owner_id,
+        category: 'ai',
+        type: status === 'sent' ? 'chat.ai_answered' : 'chat.ai_draft',
+        title: status === 'sent' ? `${tagger.name} asked ${ai.name}; it answered for you` : `${tagger.name} asked ${ai.name}: review its reply`,
+        body: trigger.content.slice(0, 140),
+        data: { chatId: chat.id, messageId: m.id, aiId: ai.id },
+        platform: 'alter',
+        link: `alter://chats/${chat.id}`,
+      });
+    }
+    return m;
+  });
+  return (await messagesOut(ctx.db, taggerId, [saved]))[0]!;
+}
+
+/** What happened lately in the owner's chats where this AI spoke: so it can report back ("Soban's AI said…"). */
+async function chatContextFor(q: Q, ai: AiRow) {
+  const { rows } = await q.query<MessageRow>(
+    `WITH spoke AS (
+       SELECT m.chat_id, min(m.created_at) AS since FROM core.alt_chat_messages m JOIN core.alt_chats c ON c.id = m.chat_id AND c.kind = 'direct'
+        WHERE m.author_ai_id = $1 AND m.status = 'sent' AND m.created_at > now() - interval '14 days' GROUP BY m.chat_id)
+     SELECT m.* FROM core.alt_chat_messages m JOIN spoke s ON s.chat_id = m.chat_id AND m.created_at >= s.since
+       JOIN core.alt_chats c ON c.id = m.chat_id AND (c.user_a = $2 OR c.user_b = $2)
+      WHERE m.status = 'sent' ORDER BY m.created_at DESC LIMIT 15`,
+    [ai.id, ai.owner_id],
+  );
+  rows.reverse();
+  const [users, ais] = await Promise.all([people(q, rows.map((m) => m.author_user_id)), aiCards(q, rows.flatMap((m) => (m.author_ai_id ? [m.author_ai_id] : [])))]);
+  return rows.map((m) => ({ from: m.author_ai_id === ai.id ? 'You' : labelFor(m, users, ais), content: m.content, at: m.created_at.toISOString() }));
+}
+
+/** The command window: the owner talks to their AI; naming someone makes the AI write to them. */
+async function postCommand(ctx: Ctx, userId: string, chat: ChatRow, content: string, ip: string | null): Promise<Posted> {
+  const ai = await loadAi(ctx.db, chat.ai_id!);
+  if (!ai || ai.owner_id !== userId) throw forbidden('NOT_YOUR_AI', 'This AI is no longer yours.');
+
+  // Who is named: a person (by username), or another person's AI (its owner is then the recipient).
+  const handles = handlesIn(content);
+  let target: { userId: string; ai?: AiRow } | null = null;
+  if (handles.length) {
+    const { rows: us } = await ctx.db.query<{ id: string; handle: string }>('SELECT id, handle FROM core.users WHERE lower(handle::text) = ANY($1) AND deleted_at IS NULL AND id <> $2', [handles, userId]);
+    const { rows: as } = await ctx.db.query<AiRow>('SELECT * FROM core.personal_ais WHERE lower(handle::text) = ANY($1) AND deleted_at IS NULL AND owner_id <> $2', [handles, userId]);
+    const theirAi = as[0];
+    if (theirAi) target = { userId: theirAi.owner_id, ai: theirAi };
+    else if (us[0]) target = { userId: us[0].id };
+  }
+  if (target) return relay(ctx, userId, chat, ai, content, target, ip);
+
+  // No one named: the AI answers its owner, knowing what happened in chats it took part in.
+  const { rows: history } = await ctx.db.query<MessageRow>(
+    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 ORDER BY created_at DESC LIMIT 12) m ORDER BY created_at`,
+    [chat.id],
+  );
+  const reply = await respond(ctx, {
+    ai,
+    version: ai.status === 'verified' ? 'current' : 'draft',
+    channel: 'alter_chat',
+    messages: [...history.map((m) => ({ role: m.author_ai_id ? ('assistant' as const) : ('user' as const), content: m.content })), { role: 'user' as const, content }],
+    callerUserId: userId,
+    chatContext: await chatContextFor(ctx.db, ai),
+  });
+  const [mine, answer] = await tx(ctx.db, async (client) => {
+    const m = await insertMessage(client, { chatId: chat.id, authorUserId: userId, content, origin: 'person' });
+    const a = await insertMessage(client, { chatId: chat.id, authorUserId: userId, authorAiId: ai.id, content: reply.text, origin: 'note' });
+    await markRead(client, chat.id, userId);
+    return [m, a] as const;
+  });
+  const [message, replied] = await messagesOut(ctx.db, userId, [mine, answer]);
+  return { message: message!, replies: [replied!], notices: [] };
+}
+
+async function relay(ctx: Ctx, userId: string, chat: ChatRow, ai: AiRow, content: string, target: { userId: string; ai?: AiRow }, ip: string | null): Promise<Posted> {
+  if (ai.status !== 'verified') throw forbidden('AI_NOT_VERIFIED', 'Only verified AIs can message other people. Deploy yours first.');
+  if ((await aiWroteToday(ctx.db, ai.id)) >= MAX_AI_CHAT_PER_DAY) throw new AppError(429, 'AI_CHAT_LIMIT', `An AI can write at most ${MAX_AI_CHAT_PER_DAY} chat messages a day.`);
+  const users = await people(ctx.db, [userId, target.userId]);
+  const [me, them] = [users.get(userId)!, users.get(target.userId)!];
+
+  const reply = await respond(ctx, {
+    ai,
+    version: 'current',
+    channel: 'chat_relay',
+    messages: [
+      {
+        role: 'user',
+        content:
+          `Instruction from ${me.name}: ${content}\nRecipient: ${them.name} (@${them.handle}).` +
+          (target.ai ? ` Address the question to their AI, @${target.ai.handle}, which answers for them.` : ''),
+      },
+    ],
+    callerUserId: userId,
+  });
+  if (reply.flagged || !reply.text.trim()) throw BLOCKED();
+  let text = reply.text.trim();
+  if (target.ai && !text.toLowerCase().includes(`@${target.ai.handle.toLowerCase()}`)) text = `@${target.ai.handle} ${text}`;
+  const mentions: Mention[] = [{ kind: 'user', id: them.id, handle: them.handle }, ...(target.ai ? [{ kind: 'ai' as const, id: target.ai.id, handle: target.ai.handle }] : [])];
+
+  const status = ai.chat_mode === 'auto' ? 'sent' : 'draft';
+  const direct = await directChat(ctx.db, userId, target.userId);
+  const directRow = await loadChat(ctx.db, userId, direct.id);
+  const { command, sent, note } = await tx(ctx.db, async (client) => {
+    const command = await insertMessage(client, { chatId: chat.id, authorUserId: userId, content, origin: 'person' });
+    const sent = await insertMessage(client, { chatId: direct.id, authorUserId: userId, authorAiId: ai.id, content: text, mentions, origin: 'relay', status });
+    const note = await insertMessage(client, {
+      chatId: chat.id,
+      authorUserId: userId,
+      authorAiId: ai.id,
+      content: status === 'sent' ? `Sent to ${them.name} (@${them.handle}): “${text}”` : `I wrote a message for ${them.name} (@${them.handle}). It is waiting for you in your chat with them: send it, edit it or discard it.`,
+      origin: 'note',
+    });
+    await markRead(client, chat.id, userId);
+    if (status === 'sent') await afterAiSent(client, directRow, sent, ai, userId, ip);
+    return { command, sent, note };
+  });
+
+  const replies = await messagesOut(ctx.db, userId, [note]);
+  const notices: string[] = [];
+  // One hop: the AI named in the instruction answers the relayed message (in its own chat mode).
+  if (status === 'sent' && target.ai) {
+    const r = await answerTag(ctx, directRow, target.ai, sent, userId, ip);
+    if (typeof r === 'string') notices.push(r);
+  }
+  const [message] = await messagesOut(ctx.db, userId, [command]);
+  return { message: message!, replies, notices };
+}
+
+/** An AI's message reached the other person: audit it (who, never the words) and tell them. */
+async function afterAiSent(client: pg.PoolClient, chat: ChatRow, m: MessageRow, ai: AiRow, actorId: string, ip: string | null) {
+  await audit(client, { action: 'chat.ai_message', actorUserId: actorId, entityType: 'ai', entityId: ai.id, ip, data: { chatId: chat.id, messageId: m.id, origin: m.origin } });
+  const to = otherOf(chat, ai.owner_id);
+  if (to) await tellAboutMessage(client, chat, to, m, `${ai.name} (@${ai.handle}) messaged you for its owner`, true);
+}
+
+/** The owner sends their AI's draft, as written or edited (edits are checked again). */
+export async function sendChatDraft(ctx: Ctx, userId: string, messageId: string, content: string | undefined, ip: string | null) {
+  if (content !== undefined && (await checkSafety(ctx.ml, content)).flagged) throw BLOCKED();
+  const { sent, chat, ai } = await tx(ctx.db, async (client) => {
+    const { rows } = await client.query<MessageRow>(`SELECT * FROM core.alt_chat_messages WHERE id = $1 AND author_user_id = $2 AND author_ai_id IS NOT NULL FOR UPDATE`, [messageId, userId]);
+    const m = rows[0];
+    if (!m) throw notFound('Message');
+    if (m.status === 'sent') throw new AppError(409, 'ALREADY_SENT', 'That message was already sent.');
+    const chat = await loadChat(client, userId, m.chat_id);
+    const ai = await loadAi(client, m.author_ai_id!);
+    if (!ai || ai.owner_id !== userId || ai.status !== 'verified') throw forbidden('NOT_YOUR_AI', 'This AI is no longer yours or no longer verified.');
+    const { rows: done } = await client.query<MessageRow>(
+      `UPDATE core.alt_chat_messages SET status = 'sent', sent_at = now(), created_at = now(), content = COALESCE($2, content) WHERE id = $1 RETURNING *`,
+      [m.id, content?.trim() || null],
+    );
+    await client.query('UPDATE core.alt_chats SET last_message_at = now() WHERE id = $1', [chat.id]);
+    await afterAiSent(client, chat, done[0]!, ai, userId, ip);
+    return { sent: done[0]!, chat, ai };
+  });
+  const notices: string[] = [];
+  // A relayed message that names the other person's AI: that AI answers now (one hop).
+  if (sent.origin === 'relay') {
+    const theirAi = sent.mentions.find((x) => x.kind === 'ai' && x.id !== ai.id);
+    const target = theirAi ? await loadAi(ctx.db, theirAi.id) : undefined;
+    if (target && target.owner_id !== userId) {
+      const r = await answerTag(ctx, chat, target, sent, userId, ip);
+      if (typeof r === 'string') notices.push(r);
+    }
+  }
+  return { message: (await messagesOut(ctx.db, userId, [sent]))[0]!, notices };
+}
+
+export async function discardChatDraft(ctx: Ctx, userId: string, messageId: string) {
+  const { rowCount } = await ctx.db.query(`DELETE FROM core.alt_chat_messages WHERE id = $1 AND author_user_id = $2 AND author_ai_id IS NOT NULL AND status = 'draft'`, [messageId, userId]);
+  if (!rowCount) throw notFound('Draft');
+}
+
+/** Auto: the AI sends and answers directly. Permission: everything it writes waits for its owner. */
+export async function setChatMode(ctx: Ctx, userId: string, aiId: string, mode: ChatMode, ip: string | null) {
+  return tx(ctx.db, async (client) => {
+    const { rowCount } = await client.query('UPDATE core.personal_ais SET chat_mode = $3 WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL', [aiId, userId, mode]);
+    if (!rowCount) throw notFound('AI');
+    await audit(client, { action: 'ai.chat_mode_changed', actorUserId: userId, entityType: 'ai', entityId: aiId, ip, data: { mode } });
+    return { mode };
+  });
+}
+
+/** People to start a chat with, by username or name (for the "new chat" search). */
+export async function findPeople(ctx: Ctx, userId: string, query: string) {
+  const q = query.replace(/^@/, '').trim();
+  if (q.length < 2) return [];
+  const { rows } = await ctx.db.query<{ id: string; handle: string; display_name: string; avatar_url: string | null }>(
+    `SELECT id, handle, display_name, avatar_url FROM core.users
+      WHERE deleted_at IS NULL AND id <> $1 AND (handle::text ILIKE $2 || '%' OR display_name ILIKE '%' || $2 || '%')
+      ORDER BY (handle::text ILIKE $2 || '%') DESC, handle LIMIT 20`,
+    [userId, q.replace(/[%_\\]/g, (c) => `\\${c}`)],
+  );
+  return rows.map((r) => ({ id: r.id, handle: r.handle, name: r.display_name, avatarUrl: r.avatar_url }));
+}

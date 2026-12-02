@@ -18,6 +18,8 @@ export interface RespondInput {
   messages: { role: 'user' | 'assistant'; content: string }[];
   callerUserId?: string | null;
   callerService?: string | null;
+  /** ALT Chat: recent chat messages involving this AI, for the owner's private chat with it. */
+  chatContext?: { from: string; content: string; at: string }[];
 }
 
 export interface RespondResult {
@@ -116,6 +118,7 @@ export async function respond(ctx: Ctx, input: RespondInput): Promise<RespondRes
     channel: input.channel,
     // The owner talking to their own AI: it knows what other people's AIs told it (AI-to-AI, Module 14).
     aiInbox: input.channel === 'alter_chat' && input.callerUserId === ai.owner_id ? await aiInboxFor(ctx.db, ai.id, ai.owner_id) : undefined,
+    chatContext: input.chatContext,
   });
   const messages: LlmMessage[] = [{ role: 'system', content: system }, ...input.messages.slice(-12)];
 

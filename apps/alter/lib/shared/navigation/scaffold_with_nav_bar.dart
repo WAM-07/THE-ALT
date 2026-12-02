@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/ds.dart';
 
-/// The floating glass dock. Five places: Home, Chat, Studio (what your AI learns), Identity (its
-/// versions and on-chain token) and Profile (the person's account and settings).
+/// The floating glass dock. Six places: Home, Chat (with your AI), Messages (ALT Chat with people, where
+/// AIs can be tagged), Studio (what your AI learns), Identity (its versions and on-chain token) and Profile.
 class ScaffoldWithNavBar extends StatelessWidget {
   const ScaffoldWithNavBar({super.key, required this.navigationShell});
   final StatefulNavigationShell navigationShell;
@@ -13,6 +13,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
   static const _tabs = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
     (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Chat'),
+    (Icons.forum_outlined, Icons.forum_rounded, 'Messages'),
     (Icons.auto_awesome_outlined, Icons.auto_awesome, 'Studio'),
     (Icons.fingerprint_rounded, Icons.fingerprint_rounded, 'Identity'),
     (Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),

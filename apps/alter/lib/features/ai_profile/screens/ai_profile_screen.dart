@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/alt/ai_api.dart';
 import '../../../core/alt/alt_session.dart';
+import '../../../core/alt/chat_api.dart';
 import '../../../core/theme/ds.dart';
 import '../../../shared/ui/ui.dart';
 
@@ -183,6 +184,37 @@ class _AiProfileScreenState extends State<AiProfileScreen> {
                 onTap: () => context.push('/ai/versions'),
               ),
             ]),
+            const SizedBox(height: 12),
+            // ALT Chat (owner's request 2026-12-02): how this AI acts in chats with people.
+            Glass(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Auto mode in Messages', style: Ds.bodyStrong),
+                    const SizedBox(height: 2),
+                    Text(
+                      ai.chatMode == 'auto'
+                          ? '${ai.name} sends messages and answers tags directly.'
+                          : 'Permission: everything ${ai.name} writes waits for you to send it.',
+                      style: Ds.caption,
+                    ),
+                  ]),
+                ),
+                Switch(
+                  value: ai.chatMode == 'auto',
+                  onChanged: (v) async {
+                    try {
+                      await chatApi.setChatMode(ai.id, v ? 'auto' : 'permission');
+                      await refreshCurrentAi();
+                      if (mounted) setState(() {});
+                    } on AltApiException catch (e) {
+                      if (context.mounted) toast(context, e.message);
+                    }
+                  },
+                ),
+              ]),
+            ),
             SectionLabel('Profile'),
             Text(ai.verified ? 'Name, picture and bio update on ALTERA within seconds.' : 'How your AI introduces itself.', style: Ds.caption),
             const SizedBox(height: 12),
