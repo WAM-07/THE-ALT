@@ -117,7 +117,8 @@ process.env.GOVERNOR_PRIVATE_KEY ||= LOCAL_GOVERNOR_KEY;
 
 // ---------------------------------------------------------------- services
 const tsx = require.resolve('tsx/cli');
-const next = require.resolve('next/dist/bin/next');
+// Next.js lives inside each web app (not hoisted), so it is found from the app's folder.
+const nextBin = (app) => createRequire(path.join(root, 'apps', app, 'package.json')).resolve('next/dist/bin/next');
 // ALT's ML service (toxicity model, embeddings) from its virtualenv; without it, moderation uses the rules alone.
 const mlPython = path.join(process.env.ALT_ML_VENV || path.join(state, 'ml-venv'), 'bin', 'python');
 const mlOn = existsSync(mlPython);
@@ -138,8 +139,8 @@ if (mlOn) {
 }
 if (!seed) {
   services.push(
-    { name: 'altar-web', cwd: 'apps/altar-web', cmd: [next, 'start', '-p', String(ports.altarWeb), '-H', local], health: ports.altarWeb, path: '/', env: { NEXT_TELEMETRY_DISABLED: '1' } },
-    { name: 'command', cwd: 'apps/command-centre', cmd: [next, 'start', '-p', String(ports.command), '-H', local], health: ports.command, path: '/command', env: { NEXT_TELEMETRY_DISABLED: '1' } },
+    { name: 'altar-web', cwd: 'apps/altar-web', cmd: [nextBin('altar-web'), 'start', '-p', String(ports.altarWeb), '-H', local], health: ports.altarWeb, path: '/', env: { NEXT_TELEMETRY_DISABLED: '1' } },
+    { name: 'command', cwd: 'apps/command-centre', cmd: [nextBin('command-centre'), 'start', '-p', String(ports.command), '-H', local], health: ports.command, path: '/command', env: { NEXT_TELEMETRY_DISABLED: '1' } },
   );
 }
 

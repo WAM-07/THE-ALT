@@ -25,6 +25,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = path.join(root, '.data');
 const args = new Set(process.argv.slice(2));
 const require = createRequire(import.meta.url);
+// Next.js is installed inside each web app (npm does not hoist it when the apps need different builds),
+// so it is found from the app's own folder.
+const nextBin = (app) => createRequire(path.join(root, 'apps', app, 'package.json')).resolve('next/dist/bin/next');
 
 const colors = { ml: 93, core: 36, gateway: 35, altera: 33, altar: 32, 'altar-web': 92, command: 96, postgres: 34, chain: 94, dev: 37 };
 const tag = (name) => `\x1b[${colors[name] ?? 37}m${name.padEnd(8)}\x1b[0m`;
@@ -341,7 +344,7 @@ services.push({
 services.push({
   name: 'altar-web',
   cwd: path.join(root, 'apps', 'altar-web'),
-  cmd: [process.execPath, require.resolve('next/dist/bin/next'), 'dev', '-p', String(ports.altarWeb), '-H', '127.0.0.1'],
+  cmd: [process.execPath, nextBin('altar-web'), 'dev', '-p', String(ports.altarWeb), '-H', '127.0.0.1'],
   env: { NEXT_TELEMETRY_DISABLED: '1', ALTAR_DEV_ORIGINS: ['localhost', '127.0.0.1', lanIp].filter(Boolean).join(',') },
   health: `http://127.0.0.1:${ports.altarWeb}/`,
 });
@@ -350,7 +353,7 @@ services.push({
 services.push({
   name: 'command',
   cwd: path.join(root, 'apps', 'command-centre'),
-  cmd: [process.execPath, require.resolve('next/dist/bin/next'), 'dev', '-p', String(ports.command), '-H', '127.0.0.1'],
+  cmd: [process.execPath, nextBin('command-centre'), 'dev', '-p', String(ports.command), '-H', '127.0.0.1'],
   env: { NEXT_TELEMETRY_DISABLED: '1', COMMAND_DEV_ORIGINS: ['localhost', '127.0.0.1', lanIp].filter(Boolean).join(',') },
   health: `http://127.0.0.1:${ports.command}/command`,
 });
