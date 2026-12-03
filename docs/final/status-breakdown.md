@@ -1,4 +1,4 @@
-# The ALT Ecosystem: what is done and what is left (2 December 2026)
+# The ALT Ecosystem: what is done and what is left (updated 3 December 2026)
 
 Two views of the same project:
 
@@ -9,8 +9,8 @@ Two views of the same project:
 Legend: ✅ done and tested · 🟡 partly done (what is missing is named) · ⛔ blocked on the owner (an account, a key,
 a decision or data) · ⬜ not started. "Owner guide §X" points to `docs/owner-guide.md`, which has the exact steps.
 
-Totals today: **281 automated tests pass**: Core 155, ALTERA API 25, contracts 42 (100% line coverage), gateway 10,
-ALTAR API 6, Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) and trainer 9. CI on GitHub runs all of them.
+Totals today: **282 automated tests pass**: Core 155, ALTERA API 25, contracts 42 (100% line coverage), gateway 10,
+ALTAR API 6, Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) and trainer 10. CI on GitHub runs all of them.
 
 ---
 
@@ -20,7 +20,7 @@ ALTAR API 6, Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) and trainer 9. CI on
 |---|---|---|---|
 | S1 | Hardening: authorisation bug, foreign keys, named unit tests, 100% contract coverage, CI | ✅ 28 Oct | – |
 | S2 | Engine slot and training gate: only trained versions can be verified | ✅ 28 Oct | – |
-| S3 | The real trainer (QLoRA) and adapter inference | 🟡 code and tests done (3 Nov); dialogue learning for writer AIs added (2 Dec) | ⛔ First real run on the RTX 3070 (owner guide §A1; plan in `gpu-training-plan.md`); then I measure it for Chapter 4 |
+| S3 | The real trainer (QLoRA) and adapter inference | 🟡 code and tests done (3 Nov); dialogue learning (2 Dec); **real LoRA training of The Bard on the laptop CPU (3 Dec: held-out perplexity 87.3 -> 45.0, report §4.2.1)**; Shaheen's CPU run stopped by low memory | ⛔ The full QLoRA run on the RTX 3070 (owner guide §A1; times in `restrictions-and-training-times.md`) |
 | S4 | Readiness score, approve or train again, ALTER Readiness screen | ✅ 28 Oct | Owner: confirm defaults (§D1); every member writes 20–30 evaluation questions (§C1) |
 | S5 | Bring your own trained AI (adapter upload) | ✅ 28 Oct | Company AI endpoints on hold (owner, 29 Oct) |
 | S6 | M7 Health Score (hourly, alert below 60) | ✅ 28 Oct | Owner: confirm weights (§D1) |
@@ -59,6 +59,10 @@ ALTAR API 6, Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) and trainer 9. CI on
 | Showcase writer AIs on public-domain works (The Bard, Miss Austen, 221B, Wilde Wit) | ✅ 2 Dec (simulated training for now; real QLoRA after S3) | `services/trainer/showcase/`, `showcase-ais.md` |
 | Fix: `npm run dev`/`demo` could not start the web apps after the Next.js update | ✅ 2 Dec | `scripts/dev.mjs`, `deploy/beta/start.mjs` |
 | Next.js security advisories (16.4.3 → 16.4.6) | ✅ 2 Dec | both web apps |
+| **Shaheen**, a writer AI on Allama Iqbal's public-domain works (Urdu poems, The Secrets of the Self, the 1934 lectures) | ✅ 3 Dec, in the saved demo (backups kept) | `prepare_showcase.py iqbal`, `seed-showcase.mjs` |
+| Trainer without a GPU (`TRAINER_DEVICE=cpu`) and measured showcase trainings | ✅ 3 Dec | `qlora.py`, `showcase/train_showcase.py`; 1 test |
+| Final evaluation deck (department's PPT guidelines) | ✅ 3 Dec | `docs/100% completion/The ALT Ecosystem - Final Evaluation.pptx` |
+| Report: every table and figure referenced in the text (formatting guidelines) | ✅ 3 Dec | report builder `rb.py` |
 
 ### What only the owner can unblock (in order of value)
 
@@ -142,8 +146,8 @@ missing.
 | M9 | FE-2 | Progress, time and readiness | ✅ | Readiness 0–100 (70% meaning, 30% style) |
 | M9 | FE-3 | Versions, retraining, upgrades | ✅ | Version history, publish, what changed |
 | M9 | FE-4 | Owner tests and confirms; loop until owner and ALT agree | ✅ | Readiness screen: approve or train again; clearance |
-| M9 | FE-5 | Learn style and knowledge from chats, writing, documents | 🟡 | Dataset builder done and tested (incl. dialogue pairs); first real training on the GPU (§A1) |
-| M9 | FE-6 | QLoRA on ALT's trainer, data deleted after | 🟡 | Trainer code done (`services/trainer`); waits for the RTX 3070 run |
+| M9 | FE-5 | Learn style and knowledge from chats, writing, documents | 🟡 | Dataset builder done and tested (incl. dialogue pairs); real LoRA trainings on a CPU (3 Dec); the 3B run on the GPU (§A1) |
+| M9 | FE-6 | QLoRA on ALT's trainer, data deleted after | 🟡 | Trainer code done and run for real on a CPU (plain LoRA, 3 Dec); QLoRA waits for the RTX 3070 |
 | M9 | FE-7 | Accept adapters trained on the owner's own GPU | ✅ | Adapter upload, checked and labelled "trained locally" |
 | M10 | FE-1 | Real-time chat with the AI | ✅ | ALTER Chat; also ALT Chat with tagging |
 | M10 | FE-2 | Tone, strictness, creativity settings | ✅ | Personality sliders |

@@ -30,9 +30,9 @@ style sample. So after the real QLoRA run (`gpu-training-plan.md`) The Bard *con
 instead of quoting him. Until then the showcase AIs answer through the persona engine (base model + persona +
 retrieval over the works), and their versions say "simulated training".
 
-**Real adapters, 3 Dec (CPU):** The Bard and Shaheen were also trained for real on the laptop's processor with the
-trainer's own code (Qwen2.5-0.5B, 120 steps each; results in `restrictions-and-training-times.md` §2 and the
-report's Table 4.10). Those adapters prove the pipeline; the demo's versions stay the persona-engine ones until the
+**Real adapter, 3 Dec (CPU):** The Bard was also trained for real on the laptop's processor with the trainer's own
+code (Qwen2.5-0.5B, 120 steps, held-out perplexity 87.3 -> 45.0; `restrictions-and-training-times.md` §2, report
+Table 4.11); Shaheen's run was stopped by low memory at step 16. That adapter proves the pipeline; the demo's versions stay the persona-engine ones until the
 RTX 3070 trains the 3B adapters. Shaheen is presented as "an AI trained on Iqbal's works", never as Iqbal: its
 persona forbids inventing verses and attributing them to him, and keeps it respectful on religion.
 

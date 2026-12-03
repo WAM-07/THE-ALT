@@ -256,3 +256,27 @@ about 1-1.5 h on the RTX 3070 (to be measured).
 
 **Tests.** `tests/test_trainer.py`: a play and a novel give the expected pairs without stage directions; documents
 become examples with the AI's system prompt; Gutenberg text is cleaned and cut within limits (9 tests in all).
+
+### 2026-12-03 · Personal adapter: first real trainings (laptop CPU)
+
+**Why on a CPU.** The development laptop has no NVIDIA GPU (Ryzen 5 7430U, 15 GB RAM), so QLoRA's 4-bit training
+cannot run there. The trainer gained `TRAINER_DEVICE=cpu`: the same examples, masking, LoRA settings (r16, alpha
+32, all attention and MLP projections) and adapter file, with a full-precision base model and the plain AdamW
+optimiser. Core records such a version with `cpu_lora = 1`.
+
+**Method.** `services/trainer/showcase/train_showcase.py <writer> --steps 120`: builds the examples exactly as for
+an AI (dataset.py), keeps 5% aside (dialogue pairs; passages for writers with little dialogue), measures the base
+model's mean loss on the reply tokens of those held-out examples, trains, and measures again; greedy answers to
+three fixed questions before and after. Base Qwen2.5-0.5B-Instruct, 384 tokens, batch 1 x accumulation 8, lr 2e-4
+cosine, 120 steps.
+
+**Results.** The Bard (2,000 examples, 60 held-out dialogue pairs): 74 min (37 s/step), final training loss 3.757,
+held-out loss 4.469 -> 3.807, **perplexity 87.3 -> 45.0 (48% lower)**, adapter 33.6 MB. "Good morrow! Who art thou?"
+base: "I am a digital being created by Anthropic..." (a hallucination of the small base model); adapter: "I am your
+servant, sir; I have been sent to thee by my lord." Shaheen (1,132 examples, 56 held-out passages): stopped at step
+16 of 120 (the laptop ran low on memory); to be repeated. Files: `.data/showcase/runs/`.
+
+**Reading.** The drop in held-out perplexity shows the adapter learned the writer's language from a few hundred
+examples rather than memorising lines. A full run on the CPU would take 7.5-8 hours per AI, which is why the RTX 3070
+(QLoRA, 3B, ~1-1.5 h) remains the training machine.
+

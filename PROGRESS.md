@@ -4,6 +4,8 @@ The live status of The ALT Ecosystem. Update this whenever work lands. The desig
 
 > **Where things stand now: see "Road to 100%" below (overview table first).** The sections in between are the history of the 60% sprint (2026-10-11 to 10-20), kept for the report.
 >
+> **3 Dec 2026:** Shaheen (an AI on Allama Iqbal's works) added to the saved demo; The Bard trained for real on the laptop CPU (trainer's CPU mode; held-out perplexity 87.3 -> 45.0), Shaheen's CPU run stopped by low memory at step 16 (dataset ready); the evaluation deck `docs/100% completion/The ALT Ecosystem - Final Evaluation.pptx`; what was blocked in the owner's absence and the fine-tuning times: `docs/final/restrictions-and-training-times.md`.
+>
 > **Final evaluation pack (2026-12-02):** what is done and left, in two views (our plan and the 18 modules): `docs/final/status-breakdown.md`; deployment for testing and team training: `docs/final/deployment-plan.md`; the RTX 3070 as a training machine: `docs/final/gpu-training-plan.md`; showcase AIs and the team chat demo: `docs/final/showcase-ais.md`. The report (submission draft, 150 pages) and the viva preparation guide are in `docs/fyp/reports/SDS 100%/` (git-ignored, with the university documents); their build scripts are in its `build/` folder (`python build_final.py`, then `wordfix.ps1`).
 
 **Sprint:** 7 days, starting 2026-10-11. Target: 12+ complete modules, all running from `npm run dev`.
@@ -23,7 +25,7 @@ The live status of The ALT Ecosystem. Update this whenever work lands. The desig
 ```bash
 npm install
 npm test                        # contracts 42 · core 155 · gateway 10 · altera-api 25 · altar-api 6 (real PostgreSQL and a real local chain)
-cd services/trainer && python -m unittest discover -s tests   # 9 tests, no GPU needed
+cd services/trainer && python -m unittest discover -s tests   # 10 tests, no GPU needed
 cd packages/alt_account && C:\flutter\bin\flutter test    # 26 tests
 cd apps/altera && C:\flutter\bin\flutter test             # app boots signed out → onboarding
 cd apps/alter  && C:\flutter\bin\flutter test             # boots signed out → sign-in; tag editor, avatar, offline screen
@@ -582,7 +584,7 @@ Work one step at a time, then stop for the owner's review before starting the ne
 | S1 | Hardening: bugs, foreign keys, report unit tests, 100% contract coverage, CI | ✅ 2026-10-28 | – |
 | – | ALTERA keyboard fix | ✅ 2026-10-28 | Owner: check on the Xiaomi phone (guide §B1) |
 | S2 | Engine slot and training gate (only trained AIs are verified) | ✅ 2026-10-28 | – |
-| S3 | The real trainer (QLoRA) and adapter inference | 🟡 code done 2026-11-03; learns dialogue from documents 2026-12-02; not yet run on a GPU | Owner: set up the RTX 3070 (guide §A1, plan `docs/final/gpu-training-plan.md`); then I fill Table 4.10 of the report |
+| S3 | The real trainer (QLoRA) and adapter inference | 🟡 code done 2026-11-03; learns dialogue from documents 2026-12-02; **real LoRA trainings on the laptop CPU 2026-12-03** (The Bard, Shaheen; measured); not yet run on a GPU | Owner: set up the RTX 3070 (guide §A1, plan `docs/final/gpu-training-plan.md`); then I fill Table 4.10 of the report |
 | S4 | Readiness, approval loop, ALTER Readiness screen | ✅ 2026-10-28 | Owner: confirm the defaults (guide §D1); each member writes questions (guide §C1) |
 | S5 | Bring a trained AI: adapter upload | ✅ 2026-10-28 | Company endpoints on hold (owner, 2026-10-29) |
 | S6 | M7 Health Score | ✅ 2026-10-28 | Owner: confirm weights (guide §D1) |
@@ -600,7 +602,7 @@ Work one step at a time, then stop for the owner's review before starting the ne
 | – | Team profiles (Soban, Tayyab) and AIs with project context; writer AIs (The Bard, Miss Austen, 221B, Wilde Wit) on public-domain works | ✅ 2026-12-02, in the saved demo (backups below) | Owner: check the showcase (guide §B3); then it is official. Real QLoRA for the writers after S3 |
 | – | `npm run dev`/`demo` could not start the web apps after the Next.js update; Next.js 16.4.6 | ✅ 2026-12-02 | – |
 
-**Tests (2026-12-02):** backend 238 (Core 155, contracts 42, ALTERA 25, gateway 10, ALTAR 6) · Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) · trainer 9 (Python, no GPU) = **281**, all passing. CI on GitHub runs all of them on every push (first green run 2026-10-28).
+**Tests (2026-12-02):** backend 238 (Core 155, contracts 42, ALTERA 25, gateway 10, ALTAR 6) · Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) · trainer 10 (Python, no GPU) = **282**, all passing (2026-12-03). CI on GitHub runs all of them on every push (first green run 2026-10-28).
 
 ### S1 Hardening ✅ (2026-10-28)
 - ALTERA block/unblock bug fixed: `actingProfileId` in `services/altera-api/src/routes/profiles.js`; `blocker_id` must be the caller or one of their own AIs (else 403 `NOT_YOUR_PROFILE`); the profile page's block status uses the same check.
@@ -682,12 +684,14 @@ Built by `build/build_final.py` from the 60% pipeline (same template package and
 ### Showcase ✅ (2026-12-02, owner's request)
 - `scripts/seed-showcase.mjs` (through the API, like the demo story): Soban and Tayyab (`soban@`, `tayyab@demo.alt`) with verified AIs that know their modules and status; Wamiq's AI retrained to v3 with his part; seeded ALT Chat; four writer AIs on public-domain works owned by `library@demo.alt` (The Bard `@the.bard`, Miss Austen `@miss.austen`, 221B `@baker.street`, Wilde Wit `@wilde.wit`); all labelled demo. Material: `services/trainer/showcase/prepare_showcase.py` (Project Gutenberg, mirror fallbacks) → `.data/showcase/`.
 - **Backups of the saved demo:** before the showcase `.data/backups/demo-before-showcase-2026-12-02`; the clean showcase `.data/backups/demo-showcase-2026-12-02` (the saved demo was restored to it after testing, so no test messages remain). Restore = stop `npm run demo`, copy `postgres`, `uploads`, `demo-chain.json(l)` back into `.data/`.
+- **2026-12-03: Shaheen** (`@shaheen.iqbal`), an AI trained on Allama Iqbal's public-domain works: *The Secrets of the Self* (Nicholson's 1920 translation, Gutenberg #57317), *The Reconstruction of Religious Thought in Islam* (Oxford 1934, Internet Archive `dli.ministry.19661`), his Urdu poems on Urdu Wikisource marked PD-Pakistan; 671,319 characters (`prepare_showcase.py iqbal`). `seed-showcase.mjs` now adds only the writer AIs a demo is missing. Checked: answers Roman Urdu in Urdu and quotes his real couplet. Backups: before `.data/backups/demo-before-shaheen-2026-12-03`, with it (= the saved demo) `.data/backups/demo-showcase-shaheen-2026-12-03`.
+- **2026-12-03: trainer without a GPU.** `TRAINER_DEVICE=cpu` (plain LoRA in full precision, same examples and adapter file; Core gets the score `cpu_lora = 1`); `showcase/train_showcase.py` trains a writer outside Core and measures held-out loss/perplexity and sample answers before and after (`.data/showcase/runs/`). The Bard was trained this way (Qwen2.5-0.5B, 120 steps, 74 min, held-out perplexity 87.3 -> 45.0; report §4.2.1); Shaheen's run was stopped at step 16 when the laptop ran low on memory. Environment: `services/trainer/.venv` with PyTorch CPU.
 
 ### The owner's tasks
 Everything only the owner can do, with exact steps, is in **`docs/owner-guide.md`**: A accounts and keys (GPU, Firebase, Google, Pinata, Amoy, a server, the old Groq key), B checks on the phone, C data (evaluation questions, Urdu), D decisions (defaults, auctions, the saved demo), E the report.
 
 ### New settings since 2026-10-28 (all in `.env.example`)
-`TRAINING_MODE` (simulated | trainer), `TRAINING_SIMULATED_SECONDS`, `ADAPTER_INFERENCE_URL`, `CLEARANCE_MIN_EVAL_ITEMS`, `CLEARANCE_MIN_READINESS`, `DEPLOY_REVIEW`; the trainer's own (environment, `services/trainer/.env` or the root `.env`): `CORE_URL`, `TRAINER_NAME`, `TRAINER_BASE_MODEL`, `TRAINER_EPOCHS`, `TRAINER_MAX_LENGTH`, `TRAINER_MAX_EXAMPLES`, `TRAINER_MAX_DIALOGUE_PER_DOC`, `POLL_SECONDS`, `ADAPTER_CACHE`.
+`TRAINING_MODE` (simulated | trainer), `TRAINING_SIMULATED_SECONDS`, `ADAPTER_INFERENCE_URL`, `CLEARANCE_MIN_EVAL_ITEMS`, `CLEARANCE_MIN_READINESS`, `DEPLOY_REVIEW`; the trainer's own (environment, `services/trainer/.env` or the root `.env`): `CORE_URL`, `TRAINER_NAME`, `TRAINER_BASE_MODEL`, `TRAINER_EPOCHS`, `TRAINER_MAX_LENGTH`, `TRAINER_MAX_EXAMPLES`, `TRAINER_MAX_DIALOGUE_PER_DOC`, `TRAINER_DEVICE` (cuda | cpu), `TRAINER_MAX_STEPS`, `POLL_SECONDS`, `ADAPTER_CACHE`.
 
 ## Known bugs (found 2026-10-21; both fixed 2026-10-28 in S1 above, kept here for the record)
 - **ALTERA block/unblock trusts a client-sent id (security).** `POST` and `DELETE /profiles/:id/block` in `services/altera-api/src/routes/profiles.js` (around lines 439 and 464) use `req.query.blocker_id || req.userId` without checking that `blocker_id` is the caller or one of the caller's own AI profiles (the follow route in `routes/follows.js` does check this). Any signed-in person could block or unblock in another profile's name and, because blocking also deletes follows both ways, remove the follows between any two profiles. Fix: accept `blocker_id` only if it equals `req.userId` or is an `ai_profiles.id` with `user_id = req.userId` (403 otherwise), plus an ALTERA test.
@@ -709,7 +713,7 @@ Everything only the owner can do, with exact steps, is in **`docs/owner-guide.md
 - **Marketplace refunds aren't automatic:** payments are final on-chain; a dispute is mediated by staff (Command Centre), who can act on the seller or the AI.
 - **Moderation** is ALT's rules plus the toxicity model when the ML service runs (rules alone without it). The model is English-centred: Roman Urdu and Urdu are weak until our own fine-tune. The creator control panel is real since 2026-10-28 (S7).
 - **Behaviour detector:** evaluated on simulated activity only (no labelled real abuse exists); on a new installation it waits for 50 active account-days of history. ALTERA's own activity (posts, DMs) is not in its counts yet.
-- **Showcase writer AIs use simulated training** until the RTX 3070 run (S3); their versions say so. They are presented as AIs trained on a writer's public-domain works, never as the writer.
+- **Showcase writer AIs use simulated training** in the demo until the RTX 3070 run (S3); their versions say so. (The Bard's real CPU adapter, 3 Dec, is evidence of the pipeline, kept in `.data/showcase/runs/`, not served in the demo.) They are presented as AIs trained on a writer's public-domain works, never as the writer.
 - **ALT Chat refreshes by polling** (every 4 s in a chat, 6 s in the list) rather than a socket; messages are stored in Core like other chats (not end-to-end encrypted). It lives in ALTER for now, as the owner asked.
 - **Style match is a baseline** (style features and embeddings), not the personal adapter; it measures style and topic together.
 - **Persona engine:** Groq first, then Gemini, then DeepSeek, using keys from the root `.env`. DeepSeek's account has no balance, so it answers 402 and is skipped. With no keys at all, development falls back to a labelled `[mock]` reply. The owner also needs the `third_party_processing` consent switched on.

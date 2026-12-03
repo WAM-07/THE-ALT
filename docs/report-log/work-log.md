@@ -67,6 +67,21 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **Fix:** the web apps did not start after the Next.js update (module resolution); Next.js 16.4.6.
 - **Final report** submission draft (150 pages) and viva preparation guide.
 
+## 2026-12-03
+
+- **Shaheen**, a showcase AI on Allama Iqbal's public-domain works: *The Secrets of the Self* (Nicholson's 1920
+  translation, Gutenberg #57317), *The Reconstruction of Religious Thought in Islam* (Oxford 1934, Internet Archive
+  OCR cleaned of page headers and hyphenation), his Urdu poems on Urdu Wikisource marked PD-Pakistan: 671,319
+  characters. Added to the saved demo (backups before and after). Checked: answers Roman Urdu in Urdu and quotes his
+  real couplet "Khudi ko kar buland itna...".
+- **Trainer without a GPU** (`TRAINER_DEVICE=cpu`, plain LoRA in full precision) and `showcase/train_showcase.py`,
+  which measures held-out loss/perplexity and sample answers before and after training. **The Bard trained for real**
+  on the laptop CPU: Qwen2.5-0.5B, 120 steps (960 examples), 74 min, held-out perplexity 87.3 -> 45.0. Shaheen's run
+  was stopped at step 16 by low memory (dataset ready). Report Section 4.2.1, Table 4.11, Figure 4.1.
+- **Report formatting:** every table and figure is now referred to in the text (the builder adds a sentence where
+  one was missing: 49 of 138); test totals 282.
+- **Evaluation deck** (department's PPT guidelines): 17 slides, editable, animated, with speaker notes.
+
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
@@ -75,3 +90,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-10-28 | 209 | 32 | – | 241 |
 | 2026-11-03 | 234 | 34 | 5 | 273 |
 | 2026-12-02 | 238 | 34 | 9 | 281 |
+| 2026-12-03 | 238 | 34 | 10 | 282 |

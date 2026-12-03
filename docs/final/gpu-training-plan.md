@@ -97,6 +97,11 @@ the version still records that it was trained on the RTX 3070.
 
 ## What to train first, and how long it takes
 
+*Measured on 3 Dec:* the same trainer on the laptop's processor (no GPU, plain LoRA, Qwen2.5-0.5B) needs about
+30-40 s per step; The Bard was trained that way for 120 steps (74 min) to prove the pipeline (results and
+the full timing table: `restrictions-and-training-times.md` §2). The RTX 3070 is still what makes the full 3B
+training practical:
+
 QLoRA settings (`services/trainer/qlora.py`): Qwen2.5-3B-Instruct in 4-bit NF4, LoRA rank 16 on attention and MLP
 layers, 3 epochs, learning rate 2e-4, sequences up to 1,024 tokens. On an 8 GB RTX 3070 expect roughly
 **4–8 seconds per training step** (one step = 8 examples: batch 1 × gradient accumulation 8); steps = examples ×

@@ -25,6 +25,10 @@ is already built; its status is in `PROGRESS.md` → "Road to 100%". When you fi
 
 **Suggested order:** A8 → B3 → B1/B2 → C1 → A1 → D1 → A5 → A3 → A4 → A6 → D2/D3 → A7.
 
+**3 Dec update:** what was blocked while you were away (installations, credentials, the GPU) and the measured and expected
+fine-tuning times are in `docs/final/restrictions-and-training-times.md`; the evaluation deck is in
+`docs/100% completion/The ALT Ecosystem - Final Evaluation.pptx`.
+
 **Final evaluation pack (2026-12-02):** `docs/final/` (status in two views, deployment plan, RTX 3070 plan, showcase
 and chat demo) and, in `docs/fyp/reports/SDS 100%/`, the report's submission draft and the viva preparation guide.
 In the report, everything still to be measured or attached is highlighted in yellow and marked "TO FILL".
@@ -109,8 +113,8 @@ Home → **AI messages** (needs two accounts with verified AIs: message one from
 ### B3. ALT Chat and the showcase (decides whether the showcase becomes the official demo)
 1. `npm run demo`, then on two phones (or one phone and the emulator) sign in as `wamiq@demo.alt` and `soban@demo.alt` (demo password).
 2. Follow the script in `docs/final/showcase-ais.md` §3: Wamiq → **Messages** → *Instruct Wamiq's ALT* → `ask @soban what is the update on his project`; on Soban's phone open the chat and send `@soban.alt tell him what is being asked`; then Wamiq tags `@tayyab.alt` and Tayyab (sign in as `tayyab@demo.alt`) sends or discards the amber draft.
-3. Open a writer AI on ALTAR (search "The Bard"), rent it, and ask "Describe a smartphone, as you would."
-4. Check on a real phone that the large titles look right (the emulator's GPU garbles them).
+3. Open a writer AI on ALTAR (search "The Bard"), rent it, and ask "Describe a smartphone, as you would." Also **Shaheen** (Iqbal, added 3 Dec): "Mujhe exams ka darr hai, kya karun?"
+4. Check on a real phone that the large titles look right (the emulator's GPU garbles them), and take the five ALTER screenshots the report still needs: Identity → Training (`alter-11-training`), Readiness (`alter-12-readiness`), the Health Score (`alter-13-health`), the creator panel (`alter-17-creator`) and AI messages (`alter-18-ai-messages`). Put them in `docs/fyp/reports/SDS 100%/build/img100/` with those names (.png or .jpg) and tell me; I rebuild the report.
 5. Tell me "B3 OK" (the showcase becomes the official demo; nothing to do) or what to change. To undo the showcase: the backup `.data/backups/demo-before-showcase-2026-12-02` (PROGRESS.md, "Showcase").
 
 ---
