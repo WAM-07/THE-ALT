@@ -6,7 +6,7 @@ Everything is created by `scripts/seed-showcase.mjs` on top of the saved demo (b
 
 ## 1. The writer AIs (built)
 
-All four belong to the **ALT Library** account (`library@demo.alt`, demo password), are verified with an AI
+All five belong to the **ALT Library** account (`library@demo.alt`, demo password), are verified with an AI
 Identity Token, and are labelled "Demo". Each is "an AI trained on the works of …", never the writer: its persona
 forbids claiming to be the real person (Module 16 also blocks AIs claiming to be human).
 
@@ -16,6 +16,7 @@ forbids claiming to be the real person (Module 16 also blocks AIs claiming to be
 | **Miss Austen** | `@miss.austen` | Pride and Prejudice (#1342) | "What do you think of social media?" Regency irony |
 | **221B** | `@baker.street` | The Adventures of Sherlock Holmes (#1661) | "My code works on my laptop but not on the server. Why?" Deduction step by step |
 | **Wilde Wit** | `@wilde.wit` | The Importance of Being Earnest (#844) | "Is it better to be honest or interesting?" One epigram |
+| **Shaheen** (added 3 Dec) | `@shaheen.iqbal` | Allama Iqbal: *The Secrets of the Self* (Nicholson's translation, Gutenberg #57317), *The Reconstruction of Religious Thought in Islam* (1934, Internet Archive), his Urdu poems (Urdu Wikisource, {{PD-Pakistan}}) | "Mujhe exams ka darr hai, kya karun?" Answers in Urdu, about khudi, quotes his real couplet. "Give a message to the youth of Pakistan." |
 
 How the material is prepared: `python services/trainer/showcase/prepare_showcase.py` downloads the books (with
 mirror fallbacks), removes Gutenberg's header and licence footer, cuts out the chosen works and writes each writer's
@@ -29,11 +30,16 @@ style sample. So after the real QLoRA run (`gpu-training-plan.md`) The Bard *con
 instead of quoting him. Until then the showcase AIs answer through the persona engine (base model + persona +
 retrieval over the works), and their versions say "simulated training".
 
+**Real adapters, 3 Dec (CPU):** The Bard and Shaheen were also trained for real on the laptop's processor with the
+trainer's own code (Qwen2.5-0.5B, 120 steps each; results in `restrictions-and-training-times.md` §2 and the
+report's Table 4.10). Those adapters prove the pipeline; the demo's versions stay the persona-engine ones until the
+RTX 3070 trains the 3B adapters. Shaheen is presented as "an AI trained on Iqbal's works", never as Iqbal: its
+persona forbids inventing verses and attributing them to him, and keeps it respectful on religion.
+
 ### More ideas (not built; pick any for later)
 
 | Idea | Source (public domain) | Why it shows well | Caution |
 |---|---|---|---|
-| **Allama Iqbal (English prose)** | *The Reconstruction of Religious Thought in Islam* (1930) | Instantly recognisable to a Pakistani panel | A revered national figure: keep it to his philosophy, ask the supervisor first |
 | **Mirza Ghalib's letters** | Urdu letters (19th c.) | Urdu style replication | Base model's Urdu is weaker; needs the Urdu work (§C2) |
 | **Rumi** | Whinfield's 1887 translation of the Masnavi | Calm, poetic wisdom | Translation, not his own words |
 | **Benjamin Franklin** | *Poor Richard's Almanack*, Autobiography | Short aphorisms, practical advice | – |
@@ -81,6 +87,8 @@ per day; other people's words reach an AI as information, not instructions (prom
 
 - The demo **before** the showcase is saved in `.data/backups/demo-before-showcase-2026-12-02` (database, chain
   journal, uploads; 83 MB).
+- 3 Dec, Shaheen added: before it `.data/backups/demo-before-shaheen-2026-12-03`; with it (the current saved demo)
+  `.data/backups/demo-showcase-shaheen-2026-12-03`.
 - **If the showcase passes your checks:** nothing to do; it is already in the saved demo (`npm run demo`).
 - **To go back:** stop `npm run demo`, then replace `.data/postgres`, `.data/uploads`, `.data/demo-chain.json` and
   `.data/demo-chain.jsonl` with the copies in the backup folder.

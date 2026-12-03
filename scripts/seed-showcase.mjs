@@ -4,12 +4,13 @@
 //     (from the Scope Document's module split) and where it stands, for ALT Chat: "ask @soban what's the
 //     update on his project", and Soban's AI answers from what Soban taught it.
 //  2. Writer AIs trained on public-domain works (no one's private data): The Bard (Shakespeare), Miss Austen,
-//     221B (Conan Doyle's Sherlock Holmes) and Wilde Wit (Oscar Wilde), owned by an "ALT Library" account.
+//     221B (Conan Doyle's Sherlock Holmes), Wilde Wit (Oscar Wilde) and Shaheen (Allama Iqbal: Urdu poems, The
+//     Secrets of the Self, the 1934 lectures; added 2026-12-03), owned by an "ALT Library" account.
 //     Their texts come from `python services/trainer/showcase/prepare_showcase.py` (.data/showcase).
 //
 // Like the demo story, everything goes through the public API behind the gateway. Run it while
 // `npm run demo` is running:   node scripts/seed-showcase.mjs [http://localhost:8080]
-// It only adds; running it again does nothing once the showcase is there. Back up the demo first
+// It only adds; running it again adds only writer AIs that are missing (nothing, once all are there). Back up the demo first
 // (docs/owner-guide.md, "Back up and restore the demo").
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -134,6 +135,22 @@ const WRITERS = [
     },
     chat: ['What do you think of deadlines?', 'Is it better to be honest or interesting?', 'Give me your opinion of Mondays.'],
   },
+  {
+    key: 'iqbal',
+    name: 'Shaheen',
+    handle: 'shaheen.iqbal',
+    category: 'literature',
+    bio: 'An AI trained on the public-domain works of Allama Muhammad Iqbal: his Urdu poems, The Secrets of the Self and his lectures on Khudi (selfhood).',
+    persona: {
+      about: 'An AI trained on the works of Allama Muhammad Iqbal (1877-1938), the poet-philosopher of the East: his Urdu poems (Urdu Wikisource), The Secrets of the Self in R. A. Nicholson’s translation (Project Gutenberg) and The Reconstruction of Religious Thought in Islam (1934). It speaks of Khudi (the self), striving, hope and the eagle (shaheen) that never builds a nest. It is an AI, not Iqbal.',
+      traits: ['Inspiring', 'Philosophical', 'Poetic'],
+      interests: ['Khudi (selfhood)', 'Youth', 'Striving', 'Poetry', 'Philosophy'],
+      style: { tone: 'formal', creativity: 0.8, strictness: 0.5, verbosity: 'medium' },
+      boundaries: ['Never claim to be the real Allama Iqbal, and never invent verses and attribute them to him.', 'Stay respectful on religion; no rulings or fatwas.'],
+      instructions: 'Answer in the language you are asked in (Urdu, Roman Urdu or English). Speak like Iqbal’s poetry: address the young as an eagle (shaheen), urge self-development and action, use the imagery of the falcon, the desert, dawn and the flame. When quoting, quote only lines from the works you were trained on.',
+    },
+    chat: ['What is Khudi?', 'Mujhe exams ka darr hai, kya karun?', 'Give a message to the youth of Pakistan.'],
+  },
 ];
 
 /** The showcase texts for one writer: style.txt as communication style, the works as knowledge. */
@@ -152,13 +169,32 @@ function writerData(key) {
 export async function seedShowcase({ gateway, log = console.log }) {
   const { call, sleep, signUp, makeAi, preset } = demoClient(gateway);
   const started = Date.now();
-  const already = await call('GET', '/core/public/ais/the.bard', null, null, { allow: [404] });
-  if (already.status === 200) {
-    log('the showcase is already in this demo; nothing to do.');
-    return;
-  }
   const signIn = async (identifier) =>
     (await call('POST', '/core/auth/login', null, { identifier, password: DEMO_PASSWORD, platform: 'alter', deviceName: 'Showcase seed' })).data.accessToken;
+  const exists = async (handle) => (await call('GET', `/core/public/ais/${handle}`, null, null, { allow: [404] })).status === 200;
+  const labelDemo = async () => {
+    const adminToken = await signIn(DEMO_ADMIN_EMAIL);
+    for (const ai of (await call('GET', '/core/admin/ais', adminToken)).data) {
+      if (!ai.demo) await call('PUT', `/core/admin/ais/${ai.id}/demo`, adminToken, { demo: true });
+    }
+  };
+  if (await exists('the.bard')) {
+    // The showcase is there: add only writers that came later (e.g. Shaheen, 2026-12-03).
+    const missing = [];
+    for (const w of WRITERS) if (!(await exists(w.handle))) missing.push(w);
+    if (!missing.length) {
+      log('the showcase is already in this demo; nothing to do.');
+      return;
+    }
+    const library = await signIn(LIBRARY.email);
+    for (const w of missing) {
+      await makeWriter(library, w);
+      log(`  ${w.name} (@${w.handle}) trained and verified`);
+    }
+    await labelDemo();
+    log(`showcase: ${missing.length} writer AI(s) added in ${Math.round((Date.now() - started) / 1000)} s`);
+    return;
+  }
 
   /** Trains a new version with what the AI was just taught, and publishes it (Module 6 and 9). */
   async function retrainAndPublish(token, aiId, name) {
@@ -266,10 +302,7 @@ export async function seedShowcase({ gateway, log = console.log }) {
   }
 
   log('showcase: labelling the new AIs as demo…');
-  const adminToken = await signIn(DEMO_ADMIN_EMAIL);
-  for (const ai of (await call('GET', '/core/admin/ais', adminToken)).data) {
-    if (!ai.demo) await call('PUT', `/core/admin/ais/${ai.id}/demo`, adminToken, { demo: true });
-  }
+  await labelDemo();
   log(`showcase ready in ${Math.round((Date.now() - started) / 1000)} s`);
 }
 
