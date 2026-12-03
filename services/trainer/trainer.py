@@ -7,7 +7,7 @@
 Settings (environment, this folder's .env, or the repository's .env): CORE_URL (default
 http://127.0.0.1:4000), INTERNAL_SERVICE_KEY (the same as ALT Core's), TRAINER_NAME, TRAINER_BASE_MODEL,
 TRAINER_EPOCHS, TRAINER_MAX_LENGTH (tokens per example, default 1024), TRAINER_MAX_EXAMPLES (default 2000),
-POLL_SECONDS. ALT Core must run with TRAINING_MODE=trainer, or it simulates trainings itself.
+TRAINER_DEVICE (cuda, or cpu for plain LoRA without a GPU), TRAINER_MAX_STEPS (cap, default none), POLL_SECONDS. ALT Core must run with TRAINING_MODE=trainer, or it simulates trainings itself.
 
 The owner's data lives only in memory and a temporary folder while one training runs; the folder is
 deleted before the trainer tells Core it is done (Core records that the data was deleted).
@@ -75,8 +75,12 @@ def run_once(client: AltTrainerClient, cfg: TrainConfig, train: TrainFn = train_
         # The owner's data and the work folder go before Core is told the data was deleted.
         del examples
         shutil.rmtree(work, ignore_errors=True)
-        client.complete(claim, stored["adapterSha256"], stored["adapterUri"], cfg.base_model, scores)
-        log(f"  done: adapter {stored['adapterSha256'][:12]}…, loss {scores.get('loss')}")
+        # Core keeps numbers only; the method becomes a flag (cpu_lora = 1 when trained without a GPU).
+        numbers = {k: float(v) for k, v in scores.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        if scores.get("method") == "lora-cpu":
+            numbers["cpu_lora"] = 1.0
+        client.complete(claim, stored["adapterSha256"], stored["adapterUri"], cfg.base_model, numbers)
+        log(f"  done: adapter {stored['adapterSha256'][:12]}…, loss {scores.get('loss')}, {scores.get('method', 'qlora')}")
         return claim.id
     except Exception as err:  # noqa: BLE001 - report every failure to Core
         log(f"  failed: {err}")
@@ -103,13 +107,16 @@ def check() -> int:
             print(f"GPU: {p.name}, {p.total_memory / 2**30:.1f} GB")
             if p.total_memory < 7.5 * 2**30:
                 print("  Warning: under 8 GB; use a smaller base model (TRAINER_BASE_MODEL=Qwen/Qwen2.5-1.5B-Instruct).")
+        elif os.environ.get("TRAINER_DEVICE") == "cpu":
+            print(f"No CUDA GPU: TRAINER_DEVICE=cpu, plain LoRA on the processor ({os.cpu_count()} threads); slow, use a small base model.")
         else:
             ok = False
             print("No CUDA GPU visible. Install the NVIDIA driver and PyTorch with CUDA (see services/trainer/README.md).")
     except ImportError:
         ok = False
         print("PyTorch is not installed (see services/trainer/README.md, step 3).")
-    for lib in ("transformers", "peft", "bitsandbytes", "accelerate"):
+    libs = ("transformers", "peft", "accelerate") if os.environ.get("TRAINER_DEVICE") == "cpu" else ("transformers", "peft", "bitsandbytes", "accelerate")
+    for lib in libs:
         try:
             mod = __import__(lib)
             print(f"{lib} {getattr(mod, '__version__', '?')}")
@@ -140,6 +147,8 @@ def main() -> int:
         base_model=os.environ.get("TRAINER_BASE_MODEL", TrainConfig.base_model),
         epochs=float(os.environ.get("TRAINER_EPOCHS", TrainConfig.epochs)),
         max_length=int(os.environ.get("TRAINER_MAX_LENGTH", TrainConfig.max_length)),
+        device=os.environ.get("TRAINER_DEVICE", TrainConfig.device),
+        max_steps=int(os.environ.get("TRAINER_MAX_STEPS", TrainConfig.max_steps)),
     )
     poll = float(os.environ.get("POLL_SECONDS", "15"))
     while True:

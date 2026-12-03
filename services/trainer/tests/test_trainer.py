@@ -149,6 +149,16 @@ class LoopTests(unittest.TestCase):
         # Nothing else waiting.
         self.assertIsNone(run_once(self.client, TrainConfig(), fake_train, log=lambda *_: None))
 
+    def test_a_cpu_training_reports_numbers_only_with_the_cpu_flag(self):
+        def cpu_train(examples, out_dir, cfg, progress):
+            safetensors_dir(out_dir)
+            return {"loss": 2.25, "examples": 3, "steps": 4, "method": "lora-cpu", "seconds": 61.5}
+
+        run_once(self.client, TrainConfig(base_model="Qwen/Qwen2.5-0.5B-Instruct", device="cpu"), cpu_train, log=lambda *_: None)
+        complete = json.loads(FakeCore.calls[-1][3])
+        self.assertEqual(complete["scores"], {"loss": 2.25, "examples": 3.0, "steps": 4.0, "seconds": 61.5, "cpu_lora": 1.0})
+        self.assertEqual(complete["baseModel"], "Qwen/Qwen2.5-0.5B-Instruct")
+
     def test_a_failed_training_is_reported(self):
         def broken(*_):
             raise RuntimeError("CUDA out of memory")

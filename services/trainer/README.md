@@ -50,6 +50,29 @@ card in 4-bit). Change it with `TRAINER_BASE_MODEL`.
 
 Times on an RTX 3070 (estimates): a few hundred examples take 5–20 minutes.
 
+## Without a GPU: LoRA on the processor (slow; to prove the pipeline)
+
+`TRAINER_DEVICE=cpu` makes `qlora.py` and `inference.py` load the base model in full precision on the processor
+and train a plain LoRA adapter (no 4-bit, no bitsandbytes): same examples, masking, settings and adapter file.
+It is about 50-100 times slower than the RTX 3070, so use a small base model and cap the steps:
+
+```
+python -m venv .venv && .venv\Scripts\activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install transformers==4.57.1 peft==0.17.1 accelerate==1.10.1 safetensors==0.6.2 fastapi==0.115.6 uvicorn==0.34.0
+set TRAINER_DEVICE=cpu
+set TRAINER_BASE_MODEL=Qwen/Qwen2.5-0.5B-Instruct
+set TRAINER_MAX_STEPS=120
+python trainer.py --check
+```
+
+Core records such a version with the score `cpu_lora = 1`, so it is never mistaken for a GPU (QLoRA) run.
+
+**Showcase runs outside Core:** `python showcase/train_showcase.py shakespeare --steps 120` trains one writer's
+adapter from `.data/showcase/<writer>/` with this same code, keeps 5% of the examples aside, and measures the
+held-out loss and perplexity and three sample answers before and after training (`.data/showcase/runs/`).
+Measured on a laptop (Ryzen 5 7430U, 12 threads, Qwen2.5-0.5B, 384 tokens): about 30-40 s per step.
+
 ## If something goes wrong
 
 | Message | What to do |

@@ -1,5 +1,10 @@
 """QLoRA fine-tuning of an open base model on one owner's examples (needs an NVIDIA GPU).
 
+Without a GPU, `TRAINER_DEVICE=cpu` trains a plain LoRA adapter on the processor instead (full-precision base
+model, no 4-bit): the same examples, masking and adapter format, only much slower, so it suits a small base model
+(Qwen/Qwen2.5-0.5B-Instruct) and a capped number of steps (`TRAINER_MAX_STEPS`). The result says which method
+was used ("qlora" or "lora-cpu").
+
 The base model is loaded in 4-bit (bitsandbytes NF4) and only small LoRA matrices are trained, so a
 3-4B model fits an 8 GB card such as the RTX 3070. Only the assistant turns are learned (the system
 prompt and the question are masked out). The result is a LoRA adapter, saved with PEFT.
@@ -20,6 +25,8 @@ class TrainConfig:
     max_length: int = 1024
     batch_size: int = 1
     grad_accum: int = 8
+    device: str = "cuda"  # "cpu": plain LoRA on the processor when there is no GPU (slow; for small models)
+    max_steps: int = -1  # cap on optimiser steps (-1: the whole `epochs`)
 
 
 def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on_progress: Callable[[int, int, float | None], None]) -> dict:
@@ -27,8 +34,9 @@ def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainerCallback, TrainingArguments
 
-    if not torch.cuda.is_available():
-        raise RuntimeError("No CUDA GPU found. Run `python trainer.py --check` for what is missing.")
+    gpu = torch.cuda.is_available()
+    if not gpu and cfg.device != "cpu":
+        raise RuntimeError("No CUDA GPU found. Run `python trainer.py --check` for what is missing (or TRAINER_DEVICE=cpu for a small model).")
 
     tok = AutoTokenizer.from_pretrained(cfg.base_model)
     if tok.pad_token is None:
@@ -60,9 +68,12 @@ def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on
             "attention_mask": torch.tensor([[1] * len(b["input_ids"]) + [0] * (n - len(b["input_ids"])) for b in batch]),
         }
 
-    quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16, bnb_4bit_use_double_quant=True)
-    model = AutoModelForCausalLM.from_pretrained(cfg.base_model, quantization_config=quant, device_map="auto")
-    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    if gpu:
+        quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16, bnb_4bit_use_double_quant=True)
+        model = AutoModelForCausalLM.from_pretrained(cfg.base_model, quantization_config=quant, device_map="auto")
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    else:
+        model = AutoModelForCausalLM.from_pretrained(cfg.base_model, torch_dtype=torch.float32)
     model = get_peft_model(
         model,
         LoraConfig(
@@ -87,8 +98,10 @@ def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on
         learning_rate=cfg.learning_rate,
         lr_scheduler_type="cosine",
         warmup_ratio=0.03,
-        fp16=True,
-        optim="paged_adamw_8bit",
+        fp16=gpu,
+        optim="paged_adamw_8bit" if gpu else "adamw_torch",
+        use_cpu=not gpu,
+        max_steps=cfg.max_steps,
         logging_steps=1,
         save_strategy="no",
         report_to=[],
@@ -96,4 +109,10 @@ def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on
     trainer = Trainer(model=model, args=args, train_dataset=Rows(), data_collator=collate, callbacks=[Progress()])
     result = trainer.train()
     model.save_pretrained(out_dir, safe_serialization=True)
-    return {"loss": float(result.training_loss), "examples": len(rows), "steps": int(result.global_step)}
+    return {
+        "loss": float(result.training_loss),
+        "examples": len(rows),
+        "steps": int(result.global_step),
+        "method": "qlora" if gpu else "lora-cpu",
+        "seconds": round(float(result.metrics.get("train_runtime", 0.0)), 1),
+    }

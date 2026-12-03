@@ -1,4 +1,4 @@
-"""ALT's inference server for trained adapters (the inference socket; needs an NVIDIA GPU).
+"""ALT's inference server for trained adapters (the inference socket; an NVIDIA GPU, or the processor for small models).
 
 ALT Core calls POST /v1/adapter-chat when a version trained by ALT's trainer (or uploaded by its owner)
 speaks, if ADAPTER_INFERENCE_URL points here. The base model is loaded once in 4-bit; each adapter is
@@ -68,8 +68,11 @@ def model_for(base: str, sha: str, folder: str):
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
     if state["base"] != base:
-        quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16)
-        base_model = AutoModelForCausalLM.from_pretrained(base, quantization_config=quant, device_map="auto")
+        if torch.cuda.is_available():
+            quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16)
+            base_model = AutoModelForCausalLM.from_pretrained(base, quantization_config=quant, device_map="auto")
+        else:  # no GPU: full precision on the processor (slow; for small base models such as Qwen2.5-0.5B)
+            base_model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=torch.float32)
         state.update(base=base, tok=AutoTokenizer.from_pretrained(base), model=PeftModel.from_pretrained(base_model, folder, adapter_name=sha), loaded={sha})
     elif sha not in state["loaded"]:
         state["model"].load_adapter(folder, adapter_name=sha)
