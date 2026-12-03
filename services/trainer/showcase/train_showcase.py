@@ -65,7 +65,9 @@ def export(writer: str) -> dict:
 def split_held_out(data: dict, examples: list, share: float = 0.05, seed: int = 11):
     """Dialogue pairs (and, for writers without dialogue, passages) kept aside: never trained on."""
     pairs = {(q, a) for d in data["documents"] for q, a in dialogue_pairs(d["text"])}
-    candidates = [e for e in examples if (e[1]["content"], e[2]["content"]) in pairs] or [e for e in examples if e[1]["content"].startswith("What do your notes")]
+    candidates = [e for e in examples if (e[1]["content"], e[2]["content"]) in pairs]
+    if len(candidates) < 20:  # a writer with (almost) no dialogue, e.g. poetry and lectures: hold out passages
+        candidates = [e for e in examples if e[1]["content"].startswith("What do your notes")]
     rnd = random.Random(seed)
     held = rnd.sample(candidates, max(8, min(60, int(len(candidates) * share)))) if candidates else []
     ids = {id(e) for e in held}
