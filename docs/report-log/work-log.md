@@ -84,6 +84,10 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 
 ## 2026-12-04
 
+- **AI replies:** Gemini 3.5 Flash first, Groq fallback (owner). `.env` `LLM_PROVIDERS=gemini,groq`, `GEMINI_MODEL=gemini-3.5-flash`; the same is now the code default (`config.ts`, 2 new tests). DeepSeek's balance is $0. Measured Gemini free tier: median 3.9 s, p95 13.9 s, 429 after about 15 requests a minute (PROGRESS, Known mocks).
+- **Saved demo protected from Amoy keys:** `scripts/dev.mjs` and `deploy/beta/start.mjs` always use the local chain's accounts on the local chain (before, a `RELAYER_PRIVATE_KEY` in `.env` would have replaced them and broken the demo's minting).
+- **Amoy beginner guide** `docs/final/amoy-setup-guide.md` (Chrome profile, MetaMask install, wallets, faucets, Alchemy, deploy).
+- **Phone test (USB):** ALTER `-usb` build over `adb reverse`; ALT sign-in card and password sign-in work on a Redmi Note 11 (Android 13). Push not yet: Firebase on the phone returns `SERVICE_NOT_AVAILABLE` for the token. ALTERA not replaced (the phone's copy has another signature). The account card lists the same e-mail three times (accounts saved from different servers).
 - **Shaheen's CPU training** repeated and completed: held-out perplexity 32.1 -> 18.3 (101 min); report and deck
   rebuilt with both runs.
 - **Roman Urdu moderation (M16):** RUHSOLD, TF-IDF + logistic regression in the ML service, a language gate, the
@@ -104,4 +108,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-11-03 | 234 | 34 | 5 | 273 |
 | 2026-12-02 | 238 | 34 | 9 | 281 |
 | 2026-12-03 | 238 | 34 | 10 | 282 |
-| 2026-12-04 | 238 | 34 | 10 + 8 (ML) | 290 |
+| 2026-12-04 | 240 | 34 | 10 + 8 (ML) | 292 |

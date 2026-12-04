@@ -4,6 +4,8 @@ The live status of The ALT Ecosystem. Update this whenever work lands. The desig
 
 > **Where things stand now: see "Road to 100%" below (overview table first).** The sections in between are the history of the 60% sprint (2026-10-11 to 10-20), kept for the report.
 >
+> **4 Dec 2026 (afternoon):** replies now come from Gemini 3.5 Flash first and Groq as the fallback (owner's choice; measured below); `npm run demo`/`dev` always use the local chain's own accounts, so Amoy keys in `.env` cannot disturb the saved demo; a beginner's Amoy guide `docs/final/amoy-setup-guide.md`; USB test builds `deploy/beta/apk/*-usb.apk` (`adb reverse tcp:8080 tcp:8080`).
+>
 > **4 Dec 2026:** Shaheen's CPU training completed (held-out perplexity 32.1 -> 18.3; report and deck rebuilt with both runs). Roman Urdu moderation (M16) built and measured (RUHSOLD, TF-IDF + logistic regression, block precision 0.927 / recall 0.830 on the 2,002 test tweets; English untouched); Pinata on (the saved demo's 145 IPFS documents re-pinned with the same CIDs, `scripts/ipfs-to-pinata.mjs`); Firebase key in `.env` and verified, apps rebuilt for the phone test; `npm run demo` now refuses to drop the saved demo when `CHAIN_MODE` is not local; the beta server can run on Polygon Amoy and takes the Pinata and Firebase settings; UML diagrams re-rendered with PlantUML (ERDs from the current migrations, a fifth ERD for evaluation, health and chats). Owner steps: `docs/owner-guide.md` (4 Dec update).
 >
 > **3 Dec 2026:** Shaheen (an AI on Allama Iqbal's works) added to the saved demo; The Bard trained for real on the laptop CPU (trainer's CPU mode; held-out perplexity 87.3 -> 45.0), Shaheen's CPU run stopped by low memory at step 16 (dataset ready); the evaluation deck `docs/100% completion/The ALT Ecosystem - Final Evaluation.pptx`; what was blocked in the owner's absence and the fine-tuning times: `docs/final/restrictions-and-training-times.md`.
@@ -26,7 +28,7 @@ The live status of The ALT Ecosystem. Update this whenever work lands. The desig
 
 ```bash
 npm install
-npm test                        # contracts 42 · core 155 · gateway 10 · altera-api 25 · altar-api 6 (real PostgreSQL and a real local chain)
+npm test                        # contracts 42 · core 157 · gateway 10 · altera-api 25 · altar-api 6 (real PostgreSQL and a real local chain)
 cd services/trainer && python -m unittest discover -s tests   # 10 tests, no GPU needed
 cd packages/alt_account && C:\flutter\bin\flutter test    # 26 tests
 cd apps/altera && C:\flutter\bin\flutter test             # app boots signed out → onboarding
@@ -182,7 +184,7 @@ Work one step at a time, then stop for the owner's review before starting the ne
 4. **Now:** the ALTAR marketplace, in the four steps of `docs/altar-evaluation.md` §7 (owner's go-ahead 2026-10-13).
 
 ### Step status
-- ✅ **Persona engine providers.** Groq (`openai/gpt-oss-120b`) is the primary, Gemini (`gemini-flash-latest`) the fallback, and DeepSeek last; its account currently has no balance (HTTP 402). Keys live in the root `.env`, copied from the old ALTERA config.
+- ✅ **Persona engine providers.** Since 4 Dec 2026 (owner): Gemini (`gemini-3.5-flash`, about 2–3 s, better replies) is the primary and Groq (`openai/gpt-oss-120b`) the fallback (`LLM_PROVIDERS=gemini,groq`; the same order is now the default). Before: Groq first, then `gemini-flash-latest` (which was often overloaded: once 193 s, "high demand" errors), then DeepSeek; its account currently has no balance (HTTP 402). Keys live in the root `.env`, copied from the old ALTERA config.
 - ✅ **ALTERA on Core, backend.**
   - Migration `altera/0002` links `ai_profiles` to `core.personal_ais`.
   - `GET /profiles/ai/available` and `POST /profiles/ai/link` add a verified AI to ALTERA; `POST /profiles/ai` now answers 410.
@@ -592,7 +594,7 @@ Work one step at a time, then stop for the owner's review before starting the ne
 | S6 | M7 Health Score | ✅ 2026-10-28 | Owner: confirm weights (guide §D1) |
 | S7 | M18 Creator Control Panel, CSV/PDF | ✅ 2026-10-28 | – |
 | S8 | M5: forensics view ✅; audit hash anchored on-chain | 🟡 | ⛔ contract change: owner's OK to replace the saved demo (guide §D3) |
-| S9 | M2 notification settings and digests ✅, M6 version diff ✅; push; Pinata ✅ (2026-12-04) | 🟡 | Push: Firebase configured and its key verified 2026-12-04; owner: install the new APKs and test a push on the phone (guide §A3) |
+| S9 | M2 notification settings and digests ✅, M6 version diff ✅; push; Pinata ✅ (2026-12-04) | 🟡 | Push: Firebase configured and its key verified 2026-12-04; 4 Dec phone test (Redmi Note 11, Android 13, over USB): sign-in works, but the phone's Firebase returns `SERVICE_NOT_AVAILABLE` for the push token, so no device is registered yet. Owner: see guide §A3 (Tailscale VPN off, Play services, FCM Registration API) |
 | S10 | Remaining features of presented modules | 🟡 see the list in S10 below | ⛔ auctions/licences (guide §D2), Google sign-in (guide §A4); Roman Urdu ✅ 2026-12-04, Urdu script: no open dataset |
 | S11 | Polygon Amoy, production hosting | 🟡 the beta scripts support Amoy, Pinata and Firebase (2026-12-04) | Owner: wallets and RPC (guide §A6), server access (guide §A7) |
 | S12 | The 100% report | 🟡 submission draft and viva guide written 2026-12-02 | Yellow "TO FILL" marks: training results (after S3), 8 new screenshots, final deployment; owner: writing review, Turnitin (guide §E) |
@@ -604,7 +606,7 @@ Work one step at a time, then stop for the owner's review before starting the ne
 | – | Team profiles (Soban, Tayyab) and AIs with project context; writer AIs (The Bard, Miss Austen, 221B, Wilde Wit) on public-domain works | ✅ 2026-12-02, in the saved demo (backups below) | Owner: check the showcase (guide §B3); then it is official. Real QLoRA for the writers after S3 |
 | – | `npm run dev`/`demo` could not start the web apps after the Next.js update; Next.js 16.4.6 | ✅ 2026-12-02 | – |
 
-**Tests (2026-12-02):** backend 238 (Core 155, contracts 42, ALTERA 25, gateway 10, ALTAR 6) · Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) · trainer 10 (Python, no GPU) = **282**, all passing (2026-12-03). CI on GitHub runs all of them on every push (first green run 2026-10-28).
+**Tests (2026-12-04):** backend 240 (Core 157, contracts 42, ALTERA 25, gateway 10, ALTAR 6) · Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) · trainer 10 and ML service 8 (Python, no GPU) = **292**, all passing (2026-12-04). CI on GitHub runs all of them on every push (first green run 2026-10-28).
 
 ### S1 Hardening ✅ (2026-10-28)
 - ALTERA block/unblock bug fixed: `actingProfileId` in `services/altera-api/src/routes/profiles.js`; `blocker_id` must be the caller or one of their own AIs (else 403 `NOT_YOUR_PROFILE`); the profile page's block status uses the same check.
@@ -706,6 +708,8 @@ Everything only the owner can do, with exact steps, is in **`docs/owner-guide.md
 - Next.js 16.4.0 → **16.4.3** in both websites (critical advisory), DiceBear 9.4.3 (SVG injection), and every semver-compatible fix from `npm audit fix` (body-parser, fast-uri, fastify, ip-address, nodemailer, qs, undici…). Left on purpose: `uuid` 10 in ALTERA (the advisory covers v3/v5/v6 with a buffer; ALTERA uses only v4) and zod 3 inside Hardhat's own test tooling (development only; the fix is a Hardhat major change). Core runs zod 4.6.7.
 
 ## Known mocks / not real yet
+
+- **Gemini free tier (4 Dec 2026 measurement):** `gemini-3.5-flash` with a persona-sized prompt: median 3.9 s, 95th percentile 13.9 s, and HTTP 429 (quota) after about 15 requests in a minute; with thinking off (`reasoning_effort: none`) median 2.7 s, p95 3.8 s. ALT moves to Groq at once when a 429 asks to wait more than 5 s, so replies continue, but PER-1 (2.5 s for 95%) is met only by Groq (865 ms average, p95 1.8 s). Gemini paid tier or Groq-first would restore it; the owner decides.
 - **Simulated training (`TRAINING_MODE=simulated`, development and the demo):** `modules/ai/training.ts` `runSimulatedTraining` walks labelled checkpoints and trains no weights; its "adapter" is a fingerprint of the data it would have used. The version's manifest says `"training": "simulated"` with the note "Simulated training: no model weights were trained.", the API returns `simulated: true`, and ALTER says "Simulated training". The real trainer (`services/trainer`, S3) replaces it with `TRAINING_MODE=trainer`; it is written and tested without a GPU but has not run a real training yet.
 - **Beta server (expired):** it ran 2026-10-20 to about 10-27 on a friend's AWS and no longer answers. Its blockchain was ALT's private test chain (31337), not Polygon Amoy; the 100 POL each account started with was test POL (no value).
 - **ALTAR:**

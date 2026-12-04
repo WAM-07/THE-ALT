@@ -84,6 +84,17 @@ inside are in `deploy\beta\apk\` (`ALTER-tailscale.apk`, `ALTERA-tailscale.apk`)
    send a message → Soban's phone shows a notification within seconds. Tell me "A3 OK".
    (Test messages are in the demo: afterwards I restore the clean showcase backup.)
 
+**4 Dec result (Claude Code, over USB):** the `-usb` ALTER build (`deploy\beta\apk\ALTER-usb.apk`, run with
+`adb reverse tcp:8080 tcp:8080`, no firewall rule needed) signs in fine on your Redmi, but the phone's Firebase
+answers `SERVICE_NOT_AVAILABLE` when ALTER asks for a push token, every time, within 0.3 s. That is the phone's
+Google Play services refusing, not ALT. Try, in this order, then reopen ALTER (swipe it away first):
+1. **Tailscale app → disconnect** (a VPN can stop Play services from registering), reopen ALTER.
+2. **Settings → Apps → Google Play services → Battery saver: No restrictions; Autostart on**; Play Store →
+   update Google Play services; restart the phone.
+3. **console.cloud.google.com** → project `alt-ecosystem` → APIs & Services → Library → search
+   **"Firebase Cloud Messaging API"** and **"FCM Registration API"** → both must say **Enabled** (click Enable if not).
+Tell me which one fixed it ("push token OK") and I finish the test (a message → notification) and restore the demo.
+
 ### A4. Google sign-in: review (it does NOT replace or weaken the single ALT account)
 **How it works in ALT (already built in Core, `POST /core/auth/google`):** Google is only another way to *prove who
 you are*, like the password. The app gets an ID token from Google, sends it to ALT Core, Core checks Google's
@@ -116,6 +127,7 @@ Pinata was still off. I removed the `local` line and copied the saved demo's 145
 Nothing else to do. (Keep in mind: with Pinata the demo needs internet to mint, like the persona engine already does.)
 
 ### A6. Polygon Amoy (the public test network), step by step
+**Complete beginner version (Chrome profile, installing MetaMask, every click): `docs/final/amoy-setup-guide.md`.** The summary below is for reference.
 What it gives: the AI Identity Tokens on a public network anyone can inspect on amoy.polygonscan.com. It costs
 nothing (test POL has no value). About 45 minutes. **Your saved demo stays on ALT's own chain**: `npm run demo` now
 refuses to start when `.env` says `CHAIN_MODE=amoy` (it would otherwise drop the demo), so Amoy is used with
@@ -150,7 +162,7 @@ refuses to start when `.env` says `CHAIN_MODE=amoy` (it would otherwise drop the
    GOVERNOR_PRIVATE_KEY=<deployer private key>
    ```
    then `npm run dev`, create and verify an AI in ALTER: its token page links to amoy.polygonscan.com. To go back to
-   the demo, set `CHAIN_MODE=local` (keep the other lines; they are ignored) and run `npm run demo`.
+   the demo, set `CHAIN_MODE=local` and run `npm run demo` (keep the other lines: since 4 Dec the local chain always uses its own accounts, so the Amoy keys cannot disturb the saved demo).
    Buying or renting on Amoy needs test POL in that person's ALT wallet (ALTAR → Wallet shows its address; send
    from the faucet): new accounts get no starter POL on a public network.
 8. **On the server** (A7): add to `.env.beta` `BETA_CHAIN_MODE=amoy`, `BETA_CHAIN_RPC_URL`, `BETA_RELAYER_PRIVATE_KEY`,
