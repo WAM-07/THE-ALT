@@ -16,6 +16,9 @@ const Env = z.object({
   CHAIN_RPC_URL: z.string().optional(),
   AIT_REGISTRY_ADDRESS: z.string().optional(),
   ALT_MARKETPLACE_ADDRESS: z.string().optional(),
+  // Where the indexer starts, and how many blocks one eth_getLogs request may cover (Alchemy free: 10).
+  CHAIN_DEPLOYED_AT_BLOCK: z.coerce.number().int().min(0).default(0),
+  CHAIN_LOG_RANGE: z.coerce.number().int().min(1).max(100_000).default(2_000),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -33,6 +36,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     jwksUrl: `${e.CORE_URL.replace(/\/$/, '')}/.well-known/jwks.json`,
     internalServiceKey: e.INTERNAL_SERVICE_KEY || null,
     issuer: `${e.ALT_PUBLIC_URL.replace(/\/$/, '')}/core`,
-    chain: chainOn ? { rpcUrl: e.CHAIN_RPC_URL!, registry: e.AIT_REGISTRY_ADDRESS!, marketplace: e.ALT_MARKETPLACE_ADDRESS! } : null,
+    chain: chainOn
+      ? { rpcUrl: e.CHAIN_RPC_URL!, registry: e.AIT_REGISTRY_ADDRESS!, marketplace: e.ALT_MARKETPLACE_ADDRESS!, deployedAtBlock: e.CHAIN_DEPLOYED_AT_BLOCK, logRange: e.CHAIN_LOG_RANGE }
+      : null,
   };
 }

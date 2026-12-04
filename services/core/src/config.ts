@@ -55,6 +55,10 @@ const EnvSchema = z.object({
   ALTAR_SERVICE_URL: z.string().optional(),
   CHAIN_EXPLORER_URL: z.string().optional(),
   CHAIN_CONFIRMATIONS: z.coerce.number().int().min(1).default(1),
+  // The block the contracts were deployed in (the indexers start there) and how many blocks one
+  // eth_getLogs request may cover (Alchemy's free tier allows 10).
+  CHAIN_DEPLOYED_AT_BLOCK: z.coerce.number().int().min(0).default(0),
+  CHAIN_LOG_RANGE: z.coerce.number().int().min(1).max(100_000).default(2_000),
   // Test POL every new account receives on ALT's own test chain (chain 31337 only; never on a public
   // network). 0 = off. The beta server sets it so people can try buying, renting and subscribing.
   STARTER_TEST_POL: z.coerce.number().min(0).max(1000).default(0),
@@ -145,6 +149,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
           governorPrivateKey: e.GOVERNOR_PRIVATE_KEY || undefined,
           explorerUrl: e.CHAIN_EXPLORER_URL,
           confirmations: e.CHAIN_CONFIRMATIONS,
+          deployedAtBlock: e.CHAIN_DEPLOYED_AT_BLOCK,
+          logRange: e.CHAIN_LOG_RANGE,
         }
       : null,
     starterTestPol: e.STARTER_TEST_POL,

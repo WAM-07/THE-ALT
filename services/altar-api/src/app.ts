@@ -118,7 +118,7 @@ export async function buildApp(
   await events.connect();
   await events.query('LISTEN alt_sessions_revoked');
   // Sales and rentals arrive from the marketplace contract (tests run the indexer by hand).
-  const stopIndexer = chain && opts.indexer !== false ? startIndexer(db, chain, (msg) => app.log.info(msg)) : () => {};
+  const stopIndexer = chain && opts.indexer !== false ? startIndexer(db, chain, (msg) => app.log.info(msg), { startBlock: config.chain?.deployedAtBlock, logRange: config.chain?.logRange }) : () => {};
   app.addHook('onClose', async () => {
     stopIndexer();
     await events.end().catch(() => {});

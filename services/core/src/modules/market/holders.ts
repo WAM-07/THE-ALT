@@ -106,7 +106,9 @@ export async function syncSubscription(ctx: Ctx, tokenId: bigint, subscriber: st
 }
 
 const CURSOR = 'ait_registry';
-const MAX_RANGE = 2_000n;
+
+/** The first line of an error, without URLs: RPC providers put the API key in the URL. */
+export const logSafe = (err: unknown) => String((err as Error)?.message ?? err).split('\n')[0]!.replace(/https?:\/\/\S+/g, '[rpc]');
 
 /**
  * Reads the registry's new events once and syncs every token they touch. Catches transfers made
@@ -116,13 +118,16 @@ export async function indexRegistry(ctx: Ctx, log: (msg: string) => void = () =>
   const chain = ctx.chain;
   if (!chain) return 0;
   const head = await chain.blockNumber();
+  const start = BigInt(ctx.config.chain?.deployedAtBlock ?? 0);
+  const range = BigInt(ctx.config.chain?.logRange ?? 2_000);
   const { rows } = await ctx.db.query<{ block: string; chain_id: number }>('SELECT block, chain_id FROM core.chain_cursors WHERE name = $1', [CURSOR]);
-  let from = rows[0] && rows[0].chain_id === chain.chainId ? BigInt(rows[0].block) + 1n : 0n;
+  let from = rows[0] && rows[0].chain_id === chain.chainId ? BigInt(rows[0].block) + 1n : start;
   // The local development chain starts empty on every restart: read it again from the beginning.
-  if (from > head + 1n) from = 0n;
+  if (from > head + 1n) from = start;
+  if (from < start) from = start;
   let synced = 0;
   while (from <= head) {
-    const to = from + MAX_RANGE - 1n < head ? from + MAX_RANGE - 1n : head;
+    const to = from + range - 1n < head ? from + range - 1n : head;
     const changes = await chain.registryChanges(from, to);
     for (const change of changes.holders) {
       const r = await syncToken(ctx, change.tokenId, change.txHash);
@@ -151,7 +156,7 @@ export function startRegistryIndexer(ctx: Ctx, log: (msg: string) => void, every
     try {
       await indexRegistry(ctx, log);
     } catch (err) {
-      log(`chain indexer: ${(err as Error).message}`);
+      log(`chain indexer: ${logSafe(err)}`);
     }
     if (!stopped) timer = setTimeout(tick, everyMs);
   };

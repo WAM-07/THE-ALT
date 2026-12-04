@@ -9,7 +9,7 @@ import { buildApp, coreModeration } from '../src/app.js';
 import { createServer } from 'node:http';
 import { createChainReader } from '../src/chain.js';
 import { loadConfig } from '../src/config.js';
-import { indexMarketplace } from '../src/indexer.js';
+import { indexMarketplace, logSafe } from '../src/indexer.js';
 
 const chainCfg = inject('chain');
 const chain = defineChain({ id: 31337, name: 'test', nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 }, rpcUrls: { default: { http: [chainCfg.rpcUrl] } } });
@@ -308,5 +308,25 @@ describe("ALT Core's moderation", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe('the marketplace indexer on a public network', () => {
+  it('starts at the deployment block, keeps each log request within the provider limit, and logs no RPC URL', async () => {
+    const real = createChainReader({ rpcUrl: chainCfg.rpcUrl, registry, marketplace: market });
+    const asked: Array<[bigint, bigint]> = [];
+    const reader = { ...real, events: (from: bigint, to: bigint) => (asked.push([from, to]), real.events(from, to)) };
+    const head = await real.head();
+    const start = head > 25n ? Number(head) - 25 : 0;
+    await db.query("DELETE FROM altar.indexer_cursor WHERE name = 'alt_marketplace'");
+    await indexMarketplace(db, reader, () => {}, { startBlock: start, logRange: 10 });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked[0]![0]).toBe(BigInt(start));
+    for (const [from, to] of asked) expect(to - from + 1n).toBeLessThanOrEqual(10n);
+    expect(asked.at(-1)![1]).toBeGreaterThanOrEqual(head);
+
+    const leaky = new Error(['JSON is not a valid request object.', '', 'URL: https://polygon-amoy.g.alchemy.com/v2/secret-key', 'Details: limit'].join('\n'));
+    expect(logSafe(leaky)).toBe('JSON is not a valid request object.');
+    expect(logSafe(new Error('fetch to https://rpc.example/key failed'))).toBe('fetch to [rpc] failed');
   });
 });

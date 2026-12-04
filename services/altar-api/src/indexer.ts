@@ -2,19 +2,31 @@ import type pg from 'pg';
 import type { ChainReader } from './chain.js';
 
 const CURSOR = 'alt_marketplace';
-const MAX_RANGE = 2_000n;
+
+/** The first line of an error, without URLs: RPC providers put the API key in the URL. */
+export const logSafe = (err: unknown) => String((err as Error)?.message ?? err).split('\n')[0]!.replace(/https?:\/\/\S+/g, '[rpc]');
+
+export interface IndexerOptions {
+  /** The block the contracts were deployed in; nothing before it is read. */
+  startBlock?: number;
+  /** Blocks per eth_getLogs request (Alchemy's free tier allows 10). */
+  logRange?: number;
+}
 
 /**
  * Turns ALTMarketplace events into ALTAR's records: every sale and rental becomes a row in
  * altar.transactions (with the royalty and fee the contract paid), and listings follow what the
  * contract now offers. Safe to run again over the same blocks.
  */
-export async function indexMarketplace(db: pg.Pool, chain: ChainReader, log: (msg: string) => void = () => {}) {
+export async function indexMarketplace(db: pg.Pool, chain: ChainReader, log: (msg: string) => void = () => {}, opts: IndexerOptions = {}) {
+  const start = BigInt(opts.startBlock ?? 0);
+  const range = BigInt(opts.logRange ?? 2_000);
   const [chainId, head] = await Promise.all([chain.chainId(), chain.head()]);
   const { rows } = await db.query<{ block: string; chain_id: number }>('SELECT block, chain_id FROM altar.indexer_cursor WHERE name = $1', [CURSOR]);
-  let from = rows[0] && rows[0].chain_id === chainId ? BigInt(rows[0].block) + 1n : 0n;
+  let from = rows[0] && rows[0].chain_id === chainId ? BigInt(rows[0].block) + 1n : start;
   // The local development chain starts empty on every restart: read it again from the beginning.
-  if (from > head + 1n) from = 0n;
+  if (from > head + 1n) from = start;
+  if (from < start) from = start;
 
   const userOf = async (address: string | null | undefined) =>
     address ? ((await db.query<{ user_id: string }>('SELECT user_id FROM core.wallets WHERE address = $1', [address.toLowerCase()])).rows[0]?.user_id ?? null) : null;
@@ -28,7 +40,7 @@ export async function indexMarketplace(db: pg.Pool, chain: ChainReader, log: (ms
 
   let recorded = 0;
   while (from <= head) {
-    const to = from + MAX_RANGE - 1n < head ? from + MAX_RANGE - 1n : head;
+    const to = from + range - 1n < head ? from + range - 1n : head;
     const touched = new Set<bigint>();
     for (const e of await chain.events(from, to)) {
       const tokenId = e.args.tokenId;
@@ -141,14 +153,14 @@ export async function indexMarketplace(db: pg.Pool, chain: ChainReader, log: (ms
 }
 
 /** Runs the indexer every few seconds until stopped. */
-export function startIndexer(db: pg.Pool, chain: ChainReader, log: (msg: string) => void, everyMs = 4_000) {
+export function startIndexer(db: pg.Pool, chain: ChainReader, log: (msg: string) => void, opts: IndexerOptions = {}, everyMs = 4_000) {
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
   const tick = async () => {
     try {
-      await indexMarketplace(db, chain, log);
+      await indexMarketplace(db, chain, log, opts);
     } catch (err) {
-      log(`marketplace indexer: ${(err as Error).message}`);
+      log(`marketplace indexer: ${logSafe(err)}`);
     }
     if (!stopped) timer = setTimeout(tick, everyMs);
   };
