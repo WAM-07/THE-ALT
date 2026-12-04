@@ -4,6 +4,8 @@ The live status of The ALT Ecosystem. Update this whenever work lands. The desig
 
 > **Where things stand now: see "Road to 100%" below (overview table first).** The sections in between are the history of the 60% sprint (2026-10-11 to 10-20), kept for the report.
 >
+> **4 Dec 2026:** Roman Urdu moderation (M16) built and measured (RUHSOLD, TF-IDF + logistic regression, block precision 0.927 / recall 0.830 on the 2,002 test tweets; English untouched); Pinata on (the saved demo's 145 IPFS documents re-pinned with the same CIDs, `scripts/ipfs-to-pinata.mjs`); Firebase key in `.env` and verified, apps rebuilt for the phone test; `npm run demo` now refuses to drop the saved demo when `CHAIN_MODE` is not local; the beta server can run on Polygon Amoy and takes the Pinata and Firebase settings; UML diagrams re-rendered with PlantUML (ERDs from the current migrations, a fifth ERD for evaluation, health and chats). Owner steps: `docs/owner-guide.md` (4 Dec update).
+>
 > **3 Dec 2026:** Shaheen (an AI on Allama Iqbal's works) added to the saved demo; The Bard trained for real on the laptop CPU (trainer's CPU mode; held-out perplexity 87.3 -> 45.0), Shaheen's CPU run stopped by low memory at step 16 (dataset ready); the evaluation deck `docs/100% completion/The ALT Ecosystem - Final Evaluation.pptx`; what was blocked in the owner's absence and the fine-tuning times: `docs/final/restrictions-and-training-times.md`.
 >
 > **Final evaluation pack (2026-12-02):** what is done and left, in two views (our plan and the 18 modules): `docs/final/status-breakdown.md`; deployment for testing and team training: `docs/final/deployment-plan.md`; the RTX 3070 as a training machine: `docs/final/gpu-training-plan.md`; showcase AIs and the team chat demo: `docs/final/showcase-ais.md`. The report (submission draft, 150 pages) and the viva preparation guide are in `docs/fyp/reports/SDS 100%/` (git-ignored, with the university documents); their build scripts are in its `build/` folder (`python build_final.py`, then `wordfix.ps1`).
@@ -590,9 +592,9 @@ Work one step at a time, then stop for the owner's review before starting the ne
 | S6 | M7 Health Score | ✅ 2026-10-28 | Owner: confirm weights (guide §D1) |
 | S7 | M18 Creator Control Panel, CSV/PDF | ✅ 2026-10-28 | – |
 | S8 | M5: forensics view ✅; audit hash anchored on-chain | 🟡 | ⛔ contract change: owner's OK to replace the saved demo (guide §D3) |
-| S9 | M2 notification settings and digests ✅, M6 version diff ✅; push; Pinata | 🟡 | ⛔ Firebase (guide §A3), Pinata (guide §A5) |
-| S10 | Remaining features of presented modules | 🟡 see the list in S10 below | ⛔ auctions/licences (guide §D2), Google sign-in (guide §A4), Urdu data (guide §C2) |
-| S11 | Polygon Amoy, production hosting | ⛔ | Owner: wallets and RPC (guide §A6), a server (guide §A7) |
+| S9 | M2 notification settings and digests ✅, M6 version diff ✅; push; Pinata ✅ (2026-12-04) | 🟡 | Push: Firebase configured and its key verified 2026-12-04; owner: install the new APKs and test a push on the phone (guide §A3) |
+| S10 | Remaining features of presented modules | 🟡 see the list in S10 below | ⛔ auctions/licences (guide §D2), Google sign-in (guide §A4); Roman Urdu ✅ 2026-12-04, Urdu script: no open dataset |
+| S11 | Polygon Amoy, production hosting | 🟡 the beta scripts support Amoy, Pinata and Firebase (2026-12-04) | Owner: wallets and RPC (guide §A6), server access (guide §A7) |
 | S12 | The 100% report | 🟡 submission draft and viva guide written 2026-12-02 | Yellow "TO FILL" marks: training results (after S3), 8 new screenshots, final deployment; owner: writing review, Turnitin (guide §E) |
 | – | AI-to-AI messages (owner's request) | ✅ 2026-10-29 | Optional later: show them in ALTERA too |
 | – | Conditional posts (beta) | ✅ 2026-10-29 | Optional later: an automatic outcome source |
@@ -651,7 +653,8 @@ The frosted bottom bar hides while the keyboard is open (`apps/altera/lib/screen
 ### S9 M2 and M6 completion 🟡
 - ✅ Notification settings (`core/0017`, `modules/notifications/settings.ts`, `GET/PUT /notifications/settings`): mute a category in the inbox or on the phone (never security/system), e-mail digest daily or weekly (`startDigests`); both apps through `AltInboxScreen` (tune icon). Tests `notification-settings.test.ts`.
 - ✅ M8 consent record (`GET /ais/:id/consents/record?format=json|pdf`) and M6 version diff (`GET /ais/:id/versions/:vid/diff`): `modules/ai/records.ts`, `lib/pdf.ts`; ALTER: Consent → Download, Version history → What changed. Tests `records.test.ts`.
-- ⛔ Push notifications on (Firebase, guide §A3). ⛔ Pinata in production (guide §A5).
+- 🟡 Push notifications (2026-12-04): the owner's Firebase project `alt-ecosystem`, both `google-services.json` files and `FCM_SERVICE_ACCOUNT` in `.env` (Google issued a messaging token with the key); the apps were rebuilt with Firebase. Left: a push received on a phone (guide §A3).
+- ✅ Pinata (2026-12-04): `IPFS_MODE=pinata`. Pinata gives a small file the same CIDv1 (raw, sha2-256) as local mode, so `scripts/ipfs-to-pinata.mjs` re-pinned the saved demo's 145 documents unchanged (checked CID by CID) and every token's metadata link still works.
 
 ### S10 Remaining features of presented modules 🟡
 | Item | Status |
@@ -666,14 +669,15 @@ The frosted bottom bar hides while the keyboard is open (`apps/altera/lib/screen
 | M10 streamed replies | ⏸ owner's decision 2026-10-29: not streamed, because moderation checks the whole reply first |
 | M12 auctions and licence terms | ⛔ owner's decision on the rules (guide §D2), then a contract change (guide §D3) |
 | M1 Google sign-in buttons | ⛔ client ids (guide §A4) |
-| M16 Urdu / Roman Urdu moderation | ⛔ data decision (guide §C2) |
+| M16 Roman Urdu moderation (`services/ml/roman_urdu.py`; RUHSOLD, EMNLP 2020, MIT; results `docs/report-log/results/roman-urdu-eval.json`, tests `services/ml/tests`) | ✅ 2026-12-04 |
+| M16 Urdu in Urdu script | ⛔ no openly licensed labelled dataset found |
 
 ### S11 Public network and production ⛔
 Polygon Amoy deployment and verification (guide §A6), Pinata (§A5), a server with HTTPS, backups and monitoring (§A7). The beta server (friend's AWS, 2026-10-20) has expired: it no longer answers (checked 2026-10-29).
 
 ### S12 The 100% report 🟡 (2026-12-02)
 `docs/fyp/reports/SDS 100%/`: **Final Report 100% - submission draft** (.docx and .pdf, 150 pages, the template's chapters 1 to 8: Chapter 4 and 5 now cover all 18 modules, seven algorithms, five ML models with their measured results, 281 tests in unit, functional, business-rule and integration tables) and **Viva Preparation - Final Evaluation** (.docx/.pdf/.md: every result, what it tells and how it was obtained; demo script; questions and answers per module and per person).
-Built by `build/build_final.py` from the 60% pipeline (same template package and formatting rules). The data dictionary is generated from the current migrations; the UML diagrams are the design's (rendered for the 60% report; the PlantUML renderer could not be downloaded in this session). Still to fill (yellow): Table 4.10 training runs and the Bard comparison (after S3), adapter latency, 8 screenshots of the new screens (training, readiness, health, creator panel, AI messages, Command Centre AIs; the emulator's GPU corrupts large titles), the final deployment, and the Turnitin report (Chapter 8).
+Built by `build/build_final.py` from the 60% pipeline (same template package and formatting rules). The data dictionary is generated from the current migrations; the UML diagrams are the design's, re-rendered with PlantUML 1.2026.10 on 2026-12-04 (`build/diagrams/render.py`; ERDs from the current migrations with a fifth one for evaluation, health and chats; the services diagram shows the trainer as built and the ML service). Still to fill (yellow): Table 4.10 training runs and the Bard comparison (after S3), adapter latency, 8 screenshots of the new screens (training, readiness, health, creator panel, AI messages, Command Centre AIs; the emulator's GPU corrupts large titles), the final deployment, and the Turnitin report (Chapter 8).
 
 ### ALT Chat ✅ (2026-12-02, owner's request)
 - Backend: `core/0021_alt_chat.sql` (`alt_chats`, `alt_chat_messages`, `alt_chat_reads`, `personal_ais.chat_mode`), `modules/chat/chats.ts`, `routes/chats.ts` (`/chats`, `/chats/people`, `/chats/:id`, `/chats/:id/messages`, `/chats/messages/:id/send`, `PUT /ais/:id/chat-mode`). Persona channels `chat_tag` and `chat_relay`; the owner's AI chat gets recent chat messages it took part in as information (`chatContext`).
@@ -711,14 +715,14 @@ Everything only the owner can do, with exact steps, is in **`docs/owner-guide.md
   - Rentals are not replayed when the local dev chain restarts.
   - Spend approvals are remembered as used in Core's memory (fine for one Core instance; several instances would need a shared store). When the browser blocks pop-ups, ALTAR falls back to asking for the password on its own page (sent straight to Core, never stored).
 - **Marketplace refunds aren't automatic:** payments are final on-chain; a dispute is mediated by staff (Command Centre), who can act on the seller or the AI.
-- **Moderation** is ALT's rules plus the toxicity model when the ML service runs (rules alone without it). The model is English-centred: Roman Urdu and Urdu are weak until our own fine-tune. The creator control panel is real since 2026-10-28 (S7).
+- **Moderation** is ALT's rules plus the toxicity model when the ML service runs (rules alone without it). English goes to toxic-bert; text that looks like Roman Urdu also goes to ALT's Roman Urdu model (2026-12-04), and the stricter verdict applies. Urdu in Urdu script is not covered yet. The creator control panel is real since 2026-10-28 (S7).
 - **Behaviour detector:** evaluated on simulated activity only (no labelled real abuse exists); on a new installation it waits for 50 active account-days of history. ALTERA's own activity (posts, DMs) is not in its counts yet.
 - **Showcase writer AIs use simulated training** in the demo until the RTX 3070 run (S3); their versions say so. (The Bard's real CPU adapter, 3 Dec, is evidence of the pipeline, kept in `.data/showcase/runs/`, not served in the demo.) They are presented as AIs trained on a writer's public-domain works, never as the writer.
 - **ALT Chat refreshes by polling** (every 4 s in a chat, 6 s in the list) rather than a socket; messages are stored in Core like other chats (not end-to-end encrypted). It lives in ALTER for now, as the owner asked.
 - **Style match is a baseline** (style features and embeddings), not the personal adapter; it measures style and topic together.
 - **Persona engine:** Groq first, then Gemini, then DeepSeek, using keys from the root `.env`. DeepSeek's account has no balance, so it answers 402 and is skipped. With no keys at all, development falls back to a labelled `[mock]` reply. The owner also needs the `third_party_processing` consent switched on.
 - **The ALT sign-in card:** "Continue with ALTER/ALTERA" can't show the other app's account name before you tap it (apps can't read each other's data); it says which app, and that app shows the account when it asks you to confirm. Remembered accounts are per app (name, handle, email, picture in encrypted storage). The apps target Android only (owner, 2026-10-15); iOS is out of scope.
-- **Push notifications need the owner's Firebase project** (see C3: `google-services.json` for each app and `FCM_SERVICE_ACCOUNT`). Until then the ALT inbox is live only while an app is open. One Core instance sends the pushes (each instance listens, so several would send duplicates).
+- **Push notifications** use the owner's Firebase project (configured 2026-12-04; a phone test is still to do). Without `FCM_SERVICE_ACCOUNT` the ALT inbox is live only while an app is open. One Core instance sends the pushes (each instance listens, so several would send duplicates).
 - **A base version ("Build a new version") is not training:** persona, consented data and approved memories, frozen and hashed; it can be tested but not verified (see S2). Text files and PDFs are read, with hybrid retrieval over passages (embeddings + BM25 with the ML service, BM25 alone without it). Images, voice notes and scanned PDFs (no text layer) are stored but not read yet. PDFs uploaded before 2026-10-15 need uploading again to be read.
 - **The demo keeps its chain; `npm run dev` doesn't.** `npm run demo` saves every block of its local chain (`.data/demo-chain.json` + `.jsonl`, `scripts/chain/journal.mjs`) and replays them on the next start, on the original dates, so tokens, balances, listings, rentals and subscriptions survive with the database (checked: all 47 blocks replayed with identical state roots). Changing the smart contracts needs `npm run demo -- --fresh`. **The local chain resets on every `npm run dev`.** Core re-mints the tokens recorded in the database onto it, so verified AIs stay verified. Token transfers and rentals on the old chain are not replayed. Use `npm run dev -- --reset-db` for a clean slate, or `CHAIN_MODE=amoy` for a persistent chain.
 - **Google sign-in** works in Core but the apps hide the button until `GOOGLE_CLIENT_IDS` (Core) and `GOOGLE_SERVER_CLIENT_ID` (app) are configured and the `google_sign_in` plugin is added.

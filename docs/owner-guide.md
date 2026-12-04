@@ -10,13 +10,13 @@ is already built; its status is in `PROGRESS.md` → "Road to 100%". When you fi
 | # | Task | Unblocks | Time | Cost |
 |---|---|---|---|---|
 | A1 | Set up the RTX 3070 for training | S3: the real trainer (the heart of ALT) | 1–2 h | free |
-| A2 | Hugging Face account (only for gated models) | other base models | 5 min | free |
-| A3 | Firebase project | push notifications (M2) | 30 min | free |
-| A4 | Google sign-in client ids | the Google button (M1) | 30 min | free |
-| A5 | Pinata JWT | real IPFS pinning (M6) | 10 min | free tier |
-| A6 | Polygon Amoy wallets and RPC | the public test network (M17, S11) | 30 min | free (test POL) |
-| A7 | A server | a new beta / production (S11) | 30 min + me | free–low |
-| A8 | Revoke the old Groq key | security | 5 min | free |
+| A2 | Hugging Face token (optional) | faster model downloads on the PC | 5 min | free |
+| A3 | Firebase ✅ set up 4 Dec | left: one firewall rule + a push test on the phone | 15 min | free |
+| A4 | Google sign-in client ids (reviewed 4 Dec: safe for single sign-on) | the Google button (M1) | 30 min | free |
+| A5 | Pinata ✅ done 4 Dec | – | – | – |
+| A6 | Polygon Amoy wallets, RPC, deploy (step by step) | the public test network (M17, S11) | 45 min | free (test POL) |
+| A7 | Server access (scripts ready) | the public deployment (S11) | IP + SSH user, then 30 min with me | free–low |
+| A8 | Rotate the Groq key (it is public on GitHub) | security | 5 min | free |
 | B1–B3 | Checks on your phone | the keyboard fix, the new ALTER screens, ALT Chat and the showcase | 45 min | – |
 | C1 | Evaluation questions (each member) | real readiness scores (M9) | 30 min each | – |
 | C2 | Urdu / Roman Urdu data | moderation in Urdu (M16) | a decision, or 2–3 h | – |
@@ -24,6 +24,11 @@ is already built; its status is in `PROGRESS.md` → "Road to 100%". When you fi
 | E | The report | S12 | – | – |
 
 **Suggested order:** A8 → B3 → B1/B2 → C1 → A1 → D1 → A5 → A3 → A4 → A6 → D2/D3 → A7.
+
+**4 Dec update:** Firebase and Pinata are configured (A3, A5), the Google sign-in review is in A4, Amoy step by step
+in A6, the server is ready for access (A7), and why the Groq key must be rotated is in A8. Roman Urdu moderation was
+built with a public dataset (RUHSOLD), so C2 is done for Roman Urdu. The UML diagrams were re-rendered with PlantUML.
+**Suggested order now:** A8 → A3 (phone test) → B3 → C1 → A1 (PC: driver, Tailscale, trainer) → A6 → A4 → A7.
 
 **3 Dec update:** what was blocked while you were away (installations, credentials, the GPU) and the measured and expected
 fine-tuning times are in `docs/final/restrictions-and-training-times.md`; the evaluation deck is in
@@ -53,47 +58,125 @@ How the home PC works with the laptop (Tailscale + one SSH command; the PC runs 
 
 To go back to the simulated training (for the demo), remove the two `.env` lines and restart.
 
-### A2. Hugging Face (only if you want a gated model)
-The default model (Qwen2.5-3B-Instruct) needs no account. For Llama or Gemma: huggingface.co → Sign up → open the model page → "Agree and access" → Settings → Access Tokens → New token (Read) → in the trainer's terminal: `set HF_TOKEN=hf_...` before `python trainer.py`, and `TRAINER_BASE_MODEL=<model id>` in `.env`.
+### A2. Hugging Face: nothing to do now
+The models ALT uses (Qwen2.5 for training, toxic-bert, bge-small) are **open**: they download without an account,
+and the Roman Urdu dataset comes from GitHub. Your account is useful in only two cases:
+- **Faster, more reliable downloads on the PC** (anonymous downloads are rate-limited): huggingface.co → your
+  picture → **Settings → Access Tokens → Create new token** → type **Read**, name "ALT trainer" → Create → copy it.
+  On the PC, in the trainer's terminal before `python trainer.py`: `set HF_TOKEN=hf_...` (never in chat or a commit).
+- **A gated model** (Llama, Gemma): open the model page → "Agree and access", then the token as above and
+  `TRAINER_BASE_MODEL=<model id>` in the PC's trainer `.env`.
 
-### A3. Firebase (push notifications)
-1. console.firebase.google.com → **Add project** → name "ALT Ecosystem" → Analytics off → Create.
-2. Project overview → **Add app → Android**. Package name **`com.altecosystem.alter`**, nickname ALTER → Register → **Download google-services.json** → save it as `C:\THE ALT\apps\alter\android\app\google-services.json`. Skip the remaining steps (I do the code).
-3. Same again for **`com.alteraapp.altera_app`** (ALTERA) → save to `C:\THE ALT\apps\altera\android\app\google-services.json`.
-4. ⚙ Project settings → **Service accounts** → **Generate new private key** → save the file as `C:\THE ALT\.data\firebase-service-account.json`.
-5. In `.env`: `FCM_SERVICE_ACCOUNT=.data/firebase-service-account.json`
-6. Tell me "done A3": I add the Firebase plugin to both apps, rebuild them and we test a push on your phone.
+### A3. Firebase (push notifications) ✅ set up 4 Dec: only the phone test is left
+Done: your project `alt-ecosystem`, both `google-services.json` files, the service-account key in `.data`, and
+`FCM_SERVICE_ACCOUNT` in `.env` (I checked it: Google issues a messaging token with the key). New APKs with Firebase
+inside are in `deploy\beta\apk\` (`ALTER-tailscale.apk`, `ALTERA-tailscale.apk`); they talk to the laptop over
+**Tailscale** (`http://100.111.227.107:8080`), so they work on Wi-Fi or mobile data as long as Tailscale is on.
+1. **Once, let the phone reach the laptop through Tailscale.** Windows allows Node only on "Public" networks and
+   Tailscale is "Private". Start → type PowerShell → right-click → **Run as administrator**, then:
+   `New-NetFirewallRule -DisplayName "ALT gateway over Tailscale" -Direction Inbound -Protocol TCP -LocalPort 8080 -InterfaceAlias Tailscale -Action Allow`
+2. Laptop: `npm run demo`. Phone: Tailscale app → **Connected**. In the phone's browser open
+   `http://100.111.227.107:8080/health`: it must show the gateway's status (JSON).
+3. Copy the two APKs to the phone (USB or Drive), install them (allow "install unknown apps"; uninstall the old
+   ALTER/ALTERA first if Android refuses because the signature differs).
+4. Open ALTER → sign in as `soban@demo.alt` → **allow notifications** → close the app (swipe it away).
+5. Sign in as `wamiq@demo.alt` in ALTER on the emulator (or a second phone) → **Messages** → the chat with Soban →
+   send a message → Soban's phone shows a notification within seconds. Tell me "A3 OK".
+   (Test messages are in the demo: afterwards I restore the clean showcase backup.)
 
-### A4. Google sign-in
-1. console.cloud.google.com → choose the same project as Firebase (it exists there already) → **APIs & Services → OAuth consent screen** → External → app name "The ALT Ecosystem", your email → add your team's Gmail addresses as test users → Save.
-2. **Credentials → Create credentials → OAuth client ID → Web application**, name "ALT web" → Create. Copy the **client ID** (ends in `.apps.googleusercontent.com`).
-3. Again: **Android**, package `com.altecosystem.alter`, and the SHA-1 of the signing key. Get it with: `cd "C:\THE ALT\apps\alter\android"` then `.\gradlew signingReport` → copy the SHA1 under "Variant: debug" (and "release" for the APK). Repeat for ALTERA (`com.alteraapp.altera_app`, in `apps\altera\android`).
-4. In `.env`: `GOOGLE_CLIENT_IDS=<web id>,<alter android id>,<altera android id>`
-5. Tell me "done A4" with the **web** client id (it is not secret): I switch the buttons on in both apps.
+### A4. Google sign-in: review (it does NOT replace or weaken the single ALT account)
+**How it works in ALT (already built in Core, `POST /core/auth/google`):** Google is only another way to *prove who
+you are*, like the password. The app gets an ID token from Google, sends it to ALT Core, Core checks Google's
+signature and that the client id is ours, and then Core issues the normal **ALT session**. Every platform still sees
+one ALT account (`core.users`), so single sign-on is unchanged:
+- First time with a Google address that already has an ALT account → the same account (linked in
+  `core.auth_identities`), not a new one. If that ALT account had never verified its email, its password is removed
+  and its sessions ended (Google proved the real owner), so nobody can pre-register your address.
+- A new Google address → a new ALT account (picture and name from Google), then it works in ALTER, ALTERA, ALTAR
+  and the Command Centre like any other.
+- **2FA is still asked** if the account has it on (checked in `completeSignIn`); staff still need 2FA.
+- Where the button goes: **inside the ALT sign-in card** (both apps, `alt_account`) and the ALT Account window,
+  never as an app's own login (rule 3). It stays hidden until the client ids exist.
+- Cost: none; risk: low. Benefit for the evaluation: M1 lists Google sign-in, so it completes M1.
+If you want it: steps 1–4 below, then tell me "done A4" with the **web** client id; I add the `google_sign_in`
+plugin and the button to the card and the Account window, with tests (about 2 hours).
+1. console.cloud.google.com → project **alt-ecosystem** (the Firebase one) → **APIs & Services → OAuth consent
+   screen** → External → app name "The ALT Ecosystem", your email → add the team's Gmail addresses as test users → Save.
+2. **Credentials → Create credentials → OAuth client ID → Web application**, name "ALT web" → Create → copy the
+   client ID (ends in `.apps.googleusercontent.com`).
+3. Again: **Android**, package `com.altecosystem.alter` and the SHA-1 of the signing key: `cd "C:\THE ALT\apps\alter\android"`
+   then `.\gradlew signingReport` → copy SHA1 under "Variant: release" (and "debug"). Repeat for ALTERA
+   (`com.alteraapp.altera_app`, in `apps\altera\android`).
+4. In `.env`: `GOOGLE_CLIENT_IDS=<web id>,<alter android id>,<altera android id>`.
 
-### A5. Pinata (real IPFS)
-1. app.pinata.cloud → Sign up (free) → **API Keys → New Key** → Admin (or the pinning scopes) → name "ALT" → Create → copy the **JWT** (shown once).
-2. In `.env`: `IPFS_MODE=pinata` and `PINATA_JWT=<the JWT>`; restart.
-3. From then on, new versions' manifests are pinned for real (the old ones stay local). Tell me "done A5".
+### A5. Pinata (real IPFS) ✅ done 4 Dec
+Your JWT works. `.env` had both `IPFS_MODE=local` and `IPFS_MODE=pinata`; ALT keeps the **first** value of a key, so
+Pinata was still off. I removed the `local` line and copied the saved demo's 145 IPFS documents to Pinata with
+`node scripts/ipfs-to-pinata.mjs`: Pinata gave each the **same CID**, so every token's metadata link still works.
+Nothing else to do. (Keep in mind: with Pinata the demo needs internet to mint, like the persona engine already does.)
 
-### A6. Polygon Amoy (the public test network)
-1. In MetaMask (a browser profile you use for nothing else) create **three new accounts**: "ALT deployer", "ALT relayer", "ALT governor". Never use a wallet that holds real money.
-2. Test POL for each: faucet.polygon.technology (choose Amoy) or the Alchemy faucet; about 1 POL each is plenty. The relayer pays everyone's fees, so give it the most.
-3. dashboard.alchemy.com → Create app → Chain **Polygon PoS, network Amoy** → copy the **HTTPS URL**.
-4. Export each private key (MetaMask → account → ⋮ → Account details → Show private key). Put them **only** in `.env` (the deployer only in your terminal):
+### A6. Polygon Amoy (the public test network), step by step
+What it gives: the AI Identity Tokens on a public network anyone can inspect on amoy.polygonscan.com. It costs
+nothing (test POL has no value). About 45 minutes. **Your saved demo stays on ALT's own chain**: `npm run demo` now
+refuses to start when `.env` says `CHAIN_MODE=amoy` (it would otherwise drop the demo), so Amoy is used with
+`npm run dev` and on the server.
+1. **Wallets.** In Chrome, a new profile used only for this → install **MetaMask** → create a new wallet (write the
+   recovery phrase on paper). Create **two accounts**: "ALT deployer" (it also suspends abusive AIs and receives
+   the platform fee) and "ALT relayer" (it pays the gas for everyone's mints). Never use a wallet with real money.
+2. **The Amoy network in MetaMask:** chainlist.org → tick "Include Testnets" → search "Amoy" → **Polygon Amoy
+   Testnet** (chain 80002) → Connect Wallet / Add to MetaMask.
+3. **Test POL:** faucet.polygon.technology → network **Polygon PoS (Amoy)** → paste the **deployer** address →
+   Submit (it may ask you to sign in with GitHub or X). Repeat for the **relayer**. If it refuses or gives too little:
+   faucets.chain.link/polygon-amoy, or the Alchemy faucet (step 4's account). Enough: deployer 0.2 POL, relayer 0.5 POL or more.
+4. **An RPC URL:** dashboard.alchemy.com → sign up (free) → **Create new app** → chain **Polygon PoS**, network
+   **Amoy** → open the app → **Endpoints** → copy the HTTPS URL (`https://polygon-amoy.g.alchemy.com/v2/...`).
+5. **Private keys:** MetaMask → account menu (⋮) → **Account details → Show private key** → for each of the two.
+   They go only into your terminal and `.env`, never in chat or a commit.
+6. **Deploy the contracts** (PowerShell in `C:\THE ALT`; the variables last only for this window):
    ```
-   CHAIN_RPC_URL=<Alchemy URL>
-   RELAYER_PRIVATE_KEY=<relayer key>
-   GOVERNOR_PRIVATE_KEY=<governor key>
+   $env:AMOY_RPC_URL="<the Alchemy URL>"
+   $env:AMOY_DEPLOYER_PRIVATE_KEY="<deployer private key>"
+   $env:ALT_RELAYER_ADDRESS="<relayer ADDRESS, 0x...>"
+   $env:ALT_TREASURY_ADDRESS="<deployer ADDRESS, 0x...>"
+   npm run deploy:amoy -w @alt/contracts
    ```
-5. Tell me "done A6" and give me the **addresses** (public, safe). I prepare the deploy; you run
-   `set AMOY_RPC_URL=...` and `set AMOY_DEPLOYER_PRIVATE_KEY=...` in a terminal, then `npm run deploy:amoy -w @alt/contracts`.
+   It prints `ALT_DEPLOYMENT {...}` and writes `packages\contracts\deployments\amoy.json` (addresses only, public).
+   Close the window afterwards. Tell me "done A6": I commit `amoy.json` and check the contracts on polygonscan.
+7. **Try it on the laptop** (not the saved demo). In `.env`:
+   ```
+   CHAIN_MODE=amoy
+   CHAIN_RPC_URL=<the Alchemy URL>
+   RELAYER_PRIVATE_KEY=<relayer private key>
+   GOVERNOR_PRIVATE_KEY=<deployer private key>
+   ```
+   then `npm run dev`, create and verify an AI in ALTER: its token page links to amoy.polygonscan.com. To go back to
+   the demo, set `CHAIN_MODE=local` (keep the other lines; they are ignored) and run `npm run demo`.
+   Buying or renting on Amoy needs test POL in that person's ALT wallet (ALTAR → Wallet shows its address; send
+   from the faucet): new accounts get no starter POL on a public network.
+8. **On the server** (A7): add to `.env.beta` `BETA_CHAIN_MODE=amoy`, `BETA_CHAIN_RPC_URL`, `BETA_RELAYER_PRIVATE_KEY`,
+   `BETA_GOVERNOR_PRIVATE_KEY`. Only for a fresh server without the demo story; for the live demo the server keeps
+   ALT's own chain with the seeded demo (recommended), and Amoy is shown from the laptop (step 7).
 
-### A7. A server (new beta or production)
-Any Ubuntu 24.04 machine with 2 vCPU, 4 GB RAM and 30 GB disk: your friend's AWS again (t3.medium), Oracle Cloud Always Free (Ampere A1, free) or a small VPS. Open ports 22, 80, 443. Then give me SSH access with the `alt_beta` key (as last time); the steps are in `deploy/beta/README.md` (`setup.sh`, `configure.sh`, `deploy.sh --seed`, then I rebuild the APKs for it).
+### A7. A server: ready to deploy as soon as access is granted
+Everything is scripted (`deploy/beta/README.md`). When your friend gives access, send me (not the key itself):
+the server's **public IP** and **SSH user**, after adding our public key `~/.ssh/alt_beta.pub` to the server's
+`~/.ssh/authorized_keys` (as last time). Ubuntu 24.04, 2 vCPU, 4 GB RAM, 30 GB disk, ports 22, 80 and 443 open.
+Fill `.env.beta` first: `BETA_SERVER_IP`, `BETA_SSH_USER`, and `BETA_GROQ_API_KEY` = the **new** Groq key (A8). Pinata
+and the Firebase key are taken from your `.env`/`.data` automatically. Then it is about 30 minutes:
+`setup.sh` → `configure.sh` → `deploy.sh --seed` → the showcase (`seed-showcase.mjs`) → APKs for the server
+(`build-apks.ps1`). To keep usage low, do it 1–2 days before the evaluation and stop it afterwards.
 
-### A8. Revoke the old Groq key
-console.groq.com → API Keys → delete the old key (the one shared during development) → Create API Key → put the new one in `.env` as `GROQ_API_KEY=` → restart.
+### A8. Rotate the Groq key (why: it is public)
+The key in your `.env` is the one from the old ALTERA code. In that repository (github.com/ALTEcosystem/Altera-,
+**public**) a file was accidentally named after the key itself (`GROQ_API_KEY=gsk_...`), so anyone browsing GitHub
+can copy it and use your Groq quota (it still works: I checked). Bots scan GitHub for exactly this. Rotating takes 5 minutes:
+1. console.groq.com → **API Keys** → **Create API Key** → name "ALT 2026-12" → copy it.
+2. Put it in `C:\THE ALT\.env` as `GROQ_API_KEY=...` and in `.env.beta` as `BETA_GROQ_API_KEY=...`; restart
+   `npm run demo`.
+3. Back in API Keys, **delete the old key** (the one created before December).
+4. Optional: delete that file from the old repository on GitHub (it stays in its history, which is why step 3 matters).
+(The older key written in `docs/history/altera/loopholes-report.md` of our public repository is already revoked:
+Groq refuses it.)
 
 ---
 
@@ -125,7 +208,9 @@ Home → **AI messages** (needs two accounts with verified AIs: message one from
 In ALTER → Home → **Readiness** → **Add**: 20–30 questions people really ask you, each answered **in your own words** (as you would type them). Mix: your subject ("Explain recursion"), your opinions ("Is Flutter better than React Native?"), and personal style ("How do you start your day?"). Don't paste answers from elsewhere: the score measures how close the AI comes to *you*.
 
 ### C2. Urdu / Roman Urdu moderation
-Choose one:
+**Roman Urdu: done 4 Dec** with the public RUHSOLD dataset (MIT licence; you said "use any available dataset"):
+the model blocks 83% of the abusive test tweets at 93% precision (77% end to end, with the check that a text is Roman Urdu). **Urdu script** still has no openly licensed dataset; only if you
+want it covered, choose one:
 - **(a) A public dataset:** say "use a public dataset" and I list candidates with their licences for you to approve; or
 - **(b) Your own labels:** a spreadsheet with columns `text`, `language` (urdu / roman_urdu / english) and `label` (ok / mild / toxic / severe); 300–500 rows from real ALTERA-style messages (no personal data). Put it in `docs/data/urdu-moderation.csv`.
 

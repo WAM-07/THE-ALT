@@ -1,4 +1,4 @@
-# What I could not do in your absence, and how long fine-tuning takes (3 December 2026)
+# What I could not do in your absence, and how long fine-tuning takes (3 December 2026, updated 4 December)
 
 This lists only what was **blocked by something missing** (hardware, an installation that needs you, an account or
 a credential), not the reviews and checks that are yours by design (B3 phone check, report review). Everything
@@ -9,17 +9,17 @@ else from the plans was done (see PROGRESS.md, "Final evaluation pack").
 | # | Blocked item | Why I could not do it | What I did instead | What you do (owner guide) |
 |---|---|---|---|---|
 | R1 | **QLoRA on a GPU** (the real 3B training, Table 4.10 "RTX 3070") | This laptop has no NVIDIA GPU (AMD Ryzen 5 7430U, integrated Radeon, 15 GB RAM). QLoRA's 4-bit training (bitsandbytes) needs CUDA. The RTX 3070 is on the home PC, which I cannot reach | Added a **CPU mode** to the trainer (`TRAINER_DEVICE=cpu`: plain LoRA, same examples, masking and adapter format) and **trained The Bard for real** on the laptop with Qwen2.5-0.5B (measured below, Section 2; Shaheen's run: R13). Installed PyTorch (CPU), Transformers, PEFT, Accelerate into `services/trainer/.venv` | A1: driver + CUDA PyTorch on the PC, then `python trainer.py` |
-| R2 | **Tailscale / SSH tunnel to the PC** | Installing Tailscale needs administrator rights on both machines and a sign-in to your account | – | `gpu-training-plan.md`, "One-time setup" |
-| R3 | **Phone push** (M2) | Needs your Firebase project and its service-account key | – | A3 |
+| R2 | **Tailscale / SSH tunnel to the PC** | Installing Tailscale needs administrator rights and your sign-in | 4 Dec: you installed it on the laptop (100.111.227.107) and the phone; the new APKs use it | PC: install Tailscale + OpenSSH (`gpu-training-plan.md`); laptop: one firewall rule (owner guide A3) |
+| R3 | ~~Phone push~~ (M2) | ✅ 4 Dec: your Firebase project; key verified | APKs rebuilt with Firebase | A3: install them and test a push |
 | R4 | **Google sign-in buttons** (M1) | Needs OAuth client ids from your Google Cloud account | – | A4 |
-| R5 | **Real IPFS pinning** (M6) | Needs a Pinata JWT from your account | – | A5 |
+| R5 | ~~Real IPFS pinning~~ (M6) | ✅ 4 Dec: Pinata on; the demo's 145 documents re-pinned with the same CIDs | – | – |
 | R6 | **Polygon Amoy** (M17 on a public test network) | Needs funded test wallets: faucets require your login (and often a mainnet balance) | – | A6 |
 | R7 | **A public server** for the final deployment | Needs a hosting account (and possibly payment) | Deployment plan is ready (`deployment-plan.md`) | A7 |
 | R8 | **Rotating the old Groq key** | Only you can sign in to Groq | – | A8 |
 | R9 | **Turnitin report** (Chapter 8) | Needs the university portal | – | E |
 | R10 | **Five ALTER screenshots** for the report (training, readiness, health, creator panel, AI messages) | The Android emulator's GPU corrupts large titles and the software renderer is too slow (see 2 Dec). | Took the Command Centre "AIs" screenshot from the browser (filled in the report). ALTER: see the note in Section 4 | Take them on your phone (B2), or let me try ALTER in a browser |
-| R11 | **Urdu / Roman Urdu moderation model** (M16) | Needs a labelled dataset (a decision on which one, or your own labelling) | – | C2 |
-| R12 | **UML diagrams regenerated** with PlantUML | The PlantUML download was refused by the permission system (2 Dec) | The 60% diagrams are reused; they still match the design | None needed |
+| R11 | ~~Roman Urdu moderation~~ (M16) | ✅ 4 Dec: RUHSOLD (MIT), our model: precision 0.927 / recall 0.830 | Urdu script: no openly licensed dataset found | Only if wanted: C2 (b) |
+| R12 | ~~UML diagrams regenerated~~ | ✅ 4 Dec: PlantUML 1.2026.10 downloaded with your permission; all 29 re-rendered (ERDs from the current migrations + a fifth ERD) | – | – |
 | R13 | **Shaheen's CPU training run** | Stopped at step 16 of 120: Claude Code ended it because the laptop ran low on memory (training ~3 GB plus the demo and other apps on 15 GB) while I was idle, and I may not restart it without you | The Bard's run completed and is in the report and the deck; Shaheen's dataset is ready (1,132 examples) | Run the command under Section 2, or train it on the RTX 3070 with The Bard |
 
 Nothing else was blocked: the Python libraries, the Qwen model (no account needed), Project Gutenberg, Internet

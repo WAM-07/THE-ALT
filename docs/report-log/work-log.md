@@ -82,6 +82,17 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   one was missing: 49 of 138); test totals 282.
 - **Evaluation deck** (department's PPT guidelines): 17 slides, editable, animated, with speaker notes.
 
+## 2026-12-04
+
+- **Roman Urdu moderation (M16):** RUHSOLD, TF-IDF + logistic regression in the ML service, a language gate, the
+  stricter verdict wins; block precision 0.927 / recall 0.830 on 2,002 test tweets (`ml-models.md`).
+- **Pinata on:** the saved demo's 145 IPFS documents re-pinned with identical CIDs (`scripts/ipfs-to-pinata.mjs`);
+  a duplicate `IPFS_MODE=local` in `.env` had kept Pinata off (the loader keeps a key's first value).
+- **Firebase:** `FCM_SERVICE_ACCOUNT` set and verified (Google issued an FCM token); apps rebuilt with Firebase.
+- **Safety:** `npm run demo` refuses to drop the saved demo when `CHAIN_MODE` is not local.
+- **Server ready:** the beta scripts take Pinata, the Firebase key and Polygon Amoy (`deploy/beta/README.md`).
+- **UML:** all diagrams re-rendered with PlantUML 1.2026.10; ERDs from the current migrations plus a fifth ERD.
+
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
@@ -91,3 +102,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-11-03 | 234 | 34 | 5 | 273 |
 | 2026-12-02 | 238 | 34 | 9 | 281 |
 | 2026-12-03 | 238 | 34 | 10 | 282 |
+| 2026-12-04 | 238 | 34 | 10 + 8 (ML) | 290 |
