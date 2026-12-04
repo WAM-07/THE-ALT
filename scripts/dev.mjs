@@ -114,7 +114,13 @@ if (blank('DATABASE_URL')) {
     await admin.connect();
     const exists = (await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName])).rowCount > 0;
     await admin.end();
-    keepDemo = Boolean(saved?.meta.ready) && exists && (process.env.CHAIN_MODE || 'local').toLowerCase() === 'local';
+    const chainLocal = (process.env.CHAIN_MODE || 'local').toLowerCase() === 'local';
+    if (Boolean(saved?.meta.ready) && exists && !chainLocal) {
+      // The saved demo lives on ALT's own chain; on another chain it would be dropped below. Never do that silently.
+      await postgres.stop();
+      fail(`The saved demo runs on ALT's local chain, but .env says CHAIN_MODE=${process.env.CHAIN_MODE}. Use \`npm run dev\` for that network, or set CHAIN_MODE=local for the demo. (\`npm run demo -- --fresh\` would replace the saved demo.)`);
+    }
+    keepDemo = Boolean(saved?.meta.ready) && exists && chainLocal;
     if (keepDemo && saved.meta.contracts !== contractsHash()) {
       await postgres.stop();
       fail('The smart contracts changed since this demo was saved, so its saved chain no longer fits. Run `npm run demo -- --fresh` to rebuild the demo (this replaces it).');
