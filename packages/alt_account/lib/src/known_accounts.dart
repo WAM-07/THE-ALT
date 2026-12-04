@@ -45,7 +45,11 @@ class AltKnownAccounts {
     try {
       final raw = await _storage.read(key: _key);
       if (raw == null) return [];
-      return (jsonDecode(raw) as List).map((e) => AltKnownAccount.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+      final all = (jsonDecode(raw) as List).map((e) => AltKnownAccount.fromJson(Map<String, dynamic>.from(e as Map)));
+      // One row per sign-in name: an account recreated with the same email (a rebuilt demo, say) has a new
+      // id but is the same choice in the card. The newest is kept.
+      final seen = <String>{};
+      return all.where((a) => seen.add(a.identifier.toLowerCase())).toList();
     } catch (_) {
       return [];
     }
@@ -53,7 +57,7 @@ class AltKnownAccounts {
 
   Future<void> remember(AltUser user) async {
     final entry = AltKnownAccount(id: user.id, handle: user.handle, displayName: user.displayName, email: user.email, avatarUrl: user.avatarUrl);
-    final rest = (await list()).where((a) => a.id != user.id);
+    final rest = (await list()).where((a) => a.id != user.id && a.identifier.toLowerCase() != entry.identifier.toLowerCase());
     await _write([entry, ...rest].take(_max).toList());
   }
 

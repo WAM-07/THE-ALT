@@ -31,6 +31,21 @@ void main() {
     expect((await known.list()).map((a) => a.id), ['3', '5', '4', '2']);
   });
 
+  test('lists an email once, even when the account behind it was recreated with a new id', () async {
+    final known = AltKnownAccounts();
+    await known.remember(_user('old', email: 'Hamza@demo.alt'));
+    await known.remember(_user('2', email: 'wamiq@demo.alt'));
+    await known.remember(_user('new', email: 'hamza@demo.alt'));
+    expect((await known.list()).map((a) => a.id), ['new', '2']);
+
+    // Duplicates saved by an earlier version are shown once too, newest first.
+    FlutterSecureStorage.setMockInitialValues({
+      'alt.known_accounts': '[{"id":"b","handle":"hamza","displayName":"Hamza","email":"hamza@demo.alt"},'
+          '{"id":"a","handle":"hamza","displayName":"Hamza","email":"hamza@demo.alt"}]',
+    });
+    expect((await AltKnownAccounts().list()).map((a) => a.id), ['b']);
+  });
+
   test('reads sign-in requests between the ALT phone apps', () {
     expect(AltHandoff.signInRequestTarget(Uri.parse('alter://signin-request?for=altera')), AltPlatform.altera);
     expect(AltHandoff.signInRequestTarget(Uri.parse('altera://signin-request?for=alter')), AltPlatform.alter);
