@@ -55,6 +55,18 @@ describe('the LLM client', () => {
     expect(retryAfterMs(null, 'Please try again in 1.5s.')).toBe(1500);
     expect(retryAfterMs(null, 'try again in 340ms')).toBe(340);
     expect(retryAfterMs(null, 'slow down')).toBeNull();
+    expect(retryAfterMs(null, 'Quota exceeded (per day). Please retry in 17h38m25.002943287s.')).toBe(63_505_003);
+    expect(retryAfterMs(null, 'Please try again in 2m10s.')).toBe(130_000);
+  });
+
+  it('skips a provider that is out of quota for a while, instead of asking it before every reply', async () => {
+    const daily = { status: 429, body: { error: { message: 'Generate content requests per day limit exceeded on Free Tier. Please retry in 17h38m25s.' } } };
+    const r = fakeFetch([daily, ok('Back tomorrow')]);
+    const gemini = openAiCompatible('gemini', 'https://x', 'k', 'gemini-3.5-flash', r.impl);
+    await expect(gemini.complete(ask, { temperature: 0.7, maxTokens: 100 })).rejects.toThrow(/429/);
+    // The next reply goes straight to the next provider: no request is sent.
+    await expect(gemini.complete(ask, { temperature: 0.7, maxTokens: 100 })).rejects.toThrow(/out of quota/);
+    expect(r.sent).toHaveLength(1);
   });
 });
 

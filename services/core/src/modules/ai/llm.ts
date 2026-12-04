@@ -47,9 +47,13 @@ export function openAiCompatible(name: string, baseUrl: string, apiKey: string, 
       // Short enough that a stalled provider leaves time for the next one before the gateway gives up.
       signal: AbortSignal.timeout(20_000),
     });
+  // Out of quota for longer (e.g. a free tier's daily limit): skipped until then, so each reply doesn't
+  // first lose half a second on a refusal. Asked again after at most RATE_LIMIT_PAUSE_MAX_MS.
+  let pausedUntil = 0;
   return {
     name,
     async complete(messages, { temperature, maxTokens }) {
+      if (Date.now() < pausedUntil) throw new Error(`${name} is out of quota for another ${Math.ceil((pausedUntil - Date.now()) / 1000)} s`);
       let res = await ask(messages, temperature, maxTokens);
       // Rate-limited for a moment ("try again in 1.5s"): wait once rather than skip to the next provider.
       if (res.status === 429) {
@@ -57,6 +61,8 @@ export function openAiCompatible(name: string, baseUrl: string, apiKey: string, 
         if (wait !== null && wait <= 5_000) {
           await new Promise((r) => setTimeout(r, wait));
           res = await ask(messages, temperature, maxTokens);
+        } else {
+          pausedUntil = Date.now() + Math.min(wait ?? RATE_LIMIT_PAUSE_MAX_MS, RATE_LIMIT_PAUSE_MAX_MS);
         }
       }
       if (!res.ok) {
@@ -75,6 +81,9 @@ export function openAiCompatible(name: string, baseUrl: string, apiKey: string, 
   };
 }
 
+/** The longest a provider that ran out of quota is skipped before ALT asks it again. */
+export const RATE_LIMIT_PAUSE_MAX_MS = 15 * 60_000;
+
 /** Extra tokens a reasoning model may spend thinking (with reasoning_effort "low") before it answers. */
 export const REASONING_ALLOWANCE = 300;
 
@@ -82,8 +91,11 @@ export const REASONING_ALLOWANCE = 300;
 export function retryAfterMs(header: string | null, body: string): number | null {
   if (header && /^\d+(\.\d+)?$/.test(header.trim())) return Math.ceil(Number(header) * 1000);
   const m = body.match(/try again in (\d+(?:\.\d+)?)(ms|s)\b/i);
-  if (!m) return null;
-  return Math.ceil(Number(m[1]) * (m[2]!.toLowerCase() === 'ms' ? 1 : 1000));
+  if (m) return Math.ceil(Number(m[1]) * (m[2]!.toLowerCase() === 'ms' ? 1 : 1000));
+  // Longer waits: Gemini's "Please retry in 17h38m25.0s.", Groq's "try again in 2m10s".
+  const g = body.match(/(?:retry|try again) in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
+  if (g && (g[1] || g[2] || g[3])) return Math.ceil(((Number(g[1] ?? 0) * 60 + Number(g[2] ?? 0)) * 60 + Number(g[3] ?? 0)) * 1000);
+  return null;
 }
 
 /**
