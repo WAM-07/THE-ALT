@@ -23,9 +23,20 @@ describe('the LLM client', () => {
     expect(r.sent[0]).toMatchObject({ reasoning_effort: 'low', max_tokens: 180 + REASONING_ALLOWANCE });
 
     const p = fakeFetch([ok('Hello!')]);
-    await openAiCompatible('gemini', 'https://x', 'k', 'gemini-flash-latest', p.impl).complete(ask, { temperature: 0.7, maxTokens: 180 });
+    await openAiCompatible('deepseek', 'https://x', 'k', 'deepseek-flash', p.impl).complete(ask, { temperature: 0.7, maxTokens: 180 });
     expect(p.sent[0]!.max_tokens).toBe(180);
     expect(p.sent[0]).not.toHaveProperty('reasoning_effort');
+  });
+
+  it("turns Gemini Flash's thinking off for faster replies, and leaves Pro models (which can't) alone", async () => {
+    const pro = fakeFetch([ok('Hello!')]);
+    await openAiCompatible('gemini', 'https://x', 'k', 'gemini-2.5-pro', pro.impl).complete(ask, { temperature: 0.7, maxTokens: 180 });
+    expect(pro.sent[0]).not.toHaveProperty('reasoning_effort');
+    for (const model of ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite']) {
+      const p = fakeFetch([ok('Hello!')]);
+      await openAiCompatible('gemini', 'https://x', 'k', model, p.impl).complete(ask, { temperature: 0.7, maxTokens: 180 });
+      expect(p.sent[0]).toMatchObject({ reasoning_effort: 'none', max_tokens: 180 });
+    }
   });
 
   it('waits once when rate-limited for a moment, instead of giving up on the provider', async () => {

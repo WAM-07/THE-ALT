@@ -30,6 +30,9 @@ export function openAiCompatible(name: string, baseUrl: string, apiKey: string, 
   // Reasoning models (gpt-oss, as on Groq) count their thinking against max_tokens: unless it is kept
   // short and given room, a reply comes back empty or cut off mid-sentence.
   const reasoning = /gpt-oss/i.test(model);
+  // Gemini Flash thinks before answering unless told not to: off, it answers in about 2.7 s instead of
+  // 3.9 s (median, persona-sized prompts, 4 Dec 2026). Pro models can't turn thinking off.
+  const thinkingOff = /^gemini-.*flash/i.test(model);
   const ask = (messages: LlmMessage[], temperature: number, maxTokens: number) =>
     fetchImpl(url, {
       method: 'POST',
@@ -39,7 +42,7 @@ export function openAiCompatible(name: string, baseUrl: string, apiKey: string, 
         messages,
         temperature,
         max_tokens: reasoning ? maxTokens + REASONING_ALLOWANCE : maxTokens,
-        ...(reasoning ? { reasoning_effort: 'low' } : {}),
+        ...(reasoning ? { reasoning_effort: 'low' } : thinkingOff ? { reasoning_effort: 'none' } : {}),
       }),
       // Short enough that a stalled provider leaves time for the next one before the gateway gives up.
       signal: AbortSignal.timeout(20_000),
