@@ -4,6 +4,8 @@ import { replayLocalChain } from './jobs/replay-local-chain.js';
 import { assignDefaultAvatars } from './jobs/default-avatars.js';
 import { startBehaviourScans } from './modules/accounts/behaviour.js';
 import { startHealthScores } from './modules/ai/health.js';
+import { datasetTexts } from './modules/ai/repo.js';
+import { indexBacklog } from './modules/ai/semantic.js';
 import { startDigests } from './modules/notifications/settings.js';
 import { startRegistryIndexer } from './modules/market/holders.js';
 
@@ -45,6 +47,10 @@ if (config.jobsEnabled) {
   if (app.ctx.chain) stopIndexer = startRegistryIndexer(app.ctx, (msg) => app.log.info(msg));
   // The daily abnormal-behaviour scan, with ALT's ML service.
   if (app.ctx.ml) stopScans = startBehaviourScans(app.ctx, (msg) => app.log.warn(msg));
+  // Semantic search: finishes indexing items an earlier run (or a busy ML service) left half done.
+  void indexBacklog(app.ctx, (aiId) => datasetTexts(app.ctx, app.ctx.db, aiId), (msg) => app.log.info(msg)).catch((err) =>
+    app.log.warn({ err }, 'semantic index backlog failed'),
+  );
   // Module 7: every live AI's Health Score, hourly.
   stopHealth = startHealthScores(app.ctx, (msg) => app.log.warn(msg));
   // Module 2: e-mail digests of unread notifications, for those who asked for one.

@@ -28,7 +28,8 @@ export interface AnomalyRun {
 export interface MlClient {
   readonly model: string;
   toxicity(texts: string[]): Promise<ToxicityResult[] | null>;
-  embed(texts: string[], kind?: 'passage' | 'query'): Promise<number[][] | null>;
+  /** Sentence vectors; `timeoutMs` overrides the short default (background indexing allows more). */
+  embed(texts: string[], kind?: 'passage' | 'query', timeoutMs?: number): Promise<number[][] | null>;
   /** Abnormal behaviour: learns from `train` (rows of counts per feature), then judges each row of `score`. */
   anomaly?(features: string[], train: number[][], score: number[][]): Promise<AnomalyRun | null>;
 }
@@ -60,8 +61,8 @@ export function createMlClient(baseUrl: string, serviceKey: string, warn: (msg: 
       const r = await post<{ results: ToxicityResult[] }>('/toxicity', { texts });
       return r?.results ?? null;
     },
-    async embed(texts, kind = 'passage') {
-      const r = await post<{ vectors: number[][] }>('/embed', { texts, kind });
+    async embed(texts, kind = 'passage', timeoutMs) {
+      const r = await post<{ vectors: number[][] }>('/embed', { texts, kind }, timeoutMs);
       return r?.vectors ?? null;
     },
     async anomaly(features, train, score) {
