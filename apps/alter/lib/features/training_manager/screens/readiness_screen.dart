@@ -220,7 +220,7 @@ class _ReadinessScreenState extends State<ReadinessScreen> {
           const SizedBox(height: 10),
           Text('YOUR AI', style: Ds.overline.copyWith(fontSize: 10)),
           const SizedBox(height: 3),
-          Text(item['reply'] as String? ?? '', style: Ds.callout.copyWith(color: Ds.text)),
+          RichMessage(item['reply'] as String? ?? '', style: Ds.callout.copyWith(color: Ds.text)),
         ]),
       ),
     );

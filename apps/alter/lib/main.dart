@@ -87,6 +87,7 @@ class _AlterAppState extends State<AlterApp> {
     altInbox.incoming.listen((n) {
       _messengerKey.currentState?.showSnackBar(SnackBar(
         content: Text(n.title),
+        persist: false, // with an action, Flutter keeps a SnackBar until it is dismissed; this one should time out
         action: SnackBarAction(label: 'View', onPressed: () => goRouter.push('/inbox')),
       ));
     });

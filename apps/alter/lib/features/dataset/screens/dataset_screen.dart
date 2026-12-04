@@ -105,6 +105,7 @@ class _DatasetScreenState extends State<DatasetScreen> with FollowsCurrentAi {
   void _showAddSheet() {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true, // above the tab bar
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -160,6 +161,7 @@ class _DatasetScreenState extends State<DatasetScreen> with FollowsCurrentAi {
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
+      useRootNavigator: true, // above the tab bar
       isScrollControlled: true,
       builder: (ctx) => DraggableScrollableSheet(
         expand: false,

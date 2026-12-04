@@ -129,6 +129,7 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
     const names = {'safety': 'Safe replies', 'reports': 'Reports', 'readiness': 'Readiness', 'rating': 'ALTAR rating', 'speed': 'Speed'};
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true, // above the tab bar
       backgroundColor: Ds.sheet,
       builder: (ctx) => SafeArea(
         child: Padding(

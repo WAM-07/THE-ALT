@@ -128,6 +128,7 @@ class _ChatScreenState extends State<ChatScreen> with FollowsCurrentAi {
   void _offerMemory(String aiId, Map<String, dynamic> memory) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       duration: const Duration(seconds: 8),
+      persist: false,
       content: Text('Remember “${memory['content']}”?'),
       action: SnackBarAction(label: 'Remember', onPressed: () => aiApi.decideMemory(aiId, memory['id'] as String, true).then((_) => refreshCurrentAi())),
     ));
@@ -144,6 +145,7 @@ class _ChatScreenState extends State<ChatScreen> with FollowsCurrentAi {
     String verbosity = style['verbosity'] as String? ?? 'medium';
     final saved = await showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true, // above the tab bar
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(

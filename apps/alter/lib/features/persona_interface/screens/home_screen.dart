@@ -148,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 122),
                 children: [
                   _Action(icon: Icons.chat_bubble_outline_rounded, color: Ds.iris, title: 'Chat', subtitle: 'Talk to your twin', onTap: () => context.go('/chat')),
-                  _Action(icon: Icons.auto_awesome_outlined, color: Ds.sky, title: 'Teach', subtitle: '${ai.count('datasets')} things it knows', onTap: () => context.go('/dataset')),
+                  _Action(icon: Icons.auto_awesome_outlined, color: Ds.sky, title: 'Teach', subtitle: ai.count('datasets') == 1 ? '1 thing it knows' : '${ai.count('datasets')} things it knows', onTap: () => context.go('/dataset')),
                   _Action(
                     icon: Icons.psychology_alt_outlined,
                     color: Ds.mint,
