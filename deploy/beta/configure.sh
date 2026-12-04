@@ -3,7 +3,7 @@
 # root in Git Bash after setup.sh:  bash deploy/beta/configure.sh   (again after changing .env.beta, then restart)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-val() { grep -E "^$1=" .env.beta | cut -d= -f2- | tr -d '\r'; }
+val() { { grep -E "^$1=" .env.beta || true; } | cut -d= -f2- | tr -d '\r'; }  # a missing key is empty
 IP="$(val BETA_SERVER_IP)"; USR="$(val BETA_SSH_USER)"; USR="${USR:-ubuntu}"; MAIL="$(val BETA_GMAIL_ADDRESS)"; APPPW="$(val BETA_GMAIL_APP_PASSWORD | tr -d ' ')"
 DEMOPW="$(val BETA_DEMO_PASSWORD)"; GROQ="$(val BETA_GROQ_API_KEY)"; GEMINI="$(val BETA_GEMINI_API_KEY)"
 for v in IP MAIL APPPW DEMOPW GROQ; do [ -n "${!v}" ] || { echo "$v is empty in .env.beta"; exit 1; }; done

@@ -1,8 +1,8 @@
 # The ALT beta server
 
 A public test copy of The ALT Ecosystem for the team (owner's decision, 2026-10-20): the four backend services and
-the two websites on one Ubuntu 24.04 server (Oracle Cloud Always Free, Ampere A1, user `ubuntu`; any Ubuntu VM with
-the `alt_beta` SSH key and a sudo user works), with HTTPS from Caddy, and the ALTER and ALTERA apps built to use it.
+the two websites on one Ubuntu 24.04 server (since 5 Dec 2026: AWS EC2 c7i-flex.large in Mumbai with an Elastic IP, user `ubuntu`,
+for the month of showings; any Ubuntu VM with the `alt_beta` SSH key and a sudo user works), with HTTPS from Caddy, and the ALTER and ALTERA apps built to use it.
 On Oracle, ports 80 and 443 must also be opened in the subnet's security list (setup.sh opens the VM's own firewall).
 
 | Part | On the server |
@@ -30,6 +30,7 @@ bash setup.sh <ip-with-dashes>.sslip.io
 # from the repository root on a PC (Git Bash); needs ~/.ssh/alt_beta and .env.beta filled in
 bash deploy/beta/configure.sh        # writes /etc/alt/beta.env on the server from .env.beta
 bash deploy/beta/deploy.sh --seed    # first time: code, builds, the demo story, start
+bash deploy/beta/deploy.sh --showcase  # then: the team and writer AIs (from .data/showcase)
 bash deploy/beta/deploy.sh           # later: new code, restart (data and chain are kept)
 powershell -ExecutionPolicy Bypass -File deploy/beta/build-apks.ps1   # ALTER-beta.apk and ALTERA-beta.apk in deploy/beta/apk/
 
@@ -54,5 +55,23 @@ Optional (added 4 Dec 2026; empty = off):
 | `BETA_FCM_SERVICE_ACCOUNT_FILE` | The Firebase key for push (default `.data/firebase-service-account.json`); uploaded to `/etc/alt/firebase-service-account.json`. |
 | `BETA_CHAIN_MODE=amoy` with `BETA_CHAIN_RPC_URL`, `BETA_RELAYER_PRIVATE_KEY`, `BETA_GOVERNOR_PRIVATE_KEY` | Polygon Amoy instead of the private test chain (contracts deployed first: `packages/contracts/deployments/amoy.json`). Use it on a fresh beta **without** `--seed`: the demo story funds its accounts with test-chain commands a public network does not have. |
 
-The seeded showcase (writer AIs, team AIs) is added after the demo story with
-`python services/trainer/showcase/prepare_showcase.py` then `node scripts/seed-showcase.mjs https://<host>`.
+The showcase (team AIs, writer AIs) is added after the demo story, on the server itself (its sign-ups need the
+development mailbox, like the demo story): `python services/trainer/showcase/prepare_showcase.py` once on the PC,
+then `bash deploy/beta/deploy.sh --showcase` (uploads the writers' texts from `.data/showcase` to
+`/var/lib/alt/showcase` and runs `start.mjs --showcase` with the site closed, about 10 minutes).
+
+## Back up and restore (on the server)
+
+```bash
+B=/var/lib/alt/backups/<name>
+sudo systemctl stop alt-beta && sudo mkdir -p $B
+sudo -u postgres pg_dump -Fc alt_beta | sudo tee $B/alt_beta.dump >/dev/null
+sudo cp -a /var/lib/alt/chain.json /var/lib/alt/chain.jsonl /var/lib/alt/uploads $B/ && sudo systemctl start alt-beta
+# restore:
+sudo systemctl stop alt-beta
+sudo cat $B/alt_beta.dump | sudo -u postgres pg_restore --clean --if-exists -d alt_beta
+sudo cp -a $B/chain.json $B/chain.jsonl /var/lib/alt/ && sudo rsync -a --delete $B/uploads/ /var/lib/alt/uploads/
+sudo systemctl start alt-beta
+```
+
+The showcase server (5 Dec 2026) has `showcase-clean-2026-12-05`.

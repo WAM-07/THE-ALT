@@ -201,6 +201,12 @@ a demo is a few cents), or check https://ai.dev/rate-limit for a model with a la
 name. Doing nothing is fine too: Groq is fast (1.8 s median) and every AI passed with it.
 
 ### A7. A server: the AWS showcase machine (5 Dec 2026: a new AWS account, for about a month)
+**✅ Done 5 Dec 2026: ALT is live at https://13-206-160-15.sslip.io** (Elastic IP 13.206.160.15). The apps for it are
+`deploy/beta/apk/ALTER-beta.apk` and `ALTERA-beta.apk` (install over the USB ones; to go back to the laptop demo,
+install the `-usb` ones again). Demo accounts sign in with your beta demo password (`BETA_DEMO_PASSWORD` in `.env.beta`).
+Your part from now on: **Stop** the server after a showing and **Start** it before the next ("Day to day" below), and
+look at Billing → Credits once a week. The steps below are how it was made, kept for a rebuild.
+
 A friend made a new AWS account for us (up to $200 of new-account credits). One c7i-flex.large in Mumbai costs about
 $68 a month if it never stops, about $7 a month while stopped (disk and the fixed address). You create the machine in
 the AWS console; I do everything on it over SSH.

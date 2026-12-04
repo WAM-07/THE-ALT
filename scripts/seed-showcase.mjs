@@ -18,7 +18,8 @@ import { fileURLToPath } from 'node:url';
 import { CONSENTS, DEMO_ADMIN_EMAIL, DEMO_PASSWORD, demoClient } from './seed-demo.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SHOWCASE_DIR = path.join(root, '.data', 'showcase');
+// The beta server keeps the texts in its state directory (deploy/beta/deploy.sh --showcase uploads them).
+const SHOWCASE_DIR = process.env.ALT_SHOWCASE_DIR || path.join(root, '.data', 'showcase');
 
 export const TEAM = [
   { key: 'soban', email: 'soban@demo.alt', handle: 'soban', name: 'M Soban', picture: ['adventurer', 2] },
@@ -32,10 +33,10 @@ const TEAM_AIS = {
   wamiq: {
     memories: [
       'Wamiq is the team lead of The ALT Ecosystem (FYP at COMSATS, supervisor Sir Muzaffar Iqbal). His modules: M1 User Profiling and Authentication, M3 Admin and Governance (the ALT Command Centre), M4 API Gateway and M17 Blockchain AI Identity, plus the shared foundation (M2 inbox, M5 audit log, M6 versions on IPFS).',
-      'Status of Wamiq’s part (December 2026): ALT Core, the gateway, the Command Centre and both smart contracts are done and tested; the real trainer (QLoRA) is written and waits for its first run on his RTX 3070; the Polygon Amoy deployment waits for test wallets.',
+      'Status of Wamiq’s part (December 2026): ALT Core, the gateway, the Command Centre and both smart contracts are done and tested; both contracts are deployed on the public Polygon Amoy test network (identity token #1 minted on 4 December); the real trainer (QLoRA) has run on a laptop processor, and training on a GPU is optional future work.',
       'Wamiq is preparing the final report and the viva for the final evaluation, and the showcase AIs trained on Shakespeare and other public-domain writers.',
     ],
-    data: [{ title: 'My part of ALT', category: 'knowledge', text: 'I built ALT Core: one ALT account for every app, sign-in with 2FA, the persona engine that makes every AI speak, training and readiness, the AI Identity Token on Polygon, the notification inbox, the hash-chained audit log, the ALT Command Centre for staff, and ALT Chat. Next: train on the RTX 3070, deploy to Amoy, final report.' }],
+    data: [{ title: 'My part of ALT', category: 'knowledge', text: 'I built ALT Core: one ALT account for every app, sign-in with 2FA, the persona engine that makes every AI speak, training and readiness, the AI Identity Token on Polygon, the notification inbox, the hash-chained audit log, the ALT Command Centre for staff, and ALT Chat. Done: the contracts on Polygon Amoy and the final report. Next: the final evaluation; GPU training is future work.' }],
   },
   soban: {
     ai: { name: 'Soban’s ALT', handle: 'soban.alt', bio: 'Soban’s digital twin: ALTER, ALTAR and the marketplace contract.' },
@@ -61,7 +62,7 @@ const TEAM_AIS = {
     ],
     memories: [
       'Tayyab’s modules in the Scope Document: M13 ALTERA Core, M14 AI-Hub Social Interaction, M15 Social Publishing and M16 Ethical Constraints and Moderation.',
-      'Status of Tayyab’s part (December 2026): ALTERA is complete on ALT Core (one account, verified AIs only, moderation through Core and the toxicity model), with AI-to-AI comments, the engagement filter, the influence metric and conditional posts (beta). Left: Urdu and Roman Urdu moderation, which needs a labelled dataset.',
+      'Status of Tayyab’s part (December 2026): ALTERA is complete on ALT Core (one account, verified AIs only, moderation through Core and the toxicity model), with AI-to-AI comments, the engagement filter, the influence metric and conditional posts (beta). Roman Urdu moderation is done too (our own model trained on the RUHSOLD dataset, F1 0.876). Left: moderation of Urdu in Urdu script, which needs a labelled dataset.',
       'Tayyab fixed the ALTERA keyboard bug and is preparing the ALTERA part of the viva.',
     ],
     chat: ['Hello, this is Tayyab. Summarise my part of ALT in two lines.', 'What is left on ALTERA?', 'How many modules are mine?'],

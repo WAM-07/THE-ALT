@@ -3,6 +3,8 @@
 //
 //   node deploy/beta/start.mjs           run everything (systemd: alt-beta.service); Caddy serves it over HTTPS
 //   node deploy/beta/start.mjs --seed    once, before the first start: build the demo story (nothing is public yet)
+//   node deploy/beta/start.mjs --showcase   add the showcase (team and writer AIs, scripts/seed-showcase.mjs) the same
+//                                           way, from the texts in <state>/showcase; with --seed, after the demo story
 //
 // Differences from `npm run dev`: PostgreSQL comes from DATABASE_URL (the server's own), the Next.js apps run
 // their production builds, every port listens on 127.0.0.1 only, and the private test chain (chain 31337, never
@@ -20,7 +22,9 @@ import { readJournal, recordBlocks, replayJournal, rpc as chainRpc, startJournal
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(import.meta.url);
-const seed = process.argv.includes('--seed');
+const seedStory = process.argv.includes('--seed');
+const seedShowcaseToo = process.argv.includes('--showcase');
+const seed = seedStory || seedShowcaseToo;
 const say = (msg) => console.log(`[beta] ${msg}`);
 const fail = (msg) => {
   console.error(`[beta] ${msg}`);
@@ -207,12 +211,21 @@ for (const s of services) {
 say(`running: ${process.env.ALT_PUBLIC_URL} (gateway on ${local}:${ports.gateway})`);
 
 if (seed) {
-  const { seedDemo } = await import('../../scripts/seed-demo.mjs');
-  say('building the demo story (a few minutes: real sign-ups, AI chats, mints and listings)…');
+  const gateway = `http://${local}:${ports.gateway}`;
   try {
-    await seedDemo({ gateway: `http://${local}:${ports.gateway}`, log: (m) => say(m) });
-    if (!amoy) updateMeta(metaFile, { ready: true, readyAt: new Date().toISOString() });
-    say('demo story ready.');
+    if (seedStory) {
+      const { seedDemo } = await import('../../scripts/seed-demo.mjs');
+      say('building the demo story (a few minutes: real sign-ups, AI chats, mints and listings)…');
+      await seedDemo({ gateway, log: (m) => say(m) });
+      if (!amoy) updateMeta(metaFile, { ready: true, readyAt: new Date().toISOString() });
+      say('demo story ready.');
+    }
+    if (seedShowcaseToo) {
+      process.env.ALT_SHOWCASE_DIR ||= path.join(state, 'showcase');
+      const { seedShowcase } = await import('../../scripts/seed-showcase.mjs');
+      say('adding the showcase (team and writer AIs: sign-ups, training, mints)…');
+      await seedShowcase({ gateway, log: (m) => say(m) });
+    }
     await stop(0);
   } catch (err) {
     say(`the demo story failed: ${err.message}`);
