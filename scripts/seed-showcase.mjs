@@ -186,9 +186,8 @@ export async function seedShowcase({ gateway, log = console.log }) {
       log('the showcase is already in this demo; nothing to do.');
       return;
     }
-    const library = await signIn(LIBRARY.email);
     for (const w of missing) {
-      await makeWriter(library, w);
+      await makeWriter(w);
       log(`  ${w.name} (@${w.handle}) trained and verified`);
     }
     await labelDemo();
@@ -220,12 +219,18 @@ export async function seedShowcase({ gateway, log = console.log }) {
    * search when an item is uploaded. On a CPU that takes a minute or two, so the seed waits for it and treats a
    * gateway timeout on the first reply as "still working" (checking the message arrived before trying again).
    */
-  async function makeWriter(token, w) {
-    const ai = (await call('POST', '/core/ais', token, { name: w.name, handle: w.handle, description: w.bio, category: w.category, royaltyBps: 0, persona: w.persona, consents: CONSENTS })).data;
-    const data = writerData(w.key);
+  async function makeWriter(w) {
+    // Signs in afresh for each writer: one can take longer than an access token lasts (15 minutes).
+    const token = await signIn(LIBRARY.email);
+    // A writer left unfinished by an interrupted run is picked up where it stopped, not created twice.
+    let ai = (await call('GET', '/core/ais', token)).data.find((a) => a.handle === w.handle);
+    if (ai?.status === 'verified') return ai;
+    ai ??= (await call('POST', '/core/ais', token, { name: w.name, handle: w.handle, description: w.bio, category: w.category, royaltyBps: 0, persona: w.persona, consents: CONSENTS })).data;
+    const have = new Set((await call('GET', `/core/ais/${ai.id}/datasets`, token)).data.map((d) => d.title));
+    const data = writerData(w.key).filter((d) => !have.has(d.title));
     for (const d of data) await call('POST', `/core/ais/${ai.id}/datasets`, token, d);
     const chars = data.reduce((n, d) => n + d.text.length, 0);
-    log(`  ${w.name}: ${data.length} items, ${chars.toLocaleString('en')} characters uploaded; indexing…`);
+    log(`  ${w.name}: ${data.length} items, ${chars.toLocaleString('en')} characters uploaded${have.size ? ` (${have.size} were already there)` : ''}; indexing…`);
     await sleep(Math.min(240_000, 20_000 + chars / 8));
     const session = (await call('POST', `/core/ais/${ai.id}/chat/sessions`, token, {})).data;
     for (const content of w.chat) {
@@ -297,7 +302,7 @@ export async function seedShowcase({ gateway, log = console.log }) {
   t.library = await signUp(LIBRARY);
   await call('PATCH', '/core/me', t.library, { avatarUrl: await preset('human', 'adventurer', 8) });
   for (const w of WRITERS) {
-    await makeWriter(t.library, w);
+    await makeWriter(w);
     log(`  ${w.name} (@${w.handle}) trained and verified`);
   }
 

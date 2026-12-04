@@ -162,11 +162,11 @@ export function demoClient(gateway) {
     return sets.find((s) => s.kind === kind && s.id === set).pictures[n - 1];
   }
 
-  return { call, upload, sleep, signUp, intoAltera, makeAi, preset };
+  return { call, upload, sleep, signUp, intoAltera, train, makeAi, preset };
 }
 
 export async function seedDemo({ gateway, log = console.log }) {
-  const { call, upload, sleep, signUp, intoAltera, makeAi, preset } = demoClient(gateway);
+  const { call, upload, sleep, signUp, intoAltera, train, makeAi, preset } = demoClient(gateway);
   const started = Date.now();
   const t = {};
   log('creating ALT accounts (sign-up, e-mail code)…');

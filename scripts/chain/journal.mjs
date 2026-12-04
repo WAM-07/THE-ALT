@@ -9,7 +9,16 @@ import { keccak256, serializeTransaction } from 'viem';
 const hex = (n) => `0x${n.toString(16)}`;
 
 export async function rpc(url, method, params = [], { allowError = false } = {}) {
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const send = () => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  let res;
+  try {
+    res = await send();
+  } catch (err) {
+    // A kept-alive connection the node closed while we were busy (e.g. during the contract deploy)
+    // fails once with ECONNRESET. Reads are safe to ask again; anything that changes the chain is not.
+    if (!/^(eth_get|eth_blockNumber$|eth_chainId$|net_)/.test(method)) throw err;
+    res = await send();
+  }
   const body = await res.json();
   if (body.error && !allowError) throw new Error(`${method}: ${body.error.message}`);
   return body.error ? { error: body.error } : body.result;
