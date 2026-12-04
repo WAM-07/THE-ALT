@@ -125,8 +125,8 @@ Object.assign(process.env, {
   CHAIN_DEPLOYED_AT_BLOCK: String(deployment.deployedAtBlock ?? 0),
 });
 if (!amoy) {
-  process.env.RELAYER_PRIVATE_KEY ||= LOCAL_RELAYER_KEY;
-  process.env.GOVERNOR_PRIVATE_KEY ||= LOCAL_GOVERNOR_KEY;
+  process.env.RELAYER_PRIVATE_KEY = LOCAL_RELAYER_KEY;
+  process.env.GOVERNOR_PRIVATE_KEY = LOCAL_GOVERNOR_KEY;
 }
 
 // ---------------------------------------------------------------- services

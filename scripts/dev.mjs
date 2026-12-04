@@ -245,8 +245,9 @@ ${deploy.stderr}`);
   process.env.CHAIN_RPC_URL = rpc;
   process.env.CHAIN_NAME = 'ALT local chain';
   process.env.CHAIN_EXPLORER_URL = ''; // no public explorer for a local chain
-  process.env.RELAYER_PRIVATE_KEY ||= LOCAL_RELAYER_KEY;
-  process.env.GOVERNOR_PRIVATE_KEY ||= LOCAL_GOVERNOR_KEY;
+  // Always the local chain's own accounts: keys in .env are for Amoy and have no role (or funds) here.
+  process.env.RELAYER_PRIVATE_KEY = LOCAL_RELAYER_KEY;
+  process.env.GOVERNOR_PRIVATE_KEY = LOCAL_GOVERNOR_KEY;
   for (const k of ['CHAIN_ID', 'AIT_REGISTRY_ADDRESS', 'ALT_MARKETPLACE_ADDRESS', 'CHAIN_DEPLOYED_AT_BLOCK']) delete process.env[k];
   applyDeployment(d);
   say(`contracts: registry ${d.registry} · marketplace ${d.marketplace}`);
