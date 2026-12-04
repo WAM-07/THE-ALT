@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { chainFees, POLYGON_MIN_TIP } from '../src/lib/chain.js';
 import { canonicalBytes, localIpfs, sha256Hex } from '../src/lib/ipfs.js';
 import { makeApp, type TestApp } from './helpers.js';
 
@@ -82,5 +83,18 @@ describe('blockchain (Module 17)', () => {
     const again = await t.app.ctx.ipfs.pinJson('manifest', { ai: aiId, n: 2 });
     await expect(chain.sendMint(someone(), aiId, again.cid, 0)).rejects.toMatchObject({ code: 'CHAIN_AI_ALREADY_MINTED', status: 409 });
     await expect(chain.sendMint(someone(), randomUUID(), again.cid, 2_000)).rejects.toMatchObject({ code: 'CHAIN_ROYALTY_TOO_HIGH' });
+  });
+});
+
+describe('network fees on Polygon', () => {
+  const client = (tipWei: bigint) => ({ request: async () => `0x${tipWei.toString(16)}` });
+
+  it('tips at least 30 gwei and lets the base fee double on Amoy and Polygon, and leaves other chains to viem', async () => {
+    const amoy = chainFees(80002)!;
+    expect(amoy.baseFeeMultiplier).toBe(2);
+    expect(await amoy.maxPriorityFeePerGas({ client: client(1_000_000_000n) })).toBe(POLYGON_MIN_TIP);
+    expect(await amoy.maxPriorityFeePerGas({ client: client(50_000_000_000n) })).toBe(50_000_000_000n);
+    expect(await chainFees(137)!.maxPriorityFeePerGas({ client: { request: async () => { throw new Error('down'); } } })).toBe(POLYGON_MIN_TIP);
+    expect(chainFees(31337)).toBeUndefined();
   });
 });

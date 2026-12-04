@@ -45,6 +45,25 @@ const constantCase = (name: string) =>
 /** ALT ids are UUIDs; on-chain they are bytes32 (the 16 UUID bytes, left-padded). */
 export const aiIdToBytes32 = (uuid: string): Hex => `0x${uuid.replace(/-/g, '').toLowerCase().padStart(64, '0')}`;
 
+/** Polygon validators skip transactions that tip under 25 gwei. */
+export const POLYGON_MIN_TIP = 30_000_000_000n;
+
+/**
+ * Network fees on Polygon (mainnet 137, Amoy 80002). Its base fee can triple within minutes, and
+ * viem's default (tip from the RPC, room for a 20% rise) left a deployment stuck unmined on
+ * 4 Dec 2026, so ALT tips at least 30 gwei and allows the base fee to double. Other chains: viem's default.
+ */
+export function chainFees(chainId: number) {
+  if (chainId !== 137 && chainId !== 80002) return undefined;
+  return {
+    baseFeeMultiplier: 2,
+    async maxPriorityFeePerGas({ client }: { client: { request: (a: { method: 'eth_maxPriorityFeePerGas' }) => Promise<unknown> } }) {
+      const suggested = await client.request({ method: 'eth_maxPriorityFeePerGas' }).then((t) => BigInt(t as string)).catch(() => 0n);
+      return suggested > POLYGON_MIN_TIP ? suggested : POLYGON_MIN_TIP;
+    },
+  };
+}
+
 /**
  * The blockchain side of ALT Core (Module 17). ALT's relayer account holds MINTER_ROLE on the
  * AITRegistry, so people never need crypto or gas to give their AI a verified identity.
@@ -68,6 +87,7 @@ export class ChainService {
       name: cfg.name,
       nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 },
       rpcUrls: { default: { http: [cfg.rpcUrl] } },
+      fees: chainFees(cfg.chainId) as never,
     });
     const account = privateKeyToAccount(cfg.relayerPrivateKey as Hex);
     this.chainId = cfg.chainId;
