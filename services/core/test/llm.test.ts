@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { loadConfig } from '../src/config.js';
 import { openAiCompatible, REASONING_ALLOWANCE, retryAfterMs } from '../src/modules/ai/llm.js';
 
 /** A stand-in for fetch that answers from a list and records each request body. */
@@ -42,5 +44,26 @@ describe('the LLM client', () => {
     expect(retryAfterMs(null, 'Please try again in 1.5s.')).toBe(1500);
     expect(retryAfterMs(null, 'try again in 340ms')).toBe(340);
     expect(retryAfterMs(null, 'slow down')).toBeNull();
+  });
+});
+
+describe('the provider order', () => {
+  const base = {
+    NODE_ENV: 'test',
+    DATABASE_URL: 'postgres://x@localhost/x',
+    CORE_JWT_PRIVATE_KEY: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+    CORE_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    INTERNAL_SERVICE_KEY: 'test-internal-service-key-0123456789abcdef',
+  };
+
+  it('tries Gemini 3.5 Flash first, then Groq, then DeepSeek, whichever have keys', () => {
+    const c = loadConfig({ ...base, GROQ_API_KEY: 'g', GEMINI_API_KEY: 'm', DEEPSEEK_API_KEY: 'd' });
+    expect(c.llm.providers).toEqual(['gemini', 'groq', 'deepseek', 'mock']);
+    expect(c.llm.geminiModel).toBe('gemini-3.5-flash');
+    expect(loadConfig({ ...base, GROQ_API_KEY: 'g' }).llm.providers).toEqual(['groq', 'mock']);
+  });
+
+  it('keeps an explicit LLM_PROVIDERS order', () => {
+    expect(loadConfig({ ...base, GEMINI_API_KEY: 'm', GROQ_API_KEY: 'g', LLM_PROVIDERS: 'groq,gemini' }).llm.providers).toEqual(['groq', 'gemini']);
   });
 });

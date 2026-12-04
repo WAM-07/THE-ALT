@@ -69,7 +69,7 @@ const EnvSchema = z.object({
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default('gemini-flash-latest'),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash'),
   DEEPSEEK_API_KEY: z.string().optional(),
   DEEPSEEK_MODEL: z.string().default('deepseek-flash'),
   LLM_COMPAT_BASE_URL: z.string().optional(),
@@ -151,13 +151,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     mlUrl: e.ML_URL?.trim() || null,
     ipfs: { mode: e.IPFS_MODE, pinataJwt: e.PINATA_JWT, gatewayUrl: e.IPFS_GATEWAY_URL },
     llm: {
-      // Default: Groq when a key is present, always with the mock as a last resort in development.
-      // Default order: Groq, then Gemini, then DeepSeek (whichever have keys); the mock only in development.
+      // Default order: Gemini, then Groq, then DeepSeek (whichever have keys); the mock only in development.
+      // Gemini 3.5 Flash answers in about 2 s with better quality; Groq is the fast fallback (owner, 4 Dec 2026).
       providers: e.LLM_PROVIDERS
         ? list(e.LLM_PROVIDERS)
         : [
-            ...(e.GROQ_API_KEY ? ['groq'] : []),
             ...(e.GEMINI_API_KEY ? ['gemini'] : []),
+            ...(e.GROQ_API_KEY ? ['groq'] : []),
             ...(e.DEEPSEEK_API_KEY ? ['deepseek'] : []),
             ...(e.NODE_ENV === 'production' ? [] : ['mock']),
           ],

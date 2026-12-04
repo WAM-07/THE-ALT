@@ -38,8 +38,9 @@ The full record (data, licences, decisions, all numbers) is `docs/report-log/ml-
 
 ## 0. The language model (persona engine)
 
-- **What:** Groq-hosted `openai/gpt-oss-120b` (an open-weight 120-billion-parameter model), with Gemini
-  (`gemini-flash-latest`) then DeepSeek as fallbacks, all through one OpenAI-compatible interface (`llm.ts`).
+- **What:** Google's Gemini 3.5 Flash (`gemini-3.5-flash`) first, with Groq-hosted `openai/gpt-oss-120b` (an
+  open-weight 120-billion-parameter model) then DeepSeek as fallbacks, all through one OpenAI-compatible interface
+  (`llm.ts`). Groq was first until 4 Dec 2026; Gemini gives better replies at about 2–3 s.
 - **How it becomes "your" AI:** the persona engine builds the prompt from the persona config, approved memories and
   the passages found by semantic search; settings map to temperature and length; every reply is moderated and logged.
   See `04-soban-alter-altar.md` (M10).

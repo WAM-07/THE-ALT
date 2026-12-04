@@ -147,7 +147,7 @@ Why append-only: if a regulator or the person asks "did I agree to this on 12 Oc
 `altar_rental` (on ALTAR). Same persona everywhere, channel-specific rules.
 
 ### The language model providers (`llm.ts`)
-Groq (`openai/gpt-oss-120b`) first, then Gemini (`gemini-flash-latest`), then DeepSeek, all through one
+Gemini (`gemini-3.5-flash`) first, then Groq (`openai/gpt-oss-120b`), then DeepSeek, all through one
 OpenAI-compatible interface; each gets 20 seconds; a short rate limit is waited out once; if all fail, a clear
 `AI_UNAVAILABLE` error (in development a labelled `[mock]` reply). Changing models is configuration, not code.
 
