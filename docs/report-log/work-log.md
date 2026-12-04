@@ -98,6 +98,23 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **Safety:** `npm run demo` refuses to drop the saved demo when `CHAIN_MODE` is not local.
 - **Server ready:** the beta scripts take Pinata, the Firebase key and Polygon Amoy (`deploy/beta/README.md`).
 - **UML:** all diagrams re-rendered with PlantUML 1.2026.10; ERDs from the current migrations plus a fifth ERD.
+- **Polygon Amoy (evening):** the owner's MetaMask deployer and relayer; contracts deployed (registry
+  `0xB4D0...D11f`, marketplace `0x8FC0...f35b`, block 54564945). The first Hardhat deploy stuck on an underpriced
+  transaction (Polygon validators want a tip of at least 25 gwei), so Core now tips at least 30 gwei on Polygon.
+  Both indexers asked Alchemy for 2,000-block ranges from block 0 (the free plan allows 10) and logged the RPC URL
+  with its key: they now start at the deployment block, use `CHAIN_LOG_RANGE`, and strip URLs from logs. First real
+  mint: token #1 in 4 s (`scripts/amoy-trial.mjs`), confirmed on two public Amoy nodes.
+- **Push received on the phone:** ALTER got its token, registered for Wamiq, and a message arrived as a notification.
+- **Fresh demo:** `npm run demo -- --fresh` had been broken since the showcase refactor (`train` not returned by the
+  seed client) and failed on a dropped Hardhat keep-alive connection; both fixed. The showcase seed now survives an
+  expired access token and resumes a half-made writer AI.
+- **Semantic search fix:** The Bard and Shaheen had 0 and 2 of about 1,800 passages embedded (parallel indexing timed
+  out and discarded everything), so their first questions hit the 60 s gateway timeout. Indexing is now batch by
+  batch, one job at a time, in the background and at start-up; a question never embeds more than 64 passages.
+- **AI check (`scripts/check-ais.mjs`):** 8 AIs, 14 questions: 14/14, median 1.8 s, slowest 3.6 s.
+- **Gemini free tier = 20 requests/day** for `gemini-3.5-flash`; thinking off; an out-of-quota provider is now
+  skipped for up to 15 minutes, so Groq answers without the extra 0.5 s.
+- **Sign-in card:** an email is listed once even if its account was recreated (rebuilt demos).
 
 ## Test totals
 
@@ -109,3 +126,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-12-02 | 238 | 34 | 9 | 281 |
 | 2026-12-03 | 238 | 34 | 10 | 282 |
 | 2026-12-04 | 240 | 34 | 10 + 8 (ML) | 292 |
+| 2026-12-04 (evening) | 245 | 35 | 10 + 8 (ML) | 298 |

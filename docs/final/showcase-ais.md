@@ -89,6 +89,10 @@ per day; other people's words reach an AI as information, not instructions (prom
   journal, uploads; 83 MB).
 - 3 Dec, Shaheen added: before it `.data/backups/demo-before-shaheen-2026-12-03`; with it (the current saved demo)
   `.data/backups/demo-showcase-shaheen-2026-12-03`.
+- 4 Dec, rebuilt from scratch (owner's request): `npm run demo -- --fresh`, then `node scripts/seed-showcase.mjs`. The
+  clean result, with every writer's passages indexed, is `.data/backups/demo-final-2026-12-04` (the current saved
+  demo); the one before it is `demo-before-fresh-2026-12-04`. `node scripts/check-ais.mjs` asked all 8 AIs 14
+  questions: 14/14 answered (median 1.8 s, slowest 3.6 s). Restore steps: owner guide, "Back up and restore the demo".
 - **If the showcase passes your checks:** nothing to do; it is already in the saved demo (`npm run demo`).
 - **To go back:** stop `npm run demo`, then replace `.data/postgres`, `.data/uploads`, `.data/demo-chain.json` and
   `.data/demo-chain.jsonl` with the copies in the backup folder.

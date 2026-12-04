@@ -11,10 +11,10 @@ is already built; its status is in `PROGRESS.md` → "Road to 100%". When you fi
 |---|---|---|---|---|
 | A1 | Set up the RTX 3070 for training | S3: the real trainer (the heart of ALT) | 1–2 h | free |
 | A2 | Hugging Face token (optional) | faster model downloads on the PC | 5 min | free |
-| A3 | Firebase ✅ set up 4 Dec | left: one firewall rule + a push test on the phone | 15 min | free |
+| A3 | Firebase ✅ done 4 Dec (push received on your phone) | – | – | – |
 | A4 | Google sign-in client ids (reviewed 4 Dec: safe for single sign-on) | the Google button (M1) | 30 min | free |
 | A5 | Pinata ✅ done 4 Dec | – | – | – |
-| A6 | Polygon Amoy wallets, RPC, deploy (step by step) | the public test network (M17, S11) | 45 min | free (test POL) |
+| A6 | Polygon Amoy ✅ done 4 Dec (deployed, a real mint verified) | – | – | – |
 | A7 | Server access (scripts ready) | the public deployment (S11) | IP + SSH user, then 30 min with me | free–low |
 | A8 | Rotate the Groq key (it is public on GitHub) | security | 5 min | free |
 | B1–B3 | Checks on your phone | the keyboard fix, the new ALTER screens, ALT Chat and the showcase | 45 min | – |
@@ -24,6 +24,11 @@ is already built; its status is in `PROGRESS.md` → "Road to 100%". When you fi
 | E | The report | S12 | – | – |
 
 **Suggested order:** A8 → B3 → B1/B2 → C1 → A1 → D1 → A5 → A3 → A4 → A6 → D2/D3 → A7.
+
+**4 Dec evening update:** Amoy is done (your MetaMask wallets; contracts deployed, token #1 minted on Amoy), push
+works on your phone, and the **demo was rebuilt fresh** with every AI tested (14/14, see "Before the evaluation: check
+every AI" in B4). One thing to know: Gemini's free tier gives only **20 replies a day**, so Groq answers most replies
+(fast, 1.8 s median). If you want Gemini for the whole demo, see A9.
 
 **4 Dec update:** Firebase and Pinata are configured (A3, A5), the Google sign-in review is in A4, Amoy step by step
 in A6, the server is ready for access (A7), and why the Groq key must be rotated is in A8. Roman Urdu moderation was
@@ -67,7 +72,13 @@ and the Roman Urdu dataset comes from GitHub. Your account is useful in only two
 - **A gated model** (Llama, Gemma): open the model page → "Agree and access", then the token as above and
   `TRAINER_BASE_MODEL=<model id>` in the PC's trainer `.env`.
 
-### A3. Firebase (push notifications) ✅ set up 4 Dec: only the phone test is left
+### A3. Firebase (push notifications) ✅ done 4 Dec
+**4 Dec evening (Claude Code, over USB):** fixed. ALTER on your Redmi now gets its push token, registers for whoever
+signs in, and a message from Hamza to Wamiq arrived as a notification with ALTER closed. Nothing left to do. (The
+steps below are kept for reference; the earlier `SERVICE_NOT_AVAILABLE` cleared after the fixes listed under
+"4 Dec result".) For a quick test without Tailscale: USB cable, `adb reverse tcp:8080 tcp:8080`, and the `-usb`
+APKs in `deploy\beta\apk\`.
+
 Done: your project `alt-ecosystem`, both `google-services.json` files, the service-account key in `.data`, and
 `FCM_SERVICE_ACCOUNT` in `.env` (I checked it: Google issues a messaging token with the key). New APKs with Firebase
 inside are in `deploy\beta\apk\` (`ALTER-tailscale.apk`, `ALTERA-tailscale.apk`); they talk to the laptop over
@@ -126,7 +137,20 @@ Pinata was still off. I removed the `local` line and copied the saved demo's 145
 `node scripts/ipfs-to-pinata.mjs`: Pinata gave each the **same CID**, so every token's metadata link still works.
 Nothing else to do. (Keep in mind: with Pinata the demo needs internet to mint, like the persona engine already does.)
 
-### A6. Polygon Amoy (the public test network), step by step
+### A6. Polygon Amoy (the public test network) ✅ done 4 Dec
+Your `metamask.txt` values are in `.env` (`CHAIN_RPC_URL`, `RELAYER_PRIVATE_KEY`, `GOVERNOR_PRIVATE_KEY`, plus
+`CHAIN_LOG_RANGE=10` for Alchemy's free plan). `metamask.txt` is excluded from git on this PC only: keep it out of
+any upload, or delete it now that `.env` has the values. Contracts (see them on amoy.polygonscan.com):
+- AITRegistry `0xB4D0B5B2b27FB1Fe2bF85aF52a67ae01DdcED11f`, ALTMarketplace `0x8FC0013Bc8EF394eB63cd0B6e31a3f1CD176f35b`
+  (block 54564945; treasury = your deployer wallet, 2.5% fee; the relayer can mint).
+- First real mint: token #1, in 4 s: `https://amoy.polygonscan.com/tx/0x110175829adbf8ada6ec5e430765a8fa4eecb3e7d69a830a50d8510b3ca240df`.
+- To show it live: `CHAIN_MODE=amoy npm run dev` (Git Bash; uses the development database, not the demo), then
+  `node scripts/amoy-trial.mjs` creates and verifies one AI on Amoy and prints its explorer link. Each mint costs
+  about 0.01 test POL from the relayer; top it up from the faucet if it runs low.
+- The saved demo stays on ALT's own chain (`npm run demo`), as before.
+
+The original steps, for reference:
+
 **Complete beginner version (Chrome profile, installing MetaMask, every click): `docs/final/amoy-setup-guide.md`.** The summary below is for reference.
 What it gives: the AI Identity Tokens on a public network anyone can inspect on amoy.polygonscan.com. It costs
 nothing (test POL has no value). About 45 minutes. **Your saved demo stays on ALT's own chain**: `npm run demo` now
@@ -168,6 +192,13 @@ refuses to start when `.env` says `CHAIN_MODE=amoy` (it would otherwise drop the
 8. **On the server** (A7): add to `.env.beta` `BETA_CHAIN_MODE=amoy`, `BETA_CHAIN_RPC_URL`, `BETA_RELAYER_PRIVATE_KEY`,
    `BETA_GOVERNOR_PRIVATE_KEY`. Only for a fresh server without the demo story; for the live demo the server keeps
    ALT's own chain with the seeded demo (recommended), and Amoy is shown from the laptop (step 7).
+
+### A9. Gemini for every reply (optional)
+Gemini's free tier allows **20 requests a day** for `gemini-3.5-flash` (it resets at 1 pm Pakistan time). Seeding a
+demo uses them up, and after that Groq answers (ALT skips Gemini until its quota returns, so there is no delay). To
+keep Gemini for a whole evaluation: aistudio.google.com → your key's project → **Set up billing** (pay-as-you-go;
+a demo is a few cents), or check https://ai.dev/rate-limit for a model with a larger free daily quota and tell me its
+name. Doing nothing is fine too: Groq is fast (1.8 s median) and every AI passed with it.
 
 ### A7. A server: ready to deploy as soon as access is granted
 Everything is scripted (`deploy/beta/README.md`). When your friend gives access, send me (not the key itself):
@@ -214,6 +245,13 @@ Home → **AI messages** (needs two accounts with verified AIs: message one from
 
 ---
 
+### B4. Before the evaluation: check every AI (5 minutes)
+With `npm run demo` running, in Git Bash: `node scripts/check-ais.mjs`. It asks Wamiq's, Soban's and Tayyab's AIs, The
+Bard, Shaheen, Miss Austen, 221B and Wilde Wit a few questions, plus one ALT Chat tag, and prints PASS/FAIL, who
+answered (gemini or groq) and how long it took. 4 Dec result on the fresh demo: **14/14 PASS**, median 1.8 s, slowest
+3.6 s (all Groq: Gemini's 20 a day were used up). It leaves chat messages in the demo, so restore
+`demo-final-2026-12-04` afterwards (or run it on the morning of the evaluation and accept a few extra chats).
+
 ## C. Data
 
 ### C1. Evaluation questions (each team member, for their own AI)
@@ -240,8 +278,38 @@ Reply "keep the defaults" or give new numbers.
 2. A reserve price (minimum)? Minimum step between bids (e.g. 5%)? Length (1–7 days)?
 3. Licences: which uses should a buyer or renter get: personal only; commercial; may resell; must credit the creator?
 
-### D3. Replacing the saved demo
+### D3. Replacing the saved demo ✅ done 4 Dec (you asked for a fresh demo)
+The old demo is in `.data/backups/demo-before-fresh-2026-12-04`; the new clean one in
+`.data/backups/demo-final-2026-12-04` (restore steps: "Back up and restore the demo"). The text below is the earlier note.
 Auctions and on-chain audit anchoring change the smart contracts, which means a fresh local chain (`npm run demo -- --fresh`) and a new demo story. I would **back up the current demo first** (database and chain files) so it can be restored. Reply "OK to replace the demo after a backup" or "not yet".
+
+### Back up and restore the demo
+The saved demo is four things in `C:\THE ALT\.data`: the database folder `postgres`, the `uploads` folder, and the chain
+files `demo-chain.json` and `demo-chain.jsonl`. Always **stop the demo first** (Ctrl+C in its window, wait for it to
+exit). Then in PowerShell:
+
+**Back up** (pick any name instead of `demo-my-backup`):
+```powershell
+cd "C:\THE ALT\.data"
+robocopy postgres backups\demo-my-backup\postgres /E
+robocopy uploads backups\demo-my-backup\uploads /E
+Copy-Item demo-chain.json, demo-chain.jsonl backups\demo-my-backup\
+```
+
+**Restore** (here the clean demo of 4 Dec; use another folder name for another backup):
+```powershell
+cd "C:\THE ALT\.data"
+Remove-Item -Recurse -Force postgres, uploads
+robocopy backups\demo-final-2026-12-04\postgres postgres /E
+robocopy backups\demo-final-2026-12-04\uploads uploads /E
+Copy-Item backups\demo-final-2026-12-04\demo-chain.json, backups\demo-final-2026-12-04\demo-chain.jsonl . -Force
+cd "C:\THE ALT"; npm run demo
+```
+The `postgres` folder also holds the development database (`npm run dev`), which is restored along with it.
+
+Backups on this PC (4 Dec): `demo-final-2026-12-04` (the clean fresh demo with every AI indexed: use this for the
+evaluation), `demo-fresh-clean-2026-12-04` (the same before The Bard and Shaheen were indexed; Core indexes them at
+start-up), `demo-before-fresh-2026-12-04` (the demo before the rebuild), and older ones.
 
 ### D4. Company AI endpoints (on hold, your call 2026-10-29)
 Uploading an adapter (already built) is the safe way. Endpoints would send people's messages to the company's servers, so they need a consent rule and an approved list of servers. No action unless you decide to add them.
