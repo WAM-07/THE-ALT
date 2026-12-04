@@ -40,3 +40,19 @@ systemctl restart alt-beta
 
 Starting over (wipes the beta's accounts, AIs and chain): stop `alt-beta`, drop and recreate the `alt_beta`
 database, delete `/var/lib/alt/chain.json*`, then `deploy.sh --seed`.
+
+## `.env.beta` (git-ignored, on the PC)
+
+Required: `BETA_SERVER_IP`, `BETA_SSH_USER` (default `ubuntu`), `BETA_GMAIL_ADDRESS`, `BETA_GMAIL_APP_PASSWORD`,
+`BETA_DEMO_PASSWORD`, `BETA_GROQ_API_KEY` (the new key, after A8), `BETA_GEMINI_API_KEY`.
+
+Optional (added 4 Dec 2026; empty = off):
+
+| Key | Effect |
+|---|---|
+| `BETA_PINATA_JWT` | IPFS through Pinata. Empty: the `PINATA_JWT` of the PC's `.env` is used if there is one. |
+| `BETA_FCM_SERVICE_ACCOUNT_FILE` | The Firebase key for push (default `.data/firebase-service-account.json`); uploaded to `/etc/alt/firebase-service-account.json`. |
+| `BETA_CHAIN_MODE=amoy` with `BETA_CHAIN_RPC_URL`, `BETA_RELAYER_PRIVATE_KEY`, `BETA_GOVERNOR_PRIVATE_KEY` | Polygon Amoy instead of the private test chain (contracts deployed first: `packages/contracts/deployments/amoy.json`). Use it on a fresh beta **without** `--seed`: the demo story funds its accounts with test-chain commands a public network does not have. |
+
+The seeded showcase (writer AIs, team AIs) is added after the demo story with
+`python services/trainer/showcase/prepare_showcase.py` then `node scripts/seed-showcase.mjs https://<host>`.

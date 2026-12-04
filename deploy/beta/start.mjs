@@ -61,59 +61,73 @@ const contractsHash = () => {
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sol')).sort()) h.update(f).update(readFileSync(path.join(dir, f)));
   return h.digest('hex');
 };
-const saved = readJournal(metaFile, blocksFile);
-if (saved && saved.meta.contracts !== contractsHash()) {
-  fail('The smart contracts changed since the beta chain was saved. Reset the beta (deploy/beta/README.md) to start a new one.');
-}
-const rpcUrl = `http://${local}:8545`;
-const rpcReady = async () => {
-  try {
-    await chainRpc(rpcUrl, 'eth_chainId');
-    return true;
-  } catch {
-    return false;
-  }
-};
-say('starting the private test chain…');
-const chainProcess = spawn(process.execPath, [hardhatCli, '--config', path.join(root, 'scripts', 'chain', 'hardhat.config.mjs'), 'node'], {
-  cwd: contractsDir,
-  stdio: ['ignore', 'ignore', 'pipe'],
-  env: { ...process.env, ...(saved ? { ALT_CHAIN_INITIAL_DATE: String(saved.meta.genesisTs) } : {}) },
-});
-readline.createInterface({ input: chainProcess.stderr }).on('line', (l) => console.log(`[chain] ${l}`));
-for (let i = 0; i < 120 && !(await rpcReady()); i++) await new Promise((r) => setTimeout(r, 500));
-if (!(await rpcReady())) fail('The test chain did not start.');
-
+// CHAIN_MODE=amoy (in /etc/alt/beta.env): the public Polygon Amoy test network with the contracts deployed by
+// `npm run deploy:amoy -w @alt/contracts` (packages/contracts/deployments/amoy.json); no private chain is started.
+const amoy = (process.env.CHAIN_MODE || 'local').toLowerCase() === 'amoy';
 let deployment;
-let recorder;
-if (saved) {
-  say(`replaying the saved chain (${saved.blocks.length} blocks)…`);
-  await replayJournal(rpcUrl, saved.blocks, say);
-  deployment = saved.meta.deployment;
-  recorder = recordBlocks(rpcUrl, blocksFile, saved.blocks.length + 1, say);
-  const last = saved.blocks.at(-1)?.ts ?? saved.meta.genesisTs;
-  await chainRpc(rpcUrl, 'evm_mine', [Math.max(Math.floor(Date.now() / 1000), last + 1)]);
+let recorder = null;
+let chainProcess = null;
+const rpcUrl = `http://${local}:8545`;
+if (amoy) {
+  const file = path.join(contractsDir, 'deployments', 'amoy.json');
+  if (!existsSync(file)) fail('CHAIN_MODE=amoy but packages/contracts/deployments/amoy.json is missing: deploy the contracts to Amoy first.');
+  if (blank('CHAIN_RPC_URL') || blank('RELAYER_PRIVATE_KEY')) fail('CHAIN_MODE=amoy needs CHAIN_RPC_URL and RELAYER_PRIVATE_KEY in /etc/alt/beta.env.');
+  deployment = JSON.parse(readFileSync(file, 'utf8'));
+  say(`Polygon Amoy: registry ${deployment.registry} · marketplace ${deployment.marketplace}`);
 } else {
-  say('first start: deploying AITRegistry and ALTMarketplace…');
-  const deploy = spawnSync(process.execPath, [hardhatCli, 'run', 'scripts/deploy.ts', '--network', 'localhost'], { cwd: contractsDir, encoding: 'utf8' });
-  const line = (deploy.stdout || '').split(/\r?\n/).find((l) => l.startsWith('ALT_DEPLOYMENT '));
-  if (deploy.status !== 0 || !line) fail(`Contract deployment failed:\n${deploy.stdout}\n${deploy.stderr}`);
-  deployment = JSON.parse(line.slice('ALT_DEPLOYMENT '.length));
-  const genesis = await chainRpc(rpcUrl, 'eth_getBlockByNumber', ['0x0', false]);
-  startJournal(metaFile, blocksFile, { version: 1, genesisTs: Number(genesis.timestamp), contracts: contractsHash(), deployment, createdAt: new Date().toISOString(), ready: false });
-  recorder = recordBlocks(rpcUrl, blocksFile, 1, say);
+  const saved = readJournal(metaFile, blocksFile);
+  if (saved && saved.meta.contracts !== contractsHash()) {
+    fail('The smart contracts changed since the beta chain was saved. Reset the beta (deploy/beta/README.md) to start a new one.');
+  }
+  const rpcReady = async () => {
+    try {
+      await chainRpc(rpcUrl, 'eth_chainId');
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  say('starting the private test chain…');
+  chainProcess = spawn(process.execPath, [hardhatCli, '--config', path.join(root, 'scripts', 'chain', 'hardhat.config.mjs'), 'node'], {
+    cwd: contractsDir,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    env: { ...process.env, ...(saved ? { ALT_CHAIN_INITIAL_DATE: String(saved.meta.genesisTs) } : {}) },
+  });
+  readline.createInterface({ input: chainProcess.stderr }).on('line', (l) => console.log(`[chain] ${l}`));
+  for (let i = 0; i < 120 && !(await rpcReady()); i++) await new Promise((r) => setTimeout(r, 500));
+  if (!(await rpcReady())) fail('The test chain did not start.');
+
+  if (saved) {
+    say(`replaying the saved chain (${saved.blocks.length} blocks)…`);
+    await replayJournal(rpcUrl, saved.blocks, say);
+    deployment = saved.meta.deployment;
+    recorder = recordBlocks(rpcUrl, blocksFile, saved.blocks.length + 1, say);
+    const last = saved.blocks.at(-1)?.ts ?? saved.meta.genesisTs;
+    await chainRpc(rpcUrl, 'evm_mine', [Math.max(Math.floor(Date.now() / 1000), last + 1)]);
+  } else {
+    say('first start: deploying AITRegistry and ALTMarketplace…');
+    const deploy = spawnSync(process.execPath, [hardhatCli, 'run', 'scripts/deploy.ts', '--network', 'localhost'], { cwd: contractsDir, encoding: 'utf8' });
+    const line = (deploy.stdout || '').split(/\r?\n/).find((l) => l.startsWith('ALT_DEPLOYMENT '));
+    if (deploy.status !== 0 || !line) fail(`Contract deployment failed:\n${deploy.stdout}\n${deploy.stderr}`);
+    deployment = JSON.parse(line.slice('ALT_DEPLOYMENT '.length));
+    const genesis = await chainRpc(rpcUrl, 'eth_getBlockByNumber', ['0x0', false]);
+    startJournal(metaFile, blocksFile, { version: 1, genesisTs: Number(genesis.timestamp), contracts: contractsHash(), deployment, createdAt: new Date().toISOString(), ready: false });
+    recorder = recordBlocks(rpcUrl, blocksFile, 1, say);
+  }
 }
 Object.assign(process.env, {
-  CHAIN_RPC_URL: rpcUrl,
-  CHAIN_NAME: 'ALT beta test chain',
-  CHAIN_EXPLORER_URL: '',
+  CHAIN_RPC_URL: amoy ? process.env.CHAIN_RPC_URL : rpcUrl,
+  CHAIN_NAME: amoy ? 'Polygon Amoy' : 'ALT beta test chain',
+  CHAIN_EXPLORER_URL: amoy ? process.env.CHAIN_EXPLORER_URL || 'https://amoy.polygonscan.com' : '',
   CHAIN_ID: String(deployment.chainId),
   AIT_REGISTRY_ADDRESS: deployment.registry,
   ALT_MARKETPLACE_ADDRESS: deployment.marketplace,
   CHAIN_DEPLOYED_AT_BLOCK: String(deployment.deployedAtBlock ?? 0),
 });
-process.env.RELAYER_PRIVATE_KEY ||= LOCAL_RELAYER_KEY;
-process.env.GOVERNOR_PRIVATE_KEY ||= LOCAL_GOVERNOR_KEY;
+if (!amoy) {
+  process.env.RELAYER_PRIVATE_KEY ||= LOCAL_RELAYER_KEY;
+  process.env.GOVERNOR_PRIVATE_KEY ||= LOCAL_GOVERNOR_KEY;
+}
 
 // ---------------------------------------------------------------- services
 const tsx = require.resolve('tsx/cli');
@@ -152,12 +166,12 @@ async function stop(code) {
   say('stopping…');
   for (const c of children) if (c.exitCode === null) c.kill('SIGTERM');
   await recorder?.flush(); // the chain's last blocks are written before it stops
-  if (chainProcess.exitCode === null) chainProcess.kill('SIGTERM');
+  if (chainProcess && chainProcess.exitCode === null) chainProcess.kill('SIGTERM');
   setTimeout(() => process.exit(code), 1500);
 }
 process.on('SIGINT', () => stop(0));
 process.on('SIGTERM', () => stop(0));
-chainProcess.on('exit', () => {
+chainProcess?.on('exit', () => {
   if (!stopping) {
     say('the test chain stopped; restarting everything');
     stop(1);
@@ -197,7 +211,7 @@ if (seed) {
   say('building the demo story (a few minutes: real sign-ups, AI chats, mints and listings)…');
   try {
     await seedDemo({ gateway: `http://${local}:${ports.gateway}`, log: (m) => say(m) });
-    updateMeta(metaFile, { ready: true, readyAt: new Date().toISOString() });
+    if (!amoy) updateMeta(metaFile, { ready: true, readyAt: new Date().toISOString() });
     say('demo story ready.');
     await stop(0);
   } catch (err) {
