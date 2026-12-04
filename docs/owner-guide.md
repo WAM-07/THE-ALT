@@ -317,4 +317,4 @@ Uploading an adapter (already built) is the safe way. Endpoints would send peopl
 ---
 
 ## E. The report (S12)
-Your part: the writing review, Turnitin, supervisor meetings and each member's contribution section. Mine: Chapters 4 and 5 for all 18 modules from `PROGRESS.md` and `docs/report-log/`, the test results, and the training results once A1 has run.
+**4 Dec 2026: the report has no yellow marks left** (160 pages, `docs/fyp/reports/SDS 100%/`); GPU training is optional and the Turnitin chapter is not needed (your call). Your part: the writing review, supervisor meetings and each member's contribution section. Mine: Chapters 4 and 5 for all 18 modules from `PROGRESS.md` and `docs/report-log/`, the test results, and the training results once A1 has run.

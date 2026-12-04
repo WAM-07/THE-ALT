@@ -127,3 +127,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-12-03 | 238 | 34 | 10 | 282 |
 | 2026-12-04 | 240 | 34 | 10 + 8 (ML) | 292 |
 | 2026-12-04 (evening) | 245 | 35 | 10 + 8 (ML) | 298 |
+| 2026-12-04 (night) | 246 | 35 | 10 + 8 (ML) | 299 |
