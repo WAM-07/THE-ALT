@@ -200,14 +200,51 @@ keep Gemini for a whole evaluation: aistudio.google.com → your key's project �
 a demo is a few cents), or check https://ai.dev/rate-limit for a model with a larger free daily quota and tell me its
 name. Doing nothing is fine too: Groq is fast (1.8 s median) and every AI passed with it.
 
-### A7. A server: ready to deploy as soon as access is granted
-Everything is scripted (`deploy/beta/README.md`). When your friend gives access, send me (not the key itself):
-the server's **public IP** and **SSH user**, after adding our public key `~/.ssh/alt_beta.pub` to the server's
-`~/.ssh/authorized_keys` (as last time). Ubuntu 24.04, 2 vCPU, 4 GB RAM, 30 GB disk, ports 22, 80 and 443 open.
-Fill `.env.beta` first: `BETA_SERVER_IP`, `BETA_SSH_USER`, and `BETA_GROQ_API_KEY` = the **new** Groq key (A8). Pinata
-and the Firebase key are taken from your `.env`/`.data` automatically. Then it is about 30 minutes:
-`setup.sh` → `configure.sh` → `deploy.sh --seed` → the showcase (`seed-showcase.mjs`) → APKs for the server
-(`build-apks.ps1`). To keep usage low, do it 1–2 days before the evaluation and stop it afterwards.
+### A7. A server: the AWS showcase machine (5 Dec 2026: a new AWS account, for about a month)
+A friend made a new AWS account for us (up to $200 of new-account credits). One c7i-flex.large in Mumbai costs about
+$68 a month if it never stops, about $7 a month while stopped (disk and the fixed address). You create the machine in
+the AWS console; I do everything on it over SSH.
+
+**1. Region.** Sign in to the console. Top right, next to the account name, choose **Asia Pacific (Mumbai)
+ap-south-1**. Everything below must be created in this region.
+
+**2. Import our SSH key.** Search **EC2** → left menu **Network & Security → Key Pairs** → **Actions → Import key
+pair**. Name: `alt_beta`. **Browse** and pick `C:\Users\ejazw\.ssh\alt_beta.pub` (the `.pub` file only; never the
+one without `.pub`). **Import key pair**.
+
+**3. Launch the machine.** EC2 → **Instances → Launch instances**:
+- Name: `alt-showcase`.
+- Application and OS Images: **Ubuntu**, then **Ubuntu Server 24.04 LTS (HVM), SSD Volume Type**, architecture
+  **64-bit (x86)**.
+- Instance type: **c7i-flex.large** (2 vCPU, 4 GiB; labelled "Free tier eligible"). Not t3.micro or t3.small: too
+  little memory for ALT.
+- Key pair (login): **alt_beta**.
+- Network settings: leave the default VPC and subnet and "Auto-assign public IP: Enable"; **Create security group**;
+  tick **Allow SSH traffic from** and choose **Anywhere** (SSH accepts only our key; "My IP" would lock me out when your
+  home IP changes); tick **Allow HTTPS traffic from the internet** and **Allow HTTP traffic from the internet**.
+- Configure storage: change 8 to **30** GiB, type **gp3**.
+- **Launch instance**, then **View all instances**. Wait until Instance state is **Running** and Status check shows
+  **3/3 checks passed** (2–3 minutes).
+
+**4. A fixed address (Elastic IP).** Left menu **Network & Security → Elastic IPs** → **Allocate Elastic IP address**
+→ **Allocate**. Select the new address → **Actions → Associate Elastic IP address** → Resource type **Instance**,
+Instance **alt-showcase** → **Associate**. Without it the address changes at every start and the website link and the
+apps stop working.
+
+**5. A spending alarm.** Search **Billing and Cost Management** → **Budgets → Create budget** → **Use a template** →
+**Monthly cost budget**, amount **50** (USD), your email → **Create budget**. While there, open **Credits** and note
+the amount and the expiry date, and check the account's plan (Free or Paid): on the Free plan nothing is ever charged
+to the card.
+
+**6. Send me** the Elastic IP (for example `13.x.x.x`). Nothing else: the SSH user is `ubuntu` and the key is already
+on this laptop. I then run, in about 45 minutes: `.env.beta` with the new address → `setup.sh` → `configure.sh` →
+`deploy.sh --seed` → the showcase (`seed-showcase.mjs`) → new APKs for the server (`build-apks.ps1`) → a check of all
+four apps. The website is then `https://<the-ip-with-dashes>.sslip.io`.
+
+**Day to day.** EC2 → Instances → select `alt-showcase` → **Instance state → Stop** after a showing, **Start** before
+the next one; ALT starts by itself about 2 minutes after the machine. Never choose **Terminate** (it deletes the
+machine and all its data) and never **Release** the Elastic IP (the address would be lost for good). Billing → Bills
+shows the spending so far.
 
 ### A8. Rotate the Groq key (why: it is public)
 The key in your `.env` is the one from the old ALTERA code. In that repository (github.com/ALTEcosystem/Altera-,
