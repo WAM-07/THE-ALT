@@ -188,7 +188,7 @@ export async function seedDemo({ gateway, log = console.log }) {
       { title: 'About me', category: 'personality', text: 'I am a final-year computer science student at COMSATS. I am building ALT: one account, personal AIs with blockchain identity tokens, a social hub (ALTERA) and a marketplace (ALTAR). I love Flutter, clean architecture and late-night debugging. I prefer short, direct answers.' },
       { title: 'How I write', category: 'communication_style', text: 'Friendly and to the point. I explain technical ideas with small concrete examples and I am honest about what is not finished yet.' },
     ],
-    memories: ['Wamiq’s favourite stack is Flutter on the front end and TypeScript with PostgreSQL on the back end.', 'Wamiq is preparing for the 60% FYP evaluation.'],
+    memories: ['Wamiq’s favourite stack is Flutter on the front end and TypeScript with PostgreSQL on the back end.', 'Wamiq is preparing for the final FYP evaluation.'],
     chat: ['Hi! Who are you?', 'What am I building?', 'How would you describe my style in one line?'],
   });
   const museAi = await makeAi(t.ayesha, {

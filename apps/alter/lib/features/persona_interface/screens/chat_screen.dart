@@ -321,7 +321,7 @@ class _ChatScreenState extends State<ChatScreen> with FollowsCurrentAi {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(shape: BoxShape.circle, gradient: ready ? Ds.aurora : null, color: ready ? null : Ds.glassStrong),
-                child: Icon(Icons.arrow_upward_rounded, color: ready ? Ds.onAccent : Ds.textTertiary, size: 22),
+                child: Icon(Icons.arrow_upward_rounded, color: ready ? Ds.onAccent : Ds.textTertiary, size: 22, semanticLabel: 'Send'),
               ),
             ),
           ),
