@@ -1,0 +1,12 @@
+{
+  "network": "amoy",
+  "chainId": 80002,
+  "registry": "0xB4D0B5B2b27FB1Fe2bF85aF52a67ae01DdcED11f",
+  "marketplace": "0x8FC0013Bc8EF394eB63cd0B6e31a3f1CD176f35b",
+  "deployer": "0x7Fb59c34c0d3C7Ec7622c5f569e43c23904dBcE6",
+  "relayer": "0x91724159E800264C455A1AdebddDc93c044f4AC7",
+  "treasury": "0x7Fb59c34c0d3C7Ec7622c5f569e43c23904dBcE6",
+  "platformFeeBps": 250,
+  "deployedAtBlock": 54564945,
+  "deployedAt": "2026-12-04T12:36:12.253Z"
+}
