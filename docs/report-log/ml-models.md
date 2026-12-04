@@ -281,6 +281,16 @@ servant, sir; I have been sent to thee by my lord." Shaheen (1,132 examples, 56 
 examples rather than memorising lines. A full run on the CPU would take 7.5-8 hours per AI, which is why the RTX 3070
 (QLoRA, 3B, ~1-1.5 h) remains the training machine.
 
+### 2026-12-04 · Personal adapter: Shaheen's laptop run completed
+
+- Same setting as The Bard (Qwen2.5-0.5B, LoRA r16 fp32, 120 steps x 8, 384 tokens), 1,132 examples, 56 held-out
+  passages (Iqbal's poetry and lectures have almost no dialogue). 101 min (50.6 s per step; longer passages than
+  The Bard's dialogue lines). Final training loss 3.083; held-out reply loss 3.470 -> 2.906, **perplexity 32.1 -> 18.3
+  (43% lower)**; adapter 33.6 MB. `.data/showcase/runs/iqbal-20261204-0938/`.
+- Answers: the adapter writes in verse and switches to Urdu script for a Roman Urdu question (the register of its
+  material), but the content is unreliable (it defines khudi wrongly; its Urdu lines are not coherent). The small model
+  learns form before meaning: the 3B QLoRA run is needed for a usable Shaheen. Report Table "cpuanswers2".
+
 ### 2026-12-04 · Roman Urdu moderation (Module 16)
 
 - **Why:** toxic-bert reads English only; "tu pagal hai kya, kutte ki tarah bhaunk raha hai" scored 0.14 and passed.

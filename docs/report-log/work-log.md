@@ -84,6 +84,8 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 
 ## 2026-12-04
 
+- **Shaheen's CPU training** repeated and completed: held-out perplexity 32.1 -> 18.3 (101 min); report and deck
+  rebuilt with both runs.
 - **Roman Urdu moderation (M16):** RUHSOLD, TF-IDF + logistic regression in the ML service, a language gate, the
   stricter verdict wins; block precision 0.927 / recall 0.830 on 2,002 test tweets (`ml-models.md`).
 - **Pinata on:** the saved demo's 145 IPFS documents re-pinned with identical CIDs (`scripts/ipfs-to-pinata.mjs`);

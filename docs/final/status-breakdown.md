@@ -20,7 +20,7 @@ ALTAR API 6, Flutter 34 (alt_account 26, ALTER 5, ALTERA 3) and trainer 10. CI o
 |---|---|---|---|
 | S1 | Hardening: authorisation bug, foreign keys, named unit tests, 100% contract coverage, CI | ✅ 28 Oct | – |
 | S2 | Engine slot and training gate: only trained versions can be verified | ✅ 28 Oct | – |
-| S3 | The real trainer (QLoRA) and adapter inference | 🟡 code and tests done (3 Nov); dialogue learning (2 Dec); **real LoRA training of The Bard on the laptop CPU (3 Dec: held-out perplexity 87.3 -> 45.0, report §4.2.1)**; Shaheen's CPU run stopped by low memory | ⛔ The full QLoRA run on the RTX 3070 (owner guide §A1; times in `restrictions-and-training-times.md`) |
+| S3 | The real trainer (QLoRA) and adapter inference | 🟡 code and tests done (3 Nov); dialogue learning (2 Dec); **real LoRA training of The Bard on the laptop CPU (3 Dec: held-out perplexity 87.3 -> 45.0, report §4.2.1)**; **Shaheen too (4 Dec: 32.1 -> 18.3)** | ⛔ The full QLoRA run on the RTX 3070 (owner guide §A1; times in `restrictions-and-training-times.md`) |
 | S4 | Readiness score, approve or train again, ALTER Readiness screen | ✅ 28 Oct | Owner: confirm defaults (§D1); every member writes 20–30 evaluation questions (§C1) |
 | S5 | Bring your own trained AI (adapter upload) | ✅ 28 Oct | Company AI endpoints on hold (owner, 29 Oct) |
 | S6 | M7 Health Score (hourly, alert below 60) | ✅ 28 Oct | Owner: confirm weights (§D1) |

@@ -20,7 +20,7 @@ else from the plans was done (see PROGRESS.md, "Final evaluation pack").
 | R10 | **Five ALTER screenshots** for the report (training, readiness, health, creator panel, AI messages) | The Android emulator's GPU corrupts large titles and the software renderer is too slow (see 2 Dec). | Took the Command Centre "AIs" screenshot from the browser (filled in the report). ALTER: see the note in Section 4 | Take them on your phone (B2), or let me try ALTER in a browser |
 | R11 | ~~Roman Urdu moderation~~ (M16) | ✅ 4 Dec: RUHSOLD (MIT), our model: precision 0.927 / recall 0.830 | Urdu script: no openly licensed dataset found | Only if wanted: C2 (b) |
 | R12 | ~~UML diagrams regenerated~~ | ✅ 4 Dec: PlantUML 1.2026.10 downloaded with your permission; all 29 re-rendered (ERDs from the current migrations + a fifth ERD) | – | – |
-| R13 | **Shaheen's CPU training run** | Stopped at step 16 of 120: Claude Code ended it because the laptop ran low on memory (training ~3 GB plus the demo and other apps on 15 GB) while I was idle, and I may not restart it without you | The Bard's run completed and is in the report and the deck; Shaheen's dataset is ready (1,132 examples) | Run the command under Section 2, or train it on the RTX 3070 with The Bard |
+| R13 | ~~Shaheen's CPU training run~~ | ✅ 4 Dec: rerun with your permission and completed (Section 2). First attempt (3 Dec): stopped at step 16 of 120 when the laptop ran low on memory (training ~3 GB plus the demo and other apps on 15 GB) while I was idle, and I may not restart it without you | The Bard's run completed and is in the report and the deck; Shaheen's dataset is ready (1,132 examples) | Run the command under Section 2, or train it on the RTX 3070 with The Bard |
 
 Nothing else was blocked: the Python libraries, the Qwen model (no account needed), Project Gutenberg, Internet
 Archive and Urdu Wikisource were all reachable.
@@ -43,15 +43,15 @@ Add once, on the PC: the first run downloads the 3B base model (about 6 GB, ~10 
 | | The Bard (Shakespeare) | Shaheen (Iqbal) |
 |---|---|---|
 | Examples built / held out (never trained on) | 2,000 / 60 dialogue pairs | 1,132 / 56 passages |
-| Training | 120 steps x 8 = 960 examples, **74 min** (37 s/step) | stopped at step 16 of 120 (see R13) |
-| Held-out perplexity, base -> adapter | **87.3 -> 45.0 (48% lower)** | - |
-| "Good morrow! Who art thou?" | base: "I am a digital being created by ..."; adapter: **"I am your servant, sir; I have been sent to thee by my lord."** | - |
-| Adapter file | 33.6 MB | - |
+| Training | 120 steps x 8 = 960 examples, **74 min** (37 s/step) | 120 steps x 8 = 960 examples, **101 min** (51 s/step; 4 Dec) |
+| Held-out perplexity, base -> adapter | **87.3 -> 45.0 (48% lower)** | **32.1 -> 18.3 (43% lower)** |
+| "Good morrow! Who art thou?" | base: "I am a digital being created by ..."; adapter: **"I am your servant, sir; I have been sent to thee by my lord."** | "Give a message to the youth.": answers in verse ("The world has no power over us, ..."); "Mujhe exams ka darr hai": answers in Urdu script. Form learned, meaning not yet (it defines khudi wrongly): the 3B run is needed |
+| Adapter file | 33.6 MB | 33.6 MB |
 
-Files: `.data/showcase/runs/shakespeare-20261203-1246/` (report.md, report.json with the loss curve, the adapter).
-To finish Shaheen on the laptop (about 85 min; close other programs first, and do not run `npm run demo` at the
-same time): `cd services\trainer` then `.venv\Scripts\python showcase\train_showcase.py iqbal --steps 120`.
-Then tell me and I rebuild the report and the deck (both pick up the new run automatically).
+Files: `.data/showcase/runs/shakespeare-20261203-1246/` and `.data/showcase/runs/iqbal-20261204-0938/` (report.md,
+report.json with the loss curve, the adapter). Both are in the report (Section 4.2.1) and the deck. To rerun one on the
+laptop (close other programs first, never with `npm run demo` running): `cd services\trainer` then
+`.venv\Scripts\python showcase\train_showcase.py iqbal --steps 120`.
 
 **What to run before the evaluation (7-11 December), on the RTX 3070, in this order:**
 
