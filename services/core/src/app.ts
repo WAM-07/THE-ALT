@@ -83,7 +83,7 @@ export async function buildApp(opts: BuildOptions) {
     chain: config.chain ? new ChainService(config.chain) : null,
     ipfs:
       opts.ipfs ??
-      (config.ipfs.mode === 'pinata' ? pinataIpfs(config.ipfs.pinataJwt!, config.ipfs.gatewayUrl) : localIpfs(config.storageDir, config.publicUrl)),
+      (config.ipfs.mode === 'pinata' ? pinataIpfs(config.ipfs.pinataJwt!, config.ipfs.gatewayUrl, config.storageDir) : localIpfs(config.storageDir, config.publicUrl)),
     llm: opts.llmProviders ? new LlmRouter(opts.llmProviders) : createLlmRouter(config.llm),
     ml: opts.ml !== undefined ? opts.ml : config.mlUrl ? createMlClient(config.mlUrl, config.internalServiceKey, (m) => app.log.warn(m)) : null,
     hub: new NotificationHub(config.databaseUrl),

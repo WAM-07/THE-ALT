@@ -31,6 +31,14 @@ export interface IpfsStore {
 export const canonicalBytes = (document: unknown) => Buffer.from(canonical(document), 'utf8');
 export const sha256Hex = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
+/** The CIDv1 (raw codec, sha2-256) of these bytes: what ALT and Pinata give a small document. */
+const rawCid = async (bytes: Uint8Array) => CID.create(1, raw.code, await sha256.digest(bytes));
+
+/** True when the bytes are exactly the content this CID names (raw-codec CIDs; others can't be checked here). */
+async function matchesCid(cid: CID, bytes: Uint8Array) {
+  return cid.code === raw.code && cid.multihash.code === sha256.code && (await rawCid(bytes)).equals(cid);
+}
+
 /** Development: a real CIDv1 (raw codec, sha2-256) computed locally; bytes kept under STORAGE_DIR/ipfs. */
 export function localIpfs(storageDir: string, publicUrl: string): IpfsStore {
   const dir = path.resolve(storageDir, 'ipfs');
@@ -65,9 +73,20 @@ export function localIpfs(storageDir: string, publicUrl: string): IpfsStore {
   };
 }
 
-/** Demo and production: pinned with Pinata, so anyone can fetch it from any IPFS gateway. */
-export function pinataIpfs(jwt: string, gateway: string): IpfsStore {
+/**
+ * Demo and production: pinned with Pinata, so anyone can fetch it from any IPFS gateway. With `storageDir`,
+ * ALT also keeps a copy of each document under STORAGE_DIR/ipfs and reads that first: a public gateway takes
+ * 3-5 s, and content under a CID never changes. A copy is used, and a gateway download kept, only when its
+ * hash matches the CID.
+ */
+export function pinataIpfs(jwt: string, gateway: string, storageDir?: string): IpfsStore {
   const base = gateway.replace(/\/$/, '');
+  const dir = storageDir ? path.resolve(storageDir, 'ipfs') : null;
+  const keep = async (cid: CID, bytes: Uint8Array) => {
+    if (!dir || !(await matchesCid(cid, bytes))) return;
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, cid.toString()), bytes).catch(() => {});
+  };
   return {
     mode: 'pinata',
     async pinJson(name, document) {
@@ -85,12 +104,25 @@ export function pinataIpfs(jwt: string, gateway: string): IpfsStore {
       });
       if (!res.ok) throw new AppError(502, 'IPFS_PIN_FAILED', `IPFS pinning failed (HTTP ${res.status}).`);
       const body = (await res.json()) as { IpfsHash: string; PinSize: number };
+      await keep(CID.parse(body.IpfsHash), bytes).catch(() => {});
       return { cid: body.IpfsHash, sha256: sha256Hex(bytes), size: body.PinSize ?? bytes.length };
     },
     async getBytes(cid) {
-      const res = await fetch(`${base}/ipfs/${encodeURIComponent(cid)}`, { signal: AbortSignal.timeout(30_000) });
+      let parsed: CID;
+      try {
+        parsed = CID.parse(cid);
+      } catch {
+        throw new AppError(400, 'INVALID_CID', 'That is not a valid IPFS content id.');
+      }
+      if (dir) {
+        const copy = await readFile(path.join(dir, parsed.toString())).catch(() => null);
+        if (copy && (await matchesCid(parsed, copy))) return copy;
+      }
+      const res = await fetch(`${base}/ipfs/${encodeURIComponent(parsed.toString())}`, { signal: AbortSignal.timeout(30_000) });
       if (!res.ok) throw new AppError(502, 'IPFS_FETCH_FAILED', `Could not fetch ${cid} from IPFS (HTTP ${res.status}).`);
-      return Buffer.from(await res.arrayBuffer());
+      const bytes = Buffer.from(await res.arrayBuffer());
+      await keep(parsed, bytes).catch(() => {});
+      return bytes;
     },
     gatewayUrl: (cid) => `${base}/ipfs/${cid}`,
   };
