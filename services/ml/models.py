@@ -53,3 +53,5 @@ def ensure(name: str, log=print) -> Path:
 if __name__ == '__main__':  # python models.py  -> download everything (used by setup and deploy)
     for n in MODELS:
         print(n, ensure(n))
+    import roman_urdu  # trained here, from pinned data (seconds), instead of downloaded
+    print('roman_urdu', roman_urdu.ensure(model_dir()))

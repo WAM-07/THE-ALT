@@ -1,7 +1,8 @@
 """ALT ML service: the models ALT Core calls (internal only; 127.0.0.1, behind the service key).
 
   GET  /health                 models loaded, their sources
-  POST /toxicity {texts}       per text: six label scores and a level (none | mild | toxic | severe)
+  POST /toxicity {texts}       per text: six label scores and a level (none | mild | toxic | severe); text that looks
+                               like Roman Urdu is also read by the Roman Urdu model (roman_urdu.py), the stricter wins
   POST /embed {texts, kind}    L2-normalised sentence embeddings (kind: passage | query)
 
 Run:  python -m uvicorn app:app --host 127.0.0.1 --port 4500   (from services/ml, in its virtualenv)
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field
 from tokenizers import Tokenizer
 
 import models
+import roman_urdu
 
 MAX_TEXTS = 64
 MAX_TOKENS = 256
@@ -65,6 +67,7 @@ async def lifespan(_app):
     cfg = json.loads((models.ensure('toxicity') / 'config.json').read_text())
     state['labels'] = [cfg['id2label'][str(i)] for i in range(len(cfg['id2label']))]
     state['embeddings'] = Encoder('embeddings')
+    state['roman_urdu'] = roman_urdu.RomanUrdu(models.model_dir())
     yield
 
 
@@ -96,9 +99,18 @@ def level_of(scores: dict) -> tuple[str, list[str]]:
     return 'none', []
 
 
+LEVELS = ['none', 'mild', 'toxic', 'severe']
+
+
+def stricter(a: dict, b: dict) -> dict:
+    """Both models' verdicts on one text: the higher level, the categories of whichever decided, all scores."""
+    first, second = (a, b) if LEVELS.index(a['level']) >= LEVELS.index(b['level']) else (b, a)
+    return {'level': first['level'], 'categories': first['categories'], 'scores': {**a['scores'], **b['scores']}}
+
+
 @app.get('/health')
 def health():
-    return {'status': 'ok', 'models': {n: models.MODELS[n]['source'] for n in models.MODELS},
+    return {'status': 'ok', 'models': {**{n: models.MODELS[n]['source'] for n in models.MODELS}, 'roman_urdu': roman_urdu.SOURCE},
             'thresholds': {'severe': SEVERE, 'toxic': TOXIC, 'mild': MILD}}
 
 
@@ -113,6 +125,12 @@ def toxicity(body: Texts, x_alt_service_key: str | None = Header(default=None)):
         scores = {label: round(float(p), 4) for label, p in zip(state['labels'], row)}
         level, categories = level_of(scores)
         results.append({'level': level, 'categories': categories, 'scores': scores})
+    ru = state['roman_urdu']
+    which = [i for i, t in enumerate(body.texts) if ru.applies(t)]
+    if which:
+        for i, verdict in zip(which, ru.classify([body.texts[i][:4000] for i in which])):
+            results[i] = stricter(results[i], verdict)
+            results[i]['language'] = 'roman_urdu'
     return {'model': models.MODELS['toxicity']['source'], 'ms': round((time.perf_counter() - t0) * 1000, 1), 'results': results}
 
 

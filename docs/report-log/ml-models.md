@@ -12,6 +12,7 @@ only from real runs (the command that produced them is noted).
 | Toxicity / hate-speech classifier (toxic-bert) | M16 (M14, M15) | Pretrained, integrated and evaluated by us | done: F1 0.861 (block), AUC 0.94 |
 | Semantic embeddings, hybrid search (bge-small) | M10, M11 | Pretrained, integrated and evaluated by us | done: nDCG@10 0.677 -> 0.737 |
 | Style match ("sounds like you") | M9, M7 | Logistic regression trained by us (style + embeddings) | done: AUC 0.739 on unseen writers |
+| Roman Urdu moderation (TF-IDF + logistic regression) | M16 | Trained by us on RUHSOLD | done 2026-12-04: block P 0.927 / R 0.830, macro F1 0.889 |
 | Abnormal-behaviour detector (Isolation Forest + extremeness) | M16 FE-3, M7 | Retrained daily on ALT's own logs | done: recall 0.915 at 0.5% FPR (simulated) |
 | Personal AI adapter (QLoRA) | M9, M10 | Trained per AI (`services/trainer`) | code done 2026-11-03; first real run waits for the GPU set-up |
 
@@ -280,3 +281,38 @@ servant, sir; I have been sent to thee by my lord." Shaheen (1,132 examples, 56 
 examples rather than memorising lines. A full run on the CPU would take 7.5-8 hours per AI, which is why the RTX 3070
 (QLoRA, 3B, ~1-1.5 h) remains the training machine.
 
+### 2026-12-04 · Roman Urdu moderation (Module 16)
+
+- **Why:** toxic-bert reads English only; "tu pagal hai kya, kutte ki tarah bhaunk raha hai" scored 0.14 and passed.
+- **Data:** RUHSOLD (Rizwan, Shakeel and Karim, EMNLP 2020; MIT): 10,012 Roman Urdu tweets labelled by experts,
+  task 1 abusive/normal, task 2 abusive / religious hate / sexism / profane. Pinned commit `f2f66aa` of
+  github.com/haroonshakeel/roman_urdu_hate_speech, SHA-256 of every file checked. The Hugging Face copy was not used:
+  its test labels are empty and its validation file is a copy of the training file.
+- **Model (`services/ml/roman_urdu.py`):** TF-IDF on character 2-5-grams (spelling varies: nahi/nai/nahin) and word
+  1-2-grams, logistic regression (balanced classes, C chosen on validation: 10). Two models: abusive vs normal, and the
+  kind of abuse. Trains in 15 s on a laptop CPU, so the ML service trains it at setup (`python models.py`) from the
+  pinned data; nothing trained is downloaded.
+- **Thresholds (validation split only):** block ("toxic") at the lowest score with precision >= 0.93: **0.65**;
+  warn ("mild") at 0.50. Religious hate and sexism map to "severe" (category hate), abuse to "toxic" (insult),
+  profanity to "toxic" (obscenity).
+- **Language gate:** a text goes to this model only if it has two common Roman Urdu words (English look-alikes such as
+  "ho", "main", "hey", "log" removed after measuring them on English tweets), or one in a text of up to four words, or
+  an abusive word from the authors' list (its abusive part only; the list continues with identity and English words).
+  The two models' levels are combined: the stricter wins (`app.py`, `stricter`).
+- **Results on the test split (2,002 tweets, used once):**
+
+| Decision | Precision | Recall | F1 | Macro F1 |
+|---|---|---|---|---|
+| Block (>= 0.65) | 0.927 | 0.830 | 0.876 | 0.889 |
+| Warn or block (>= 0.50) | 0.893 | 0.883 | 0.888 | 0.896 |
+| Kind of abuse (933 abusive tweets) | – | – | – | 0.721 (religious hate 0.805, sexism 0.707, abusive 0.789, profane 0.585) |
+
+- **End to end** (gate + model): 77.4% of abusive test tweets blocked, 4.7% of normal ones (many borderline); the gate
+  passes 83.7% of the test tweets. **English:** of Davidson et al.'s 24,783 tweets, 9 (0.04%) reach the Roman Urdu
+  model and none of the 4,163 harmless ones is blocked by it.
+- **Comparison:** the dataset's authors report coarse-grained F1 around 0.90 with their best (CNN-gram) model; ours is
+  a light baseline at a similar level that runs on the CPU in milliseconds.
+- **Limits:** Urdu script is not covered (no openly licensed labelled dataset found: POLD is Pashto, others have no
+  licence); recall on profanity is the weakest class.
+- **Files:** results `docs/report-log/results/roman-urdu-eval.json`; tests `services/ml/tests/test_roman_urdu.py`
+  (8, in CI); report Section 4 "Roman Urdu Moderation", Table "rur", reference [26].

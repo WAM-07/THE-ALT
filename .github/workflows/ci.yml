@@ -65,3 +65,19 @@ jobs:
           python-version: '3.12'
       # The protocol, dataset and adapter-file tests need only the standard library.
       - run: python -m unittest discover -s tests -v
+
+  ml:
+    name: ML service (Python, Roman Urdu moderation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/ml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # The language gate and the level mapping need numpy only (no models, no downloads).
+      - run: pip install numpy==2.2.1
+      - run: python -m unittest discover -s tests -v

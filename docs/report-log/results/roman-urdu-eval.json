@@ -1,0 +1,80 @@
+{
+  "source": "RUHSOLD Roman Urdu (Rizwan et al., EMNLP 2020; MIT), TF-IDF + logistic regression",
+  "commit": "f2f66aa38f59c71254fae57649ada9aeb5d9d1bd",
+  "train": 7209,
+  "validation": 801,
+  "test": 2003,
+  "C": 10.0,
+  "thresholds": {
+    "toxic": 0.65,
+    "mild": 0.5
+  },
+  "seconds": 14.6,
+  "at_0.5": {
+    "threshold": 0.5,
+    "precision": 0.893,
+    "recall": 0.883,
+    "f1": 0.888,
+    "macro_f1": 0.896,
+    "accuracy": 0.896
+  },
+  "block_at_toxic": {
+    "threshold": 0.65,
+    "precision": 0.927,
+    "recall": 0.83,
+    "f1": 0.876,
+    "macro_f1": 0.889,
+    "accuracy": 0.89
+  },
+  "warn_at_mild": {
+    "threshold": 0.5,
+    "precision": 0.893,
+    "recall": 0.883,
+    "f1": 0.888,
+    "macro_f1": 0.896,
+    "accuracy": 0.896
+  },
+  "kind": {
+    "macro_f1": 0.721,
+    "per_label": {
+      "abusive": {
+        "precision": 0.778,
+        "recall": 0.8,
+        "f1": 0.789,
+        "support": 481
+      },
+      "religious_hate": {
+        "precision": 0.83,
+        "recall": 0.782,
+        "f1": 0.805,
+        "support": 156
+      },
+      "sexism": {
+        "precision": 0.711,
+        "recall": 0.702,
+        "f1": 0.707,
+        "support": 168
+      },
+      "profane": {
+        "precision": 0.592,
+        "recall": 0.578,
+        "f1": 0.585,
+        "support": 128
+      }
+    }
+  },
+  "gate_test_tweets": 0.837,
+  "end_to_end": {
+    "abusive_caught": 0.774,
+    "normal_blocked": 0.047
+  },
+  "english_tweets": {
+    "tweets": 24783,
+    "sent_to_roman_urdu_model": 9,
+    "rate": 0.0004,
+    "normal_tweets": 4163,
+    "normal_blocked_by_roman_urdu_model": 0,
+    "normal_block_rate": 0.0,
+    "source": "tdavidson/hate_speech_offensive@adc5fb774614"
+  }
+}
