@@ -18,8 +18,8 @@ export function loadPushConfig(raw: string | undefined): PushConfig | null {
   return { projectId: j.project_id, clientEmail: j.client_email, privateKey: j.private_key };
 }
 
-/** AI training updates that reach the phone (training finished or failed, version ready, scored, verified, live). */
-const AI_UPDATES = new Set(['ai.training_completed', 'ai.version_built', 'ai.training_failed', 'ai.version_evaluated', 'ai.verified', 'ai.deploy_failed', 'ai.version_live']);
+/** AI training updates that reach the phone (training started after the queue, finished or failed, version ready, scored, verified, live). */
+const AI_UPDATES = new Set(['ai.training_started', 'ai.training_completed', 'ai.version_built', 'ai.training_failed', 'ai.version_evaluated', 'ai.verified', 'ai.deploy_failed', 'ai.version_live']);
 
 /**
  * What reaches the phone's notification tray (owner, 2026-12-05): messages and AI training updates, each only in the

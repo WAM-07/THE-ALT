@@ -35,6 +35,7 @@ bash deploy/beta/deploy.sh           # later: new code, restart (data and chain 
 powershell -ExecutionPolicy Bypass -File deploy/beta/build-apks.ps1   # ALTER-beta.apk and ALTERA-beta.apk in deploy/beta/apk/:
 #   the server first, the laptop demo over USB (http://localhost:8080) if the server does not answer at start-up
 bash deploy/beta/publish-apks.sh "What changed"   # then: the apps offer the new build to everyone (in-app updater)
+bash deploy/beta/add-trainer.sh      # once: connect the RTX 3070 PC as the trainer (services/trainer/README.md)
 
 # on the server
 journalctl -u alt-beta -f            # logs

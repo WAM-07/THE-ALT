@@ -75,6 +75,23 @@ export function requireStaff(ctx: Ctx) {
 }
 
 /** preHandler for /internal routes: only other ALT services, identified by the shared service key. */
+/**
+ * The trainer socket: ALT services with the service key, or a trainer with the trainer key (TRAINER_KEY), which
+ * opens nothing else. The trainer is named by the x-alt-service header.
+ */
+export function requireTrainer(ctx: Ctx) {
+  return async (req: FastifyRequest) => {
+    const key = req.headers['x-alt-service-key'];
+    const name = req.headers['x-alt-service'];
+    const trainerKey = ctx.config.trainerKey;
+    const ok = typeof key === 'string' && (safeEqual(key, ctx.config.internalServiceKey) || (trainerKey !== null && safeEqual(key, trainerKey)));
+    if (!ok || typeof name !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,62}$/i.test(name)) {
+      throw unauthorized('SERVICE_UNAUTHORIZED', 'Service credentials required.');
+    }
+    req.service = name;
+  };
+}
+
 export function requireService(ctx: Ctx) {
   return async (req: FastifyRequest) => {
     const key = req.headers['x-alt-service-key'];

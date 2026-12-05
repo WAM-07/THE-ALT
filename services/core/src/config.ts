@@ -23,6 +23,8 @@ const EnvSchema = z.object({
     .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
   /** Shared by ALT services when calling /internal routes. */
   INTERNAL_SERVICE_KEY: z.string().min(32),
+  // A key for ALT's trainers only (the trainer socket, /internal/trainer/*), so a training PC never holds the service key.
+  TRAINER_KEY: z.string().min(32).optional(),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
   MAIL_MODE: z.enum(['console', 'smtp']).default('console'),
@@ -129,6 +131,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     jwtPrivateKeyPem: e.CORE_JWT_PRIVATE_KEY,
     encryptionKey: Buffer.from(e.CORE_ENCRYPTION_KEY, 'base64'),
     internalServiceKey: e.INTERNAL_SERVICE_KEY,
+    trainerKey: e.TRAINER_KEY || null,
     accessTokenTtl: e.ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlDays: e.REFRESH_TOKEN_TTL_DAYS,
     mail: { mode: e.MAIL_MODE, smtpUrl: e.SMTP_URL, from: e.MAIL_FROM },

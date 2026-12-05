@@ -177,6 +177,62 @@ describe('the trainer socket (TRAINING_MODE=trainer)', () => {
   });
 });
 
+describe('the waiting queue and a trainer PC (owner, 2026-12-05)', () => {
+  const TRAINER_KEY = 'trainer-only-key-0123456789abcdef0123';
+  const PC = { 'x-alt-service-key': TRAINER_KEY, 'x-alt-service': 'rtx3070-pc' };
+  let q: TestApp;
+  beforeAll(async () => {
+    q = await makeApp({ TRAINING_MODE: 'trainer', TRAINER_KEY });
+    // Only this block's trainings wait (earlier tests leave some behind).
+    await q.app.ctx.db.query(`UPDATE core.training_jobs SET status = 'failed' WHERE status IN ('queued', 'running')`);
+  });
+  afterAll(async () => {
+    await q.app.close();
+  });
+  const trainings = async (aiId: string, token: string) => (await q.app.inject({ method: 'GET', url: `/ais/${aiId}/trainings`, headers: auth(token) })).json();
+
+  it('the trainer key opens the trainer socket and nothing else', async () => {
+    expect((await q.app.inject({ method: 'POST', url: '/internal/trainer/claim', headers: PC })).statusCode).toBe(204);
+    // A well-formed request to another internal route is still refused.
+    const lookup = await q.app.inject({ method: 'POST', url: '/internal/users/lookup', headers: PC, payload: { ids: [crypto.randomUUID()] } });
+    expect(lookup.statusCode).toBe(401);
+    expect((await q.app.inject({ method: 'POST', url: '/internal/trainer/claim', headers: { ...PC, 'x-alt-service-key': 'wrong-key-0123456789abcdef0123456789' } })).statusCode).toBe(401);
+  });
+
+  it('waiting trainings get their place in the queue; the owner hears when their turn comes', async () => {
+    const [a, b] = [await signUp(q), await signUp(q)];
+    const [aiA, aiB] = [await newAi(q, a.accessToken), await newAi(q, b.accessToken)];
+    const first = (await q.app.inject({ method: 'POST', url: `/ais/${aiA.id}/trainings`, headers: auth(a.accessToken) })).json();
+    const second = (await q.app.inject({ method: 'POST', url: `/ais/${aiB.id}/trainings`, headers: auth(b.accessToken) })).json();
+    expect(first.queue).toMatchObject({ position: 1, training: 0 });
+    expect(second.queue).toMatchObject({ position: 2, training: 0 });
+
+    const claimed = (await q.app.inject({ method: 'POST', url: '/internal/trainer/claim', headers: PC })).json();
+    expect(claimed.id).toBe(first.id);
+    const [mine] = await trainings(aiA.id, a.accessToken);
+    expect(mine).toMatchObject({ status: 'running', queue: null });
+    const [theirs] = await trainings(aiB.id, b.accessToken);
+    expect(theirs.queue).toMatchObject({ position: 1, training: 1 });
+    expect(theirs.queue.trainersOnline).toBeGreaterThanOrEqual(1);
+    const inbox = (await q.app.inject({ method: 'GET', url: '/notifications', headers: auth(a.accessToken) })).json();
+    expect(inbox.items.map((n: { type: string }) => n.type)).toContain('ai.training_started');
+  });
+
+  it('a trainer that was restarted takes its own unfinished training back at once', async () => {
+    // The previous test left the first training running on this PC: after a restart it comes back first,
+    // even though its claim has not lapsed, and carries on ("resuming").
+    const again = (await q.app.inject({ method: 'POST', url: '/internal/trainer/claim', headers: PC })).json();
+    const { rows } = await q.app.ctx.db.query(`SELECT status, stage, claimed_by FROM core.training_jobs WHERE id = $1`, [again.id]);
+    expect(rows[0]).toEqual({ status: 'running', stage: 'resuming', claimed_by: 'rtx3070-pc' });
+    // Another trainer cannot take it while the claim holds; it gets the next one in the queue.
+    const other = await q.app.inject({ method: 'POST', url: '/internal/trainer/claim', headers: { ...PC, 'x-alt-service': 'second-pc' } });
+    expect(other.json().id).not.toBe(again.id);
+    // Resuming does not tell the owner twice.
+    const { rows: notes } = await q.app.ctx.db.query(`SELECT count(*)::int AS n FROM core.notifications WHERE type = 'ai.training_started' AND data->>'trainingJobId' = $1`, [again.id]);
+    expect(notes[0].n).toBe(1);
+  });
+});
+
 describe('bringing an adapter trained on the owner’s own GPU (E4)', () => {
   const upload = (t: TestApp, aiId: string, token: string, bytes: Buffer, name = 'adapter.safetensors') => {
     const boundary = `b${uniq()}`;

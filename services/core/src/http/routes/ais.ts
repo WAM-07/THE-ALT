@@ -15,7 +15,7 @@ import { AVATAR_MAX_BYTES, isTrustedMediaUrl, saveAvatar } from '../../lib/media
 import { checkAvatarUrl, defaultAvatar } from '../../lib/avatars.js';
 import { respond } from '../../modules/ai/engine.js';
 import { buildVersion, clearance, requestDeploy, requestPublish } from '../../modules/ai/lifecycle.js';
-import { adapterFormat, importLocalAdapter, listTrainings, MAX_ADAPTER_BYTES, startTraining, trainingOut } from '../../modules/ai/training.js';
+import { adapterFormat, importLocalAdapter, listTrainings, MAX_ADAPTER_BYTES, queueInfo, startTraining, trainingOut } from '../../modules/ai/training.js';
 import { HEALTH_WEIGHTS, healthHistory, refreshHealth } from '../../modules/ai/health.js';
 import { consentRecord, consentRecordPdf, versionDiff } from '../../modules/ai/records.js';
 import { aiThread, aiThreads, discardDraft, draftAiMessage, sendAiMessage, setAiMessagesOpen } from '../../modules/ai/ai-messages.js';
@@ -842,7 +842,7 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
     { preHandler: authed, schema: { tags: ['lifecycle'], summary: 'Train the AI on its consented data (simulated until ALT’s trainer runs; then queued for it)', params: AiId } },
     async (req, reply) => {
       const job = await startTraining(ctx, req.params.id, req.auth!.userId, req.ip);
-      return reply.status(202).send(trainingOut(job));
+      return reply.status(202).send(trainingOut(job, await queueInfo(ctx.db, job)));
     },
   );
 
@@ -1044,7 +1044,8 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
 
   r.get('/ais/:id/trainings', { preHandler: authed, schema: { tags: ['lifecycle'], summary: 'Trainings of this AI, newest first, with their checkpoints', params: AiId } }, async (req) => {
     const ai = await requireOwnedAi(ctx.db, req.auth!.userId, req.params.id);
-    return (await listTrainings(ctx.db, ai.id)).map(trainingOut);
+    const jobs = await listTrainings(ctx.db, ai.id);
+    return Promise.all(jobs.map(async (j) => trainingOut(j, await queueInfo(ctx.db, j))));
   });
 
   r.get('/ais/:id/training-jobs', { preHandler: authed, schema: { tags: ['lifecycle'], summary: 'Recent build jobs and their progress', params: AiId } }, async (req) => {

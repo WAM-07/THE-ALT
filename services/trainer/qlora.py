@@ -12,6 +12,7 @@ ML libraries are imported inside the function, so the rest of the trainer runs w
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Callable
 
@@ -27,12 +28,14 @@ class TrainConfig:
     grad_accum: int = 8
     device: str = "cuda"  # "cpu": plain LoRA on the processor when there is no GPU (slow; for small models)
     max_steps: int = -1  # cap on optimiser steps (-1: the whole `epochs`)
+    save_steps: int = 20  # steps between saves, so an interrupted training carries on from the last one
 
 
 def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on_progress: Callable[[int, int, float | None], None]) -> dict:
     import torch
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainerCallback, TrainingArguments
+    from transformers.trainer_utils import get_last_checkpoint
 
     gpu = torch.cuda.is_available()
     if not gpu and cfg.device != "cpu":
@@ -103,11 +106,17 @@ def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on
         use_cpu=not gpu,
         max_steps=cfg.max_steps,
         logging_steps=1,
-        save_strategy="no",
+        # Saved every few steps (only the last kept): a training stopped half-way (the PC turned off) carries on
+        # from there. The examples come in the same order each time (dataset.py shuffles with a fixed seed).
+        save_strategy="steps",
+        save_steps=cfg.save_steps,
+        save_total_limit=1,
+        seed=42,
         report_to=[],
     )
     trainer = Trainer(model=model, args=args, train_dataset=Rows(), data_collator=collate, callbacks=[Progress()])
-    result = trainer.train()
+    last = get_last_checkpoint(args.output_dir) if os.path.isdir(args.output_dir) else None
+    result = trainer.train(resume_from_checkpoint=last)
     model.save_pretrained(out_dir, safe_serialization=True)
     return {
         "loss": float(result.training_loss),

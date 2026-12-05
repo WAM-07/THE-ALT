@@ -16,7 +16,9 @@ from adapter_file import pack, sha256_file, unpack  # noqa: E402
 from alt_client import AltTrainerClient  # noqa: E402
 from dataset import build_examples, passages, system_prompt  # noqa: E402
 from qlora import TrainConfig  # noqa: E402
-from trainer import run_once  # noqa: E402
+import urllib.error  # noqa: E402
+
+from trainer import Interrupted, run_once  # noqa: E402
 
 KEY = "test-key-0123456789abcdef0123456789"
 DATA = {
@@ -122,9 +124,42 @@ class LoopTests(unittest.TestCase):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeCore)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.client = AltTrainerClient(f"http://127.0.0.1:{self.server.server_address[1]}", KEY, "test-trainer")
+        self.root = tempfile.mkdtemp(prefix="alt-trainer-test-")
+        os.environ["TRAINER_WORK_DIR"] = self.root
 
     def tearDown(self):
         self.server.shutdown()
+        os.environ.pop("TRAINER_WORK_DIR", None)
+        import shutil
+
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_an_interrupted_training_carries_on_from_its_saved_steps(self):
+        # A training of another job left behind (it went to another trainer): cleared when a claim comes.
+        os.makedirs(os.path.join(self.root, "job-old"))
+        runs = []
+
+        def lost_connection(examples, out_dir, cfg, progress):
+            os.makedirs(os.path.join(out_dir, "_work", "checkpoint-20"))  # what the Trainer saves every few steps
+            raise urllib.error.URLError("connection refused")
+
+        with self.assertRaises(Interrupted):
+            run_once(self.client, TrainConfig(), lost_connection, log=lambda *_: None)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "job-old")))
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "job-1", "adapter", "_work", "checkpoint-20")))  # kept
+        self.assertFalse([c for c in FakeCore.calls if c[1].endswith("/fail")])  # not failed: it carries on
+
+        # The PC is back: Core hands the same training back, and it starts from the saved step.
+        FakeCore.waiting = True
+
+        def resumed(examples, out_dir, cfg, progress):
+            runs.append(os.path.isdir(os.path.join(out_dir, "_work", "checkpoint-20")))
+            safetensors_dir(out_dir)
+            return {"loss": 0.4}
+
+        self.assertEqual(run_once(self.client, TrainConfig(), resumed, log=lambda *_: None), "job-1")
+        self.assertEqual(runs, [True])
+        self.assertEqual(os.listdir(self.root), [])  # done: the folder (and its saved steps) are gone
 
     def test_claims_trains_uploads_and_completes_then_deletes_the_data(self):
         seen = {}

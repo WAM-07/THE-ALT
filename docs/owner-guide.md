@@ -231,6 +231,11 @@ change, in the repository on this PC:
    it (or within 15 minutes): **Update** downloads it with a progress bar, **Install** opens Android's installer.
    The first time, Android asks to allow ALTER (or ALTERA) to install apps: allow it, come back, tap Install again.
 
+**The RTX 3070 PC as the trainer:** set it up once with `services/trainer/README.md`, "The trainer PC for the beta
+server" (the server side is done). After that, turning that PC on and signing in to Windows is all: it trains the
+AIs waiting in the queue, oldest first, and carries on with an unfinished one after a restart. People see their place
+in the queue in ALTER (Studio → Train). Logs on that PC: `services	rainer\logs\`.
+
 Only builds from **this PC** can update the apps (Android accepts an update only with the same signing key: ALTER's
 is `~/.android/debug.keystore`, ALTERA's `apps/altera/android/key.properties`); keep both safe. Teammates need one
 last manual install of a build from 5 Dec 2026 or later (older builds have no updater).

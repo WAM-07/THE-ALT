@@ -190,6 +190,15 @@ class AiTraining {
   bool get simulated => j['simulated'] == true;
   String? get error => j['error'] as String?;
   bool get finished => status == 'completed' || status == 'failed';
+
+  /// Waiting for ALT's trainer (a real training, first come first served).
+  bool get waiting => status == 'queued' && !simulated;
+  Map<String, dynamic>? get _queue => j['queue'] is Map ? Map<String, dynamic>.from(j['queue'] as Map) : null;
+  /// Its place among the waiting trainings (1 = next), while it waits.
+  int? get queuePosition => (_queue?['position'] as num?)?.toInt();
+  int get trainersOnline => (_queue?['trainersOnline'] as num?)?.toInt() ?? 0;
+  /// Trainings running right now (on the trainers that are busy).
+  int get trainingNow => (_queue?['training'] as num?)?.toInt() ?? 0;
 }
 
 /// Something the AI remembers about its owner, or a suggestion waiting for approval.

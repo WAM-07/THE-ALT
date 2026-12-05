@@ -26,9 +26,11 @@ class TrainingScreen extends StatefulWidget {
 class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
   @override
   void onAiSwitched() {
+    _follow?.cancel();
     setState(() {
       _versions = [];
       _gate = null;
+      _training = null;
     });
     _reload();
   }
@@ -38,6 +40,9 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
   bool _busy = false;
   String? _busyLabel;
   Timer? _poll;
+  // The training in the queue or running (real ones can wait their turn for a trainer), followed while on screen.
+  AiTraining? _training;
+  Timer? _follow;
 
   AltAi? get _ai => currentAi.value;
 
@@ -50,6 +55,7 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
   @override
   void dispose() {
     _poll?.cancel();
+    _follow?.cancel();
     super.dispose();
   }
 
@@ -59,12 +65,15 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
     final ai = await refreshCurrentAi();
     if (ai == null) return;
     try {
-      final results = await Future.wait([aiApi.versions(ai.id), aiApi.clearance(ai.id)]);
+      final results = await Future.wait([aiApi.versions(ai.id), aiApi.clearance(ai.id), aiApi.trainings(ai.id)]);
       if (!mounted) return;
+      final open = (results[2] as List<AiTraining>).where((t) => !t.finished).firstOrNull;
       setState(() {
         _versions = results[0] as List<AiVersionInfo>;
         _gate = results[1] as (bool, List<ClearanceCheck>);
+        _training = open;
       });
+      if (open != null && (_follow == null || !_follow!.isActive)) _followTraining();
       if (ai.status == 'minting') _watchDeployment();
     } on AltApiException catch (e) {
       _toast(e.message);
@@ -91,18 +100,83 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
         _toast('Version ${v.version} built and pinned to IPFS');
       });
 
-  /// Trains the AI and follows its checkpoints (simulated until ALT's trainer runs, and labelled so).
+  /// Starts a training. A real one waits its turn for ALT's trainer (the card shows the place in the queue); a
+  /// simulated one runs at once, labelled so. Either way it is followed on this screen, and ALTER tells the owner
+  /// when it starts and ends, so they can leave.
   Future<void> _train() => _run('Starting the training…', () async {
-        final id = _ai!.id;
-        var job = await aiApi.startTraining(id);
-        while (!job.finished && mounted) {
-          await Future<void>.delayed(const Duration(seconds: 1));
-          job = (await aiApi.trainings(id)).firstWhere((t) => t.id == job.id, orElse: () => job);
-          if (mounted) setState(() => _busyLabel = '${job.stage ?? 'Training'} · ${job.progress}%');
-        }
-        if (job.status == 'failed') return _toast(job.error ?? 'The training did not finish.');
-        _toast(job.simulated ? 'Simulated training finished: a trained version is ready' : 'Training finished: a trained version is ready');
+        final job = await aiApi.startTraining(_ai!.id);
+        if (!mounted) return;
+        setState(() => _training = job);
+        _followTraining();
+        final p = job.queuePosition;
+        _toast(p == null ? 'Training started' : (p == 1 ? 'You are next in the training queue' : 'You are number $p in the training queue'));
       });
+
+  void _followTraining() {
+    _follow?.cancel();
+    _follow = Timer.periodic(const Duration(seconds: 4), (t) async {
+      final id = _ai?.id;
+      final current = _training;
+      if (!mounted || id == null || current == null) return t.cancel();
+      final AiTraining job;
+      try {
+        job = (await aiApi.trainings(id)).firstWhere((x) => x.id == current.id, orElse: () => current);
+      } catch (_) {
+        return; // try again on the next tick
+      }
+      if (!mounted) return t.cancel();
+      if (!job.finished) return setState(() => _training = job);
+      t.cancel();
+      setState(() => _training = null);
+      if (job.status == 'failed') {
+        _toast(job.error ?? 'The training did not finish.');
+      } else {
+        _toast(job.simulated ? 'Simulated training finished: a trained version is ready' : 'Training finished: a trained version is ready');
+      }
+      await _reload();
+    });
+  }
+
+  /// The training waiting in the queue or running: its place, whether a trainer is online, or its progress.
+  Widget _trainingCard(AiTraining t) {
+    final p = t.queuePosition;
+    final String title;
+    final String body;
+    if (t.waiting) {
+      title = p == null || p <= 1 ? 'You are next in the training queue' : 'You are number $p in the training queue';
+      body = t.trainersOnline == 0
+          ? 'No trainer is online right now. Your AI is trained as soon as one is.'
+          : (t.trainingNow > 0 ? 'The trainer is busy with ${t.trainingNow == 1 ? 'another AI' : '${t.trainingNow} other AIs'}; yours starts when it is free.' : 'A trainer is online; yours starts in a moment.');
+    } else {
+      title = t.simulated ? 'Training (simulated)' : 'Training on ALT’s trainer';
+      body = '${t.stage ?? 'Starting'} · ${t.progress}%';
+    }
+    return Glass(
+      tint: Ds.iris,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          IconBadge(t.waiting ? Icons.hourglass_top_rounded : Icons.model_training_rounded),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: Ds.headline),
+              const SizedBox(height: 2),
+              Text(body, style: Ds.caption),
+            ]),
+          ),
+        ]),
+        if (!t.waiting) ...[
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(value: t.progress / 100, minHeight: 6, color: Ds.iris, backgroundColor: Ds.glassStrong),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Text('You can leave this screen: ALTER tells you when it starts and when it is done.', style: Ds.caption.copyWith(color: Ds.textTertiary)),
+      ]),
+    );
+  }
 
   /// E4: an adapter trained on the owner's own GPU becomes a version "trained locally", then ALT checks it.
   Future<void> _uploadAdapter() async {
@@ -166,6 +240,7 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
       case 'version_built':
         return _build();
       case 'trained':
+        if (_training != null) return _toast('Your AI is already training or waiting for its turn.');
         return _train();
       case 'tested':
         context.go('/studio?tab=test');
@@ -277,6 +352,7 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
                   : 'Build a version, pass the checks, then mint the token that proves it is yours.',
             ),
             AiIdentityCard(ai: ai),
+            if (_training != null) ...[const SizedBox(height: 14), _trainingCard(_training!)],
             if (_busy) ...[
               const SizedBox(height: 14),
               Glass(

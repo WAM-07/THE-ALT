@@ -45,10 +45,44 @@ card in 4-bit). Change it with `TRAINER_BASE_MODEL`.
    and restart `npm run dev`. (Without this, Core keeps simulating trainings.)
 7. **Run the inference server** (second terminal, venv active): `uvicorn inference:app --host 127.0.0.1 --port 4600`
 8. **Run the trainer** (third terminal, venv active): `python trainer.py`
-9. In ALTER: Identity → the "trained" check → **Train**. The trainer picks it up within 15 s; the
+9. In ALTER: Studio → Train → the "trained" check → **Train**. The trainer picks it up within 15 s; the
    checkpoints appear in ALTER. The first run downloads the base model (about 6 GB) from Hugging Face.
 
 Times on an RTX 3070 (estimates): a few hundred examples take 5–20 minutes.
+
+## The trainer PC for the beta server (owner, 5 Dec 2026)
+
+The RTX 3070 PC trains everyone's AIs on the beta server whenever it is on. People who press **Train** in ALTER
+wait in a queue, first come first served, and see their place ("You are number 3 in the training queue") and
+whether a trainer is online; ALTER tells them when their training starts and when it is done.
+
+How it connects: the beta server's trainer socket is never open to the internet (the gateway refuses
+`/internal/*`). The PC opens an **SSH tunnel** with a key that can only reach ALT Core on the server (user
+`alt-tunnel`: no shell, no other port), and uses a **trainer key** (`TRAINER_KEY`) that opens only the trainer
+socket, not the rest of Core.
+
+**Once, on the main PC** (the one with `.env.beta`): `bash deploy/beta/add-trainer.sh` (done on 5 Dec 2026). It
+writes `.data	rainer\.env` and `.data	rainer	unnel_key`.
+
+**Once, on the RTX 3070 PC:**
+
+1. Steps 1-4 above (NVIDIA driver, Python 3.12, the venv in `services	rainer`, PyTorch with CUDA, the
+   requirements). Get the code with `git clone https://github.com/WAM-07/THE-ALT.git` (or copy the folder).
+2. Copy `.env` and `tunnel_key` from the main PC's `.data	rainer\` into `services	rainer\` (USB or a private
+   share, never the repository: both are git-ignored).
+3. `python trainer.py --check` ends with "Ready to train." (it shows the trainer key as set and the name `rtx3070-pc`).
+4. `powershell -ExecutionPolicy Bypass -File windows\install-autostart.ps1`. From now on the trainer starts when
+   you sign in to Windows (Task Scheduler, "ALT trainer", hidden): the tunnel, then `trainer.py`; either is started
+   again within 20 s if it stops. Logs: `services	rainer\logs\`.
+5. Windows Settings → System → Power: **Sleep: Never** when plugged in, so a training is not paused by sleep.
+
+**Turning the PC off mid-training:** the trainer saves the training every 20 steps (`TRAINER_SAVE_STEPS`). When the
+PC is on again, the trainer takes **its own** unfinished training back first and carries on from the last save (ALT
+shows "resuming"). The owner's data is fetched again from Core (it is never kept on the PC); only the adapter's
+saved steps wait in `%USERPROFILE%\.alt-trainer\jobs\`, deleted when the training ends. If the PC stays off for more
+than 30 minutes, another trainer (if there is one) may take the training over and start it again.
+
+To stop being the trainer: `powershell -ExecutionPolicy Bypass -File windows\install-autostart.ps1 -Remove`.
 
 ## Without a GPU: LoRA on the processor (slow; to prove the pipeline)
 

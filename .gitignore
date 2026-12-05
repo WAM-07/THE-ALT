@@ -67,3 +67,7 @@ services/ml/.venv/
 services/ml/.models/
 services/ml/.data/
 services/ml/__pycache__/
+
+# The trainer PC's SSH key for its tunnel to the beta server (deploy/beta/add-trainer.sh)
+services/trainer/tunnel_key*
+services/trainer/known_hosts

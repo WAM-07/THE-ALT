@@ -58,7 +58,14 @@ export interface Checkpoint {
 /** How long a trainer may stay silent before its claim lapses and another trainer may take the job. */
 const LEASE_MINUTES = 30;
 
-export function trainingOut(j: TrainingRow) {
+/** Where a waiting training stands: its place among the waiting ones, how many are training now, and the trainers online. */
+export interface QueueInfo {
+  position: number;
+  training: number;
+  trainersOnline: number;
+}
+
+export function trainingOut(j: TrainingRow, queue: QueueInfo | null = null) {
   return {
     id: j.id,
     status: j.status,
@@ -70,6 +77,7 @@ export function trainingOut(j: TrainingRow) {
     versionId: j.version_id,
     error: j.error_message,
     dataDeleted: Boolean(j.data_deleted_at),
+    queue,
     createdAt: j.created_at.toISOString(),
     completedAt: j.completed_at?.toISOString() ?? null,
   };
@@ -194,23 +202,79 @@ export async function simulatedTrainingFailed(ctx: Ctx, trainingJobId: string, e
 
 // ---------------------------------------------------------------- the trainer socket (/internal/trainer)
 
-/** A trainer asks for work: the oldest waiting training, or one whose trainer went silent. */
+/**
+ * Trainers seen lately (each asks for work every 15 s and reports progress every 10 s while training), so the
+ * apps can say whether one is online. Kept in memory: it is only a presence signal.
+ */
+const trainersSeen = new Map<string, number>();
+const ONLINE_MS = 2 * 60_000;
+
+export function sawTrainer(name: string) {
+  trainersSeen.set(name, Date.now());
+}
+
+export function trainersOnline(now = Date.now()) {
+  let n = 0;
+  for (const [name, at] of trainersSeen) {
+    if (now - at < ONLINE_MS) n++;
+    else trainersSeen.delete(name);
+  }
+  return n;
+}
+
+/** A waiting training's place in the queue (first come, first served), or null if it is not waiting for a trainer. */
+export async function queueInfo(q: pg.Pool | pg.PoolClient, job: TrainingRow): Promise<QueueInfo | null> {
+  if (job.status !== 'queued' || job.mode !== 'cloud') return null;
+  const { rows } = await q.query<{ ahead: string; running: string }>(
+    `SELECT count(*) FILTER (WHERE status = 'queued' AND (created_at, id) < ($1, $2)) AS ahead,
+            count(*) FILTER (WHERE status = 'running') AS running
+       FROM core.training_jobs WHERE mode = 'cloud' AND data_deleted_at IS NULL AND status IN ('queued', 'running')`,
+    [job.created_at, job.id],
+  );
+  return { position: Number(rows[0]?.ahead ?? 0) + 1, training: Number(rows[0]?.running ?? 0), trainersOnline: trainersOnline() };
+}
+
+/**
+ * A trainer asks for work: first its own unfinished training (it was restarted, e.g. the PC was turned off, and
+ * carries on from its last saved step), then the oldest waiting one, or one whose trainer went silent.
+ */
 export async function claimTraining(ctx: Ctx, trainer: string) {
+  sawTrainer(trainer);
   return tx(ctx.db, async (client) => {
-    const { rows } = await client.query<TrainingRow>(
-      `UPDATE core.training_jobs
-          SET status = 'running', claimed_by = $1, claimed_at = now(), started_at = COALESCE(started_at, now()),
-              lease_expires_at = now() + make_interval(mins => $2), stage = 'claimed by a trainer'
-        WHERE id = (SELECT id FROM core.training_jobs
-                     WHERE mode = 'cloud' AND data_deleted_at IS NULL
-                       AND (status = 'queued' OR (status = 'running' AND lease_expires_at < now()))
-                     ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1)
-        RETURNING *`,
+    const { rows } = await client.query<TrainingRow & { was: string }>(
+      `WITH next AS (
+         SELECT id, status AS was FROM core.training_jobs
+          WHERE mode = 'cloud' AND data_deleted_at IS NULL
+            AND (status = 'queued' OR (status = 'running' AND (lease_expires_at < now() OR claimed_by = $1)))
+          ORDER BY (status = 'running' AND claimed_by = $1) DESC, created_at
+          FOR UPDATE SKIP LOCKED LIMIT 1)
+       UPDATE core.training_jobs t
+          SET status = 'running', claimed_by = $1, claimed_at = now(), started_at = COALESCE(t.started_at, now()),
+              lease_expires_at = now() + make_interval(mins => $2),
+              stage = CASE WHEN next.was = 'running' THEN 'resuming' ELSE 'claimed by a trainer' END
+         FROM next WHERE t.id = next.id
+        RETURNING t.*, next.was`,
       [trainer, LEASE_MINUTES],
     );
     const job = rows[0];
     if (!job) return null;
-    await audit(client, { action: 'training.claimed', actorService: trainer, entityType: 'ai', entityId: job.ai_id, data: { trainingJobId: job.id } });
+    await audit(client, { action: 'training.claimed', actorService: trainer, entityType: 'ai', entityId: job.ai_id, data: { trainingJobId: job.id, resumed: job.was === 'running' } });
+    if (job.was === 'queued') {
+      // Its turn came: the owner hears that training started (it may have waited in the queue).
+      const { rows: ai } = await client.query<{ owner_id: string; name: string }>('SELECT owner_id, name FROM core.personal_ais WHERE id = $1', [job.ai_id]);
+      if (ai[0]) {
+        await notify(client, {
+          userId: ai[0].owner_id,
+          category: 'ai',
+          type: 'ai.training_started',
+          title: `${ai[0].name} is training now`,
+          body: 'Its turn in the queue came. You will be told when it is done.',
+          data: { aiId: job.ai_id, trainingJobId: job.id },
+          platform: 'alter',
+          link: 'alter://training',
+        });
+      }
+    }
     return job;
   });
 }
@@ -274,6 +338,7 @@ export async function requireTrainerClaim(ctx: Ctx, jobId: string, trainer: stri
 
 export async function reportCheckpoint(ctx: Ctx, jobId: string, trainer: string, point: Omit<Checkpoint, 'at'>) {
   const job = await requireClaim(ctx, jobId, trainer);
+  sawTrainer(trainer);
   const entry: Checkpoint = { ...point, at: new Date().toISOString() };
   await ctx.db.query(
     `UPDATE core.training_jobs SET stage = $2, progress = $3, checkpoints = checkpoints || $4::jsonb, lease_expires_at = now() + make_interval(mins => $5) WHERE id = $1`,

@@ -20,18 +20,19 @@ import {
   reportCheckpoint,
   requireTrainerClaim,
 } from '../../modules/ai/training.js';
-import { requireService } from '../auth-guard.js';
+import { requireTrainer } from '../auth-guard.js';
 
 const JobId = z.object({ id: z.uuid() });
 
 /**
  * The trainer socket (Module 9): how ALT's trainer (services/ml, QLoRA on a GPU) takes work from Core.
- * Only ALT services with the service key; the trainer is named by the x-alt-service header and may act
+ * Only ALT services with the service key, or trainers with the trainer key (TRAINER_KEY, for a training PC);
+ * the trainer is named by the x-alt-service header and may act
  * only on trainings it claimed. Claim → fetch the consented data → checkpoints → adapter back, data deleted.
  */
 export async function trainerRoutes(app: FastifyInstance, ctx: Ctx) {
   const r = app.withTypeProvider<ZodTypeProvider>();
-  const guard = requireService(ctx);
+  const guard = requireTrainer(ctx);
   // Adapters arrive as raw bytes (application/octet-stream), streamed to disk; only in this plugin.
   app.addContentTypeParser('application/octet-stream', (_req, payload, done) => done(null, payload));
 
