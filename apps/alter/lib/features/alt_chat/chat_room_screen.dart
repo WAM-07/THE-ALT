@@ -344,60 +344,91 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
             padding: const EdgeInsets.only(bottom: 8, left: 6),
             child: Text('Start a chat with someone first; then you can tag them here.', style: Ds.caption),
           ),
-        Glass(
-          padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
-          radius: 26,
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            IconButton(
-              tooltip: chat.isAssistant ? 'Tag someone' : 'Tag an AI',
-              icon: Icon(Icons.alternate_email_rounded, color: Ds.textSecondary),
-              onPressed: () => _tag(''),
-            ),
-            Expanded(
-              child: TextField(
-                controller: _text,
-                minLines: 1,
-                maxLines: 5,
-                maxLength: 4000,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  hintText: chat.isAssistant ? 'Tell ${chat.ai?['name'] ?? 'your AI'} what to do…' : 'Message',
-                  border: InputBorder.none,
-                  counterText: '',
+        // Like a messenger: a rounded field (with @ to tag) and a round send button beside it.
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(2, 0, 12, 0),
+              decoration: BoxDecoration(color: Ds.bgRaised, borderRadius: BorderRadius.circular(24), border: Border.all(color: Ds.hairline)),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                IconButton(
+                  tooltip: chat.isAssistant ? 'Tag someone' : 'Tag an AI',
+                  icon: Icon(Icons.alternate_email_rounded, color: Ds.textSecondary),
+                  onPressed: () => _tag(''),
                 ),
-                onSubmitted: (_) => _send(),
+                Expanded(
+                  child: TextField(
+                    controller: _text,
+                    minLines: 1,
+                    maxLines: 5,
+                    maxLength: 4000,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      hintText: chat.isAssistant ? 'Tell ${chat.ai?['name'] ?? 'your AI'} what to do…' : 'Message',
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      counterText: '',
+                    ),
+                    onSubmitted: (_) => _send(),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: 'Send',
+            child: GestureDetector(
+              onTap: _send,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(color: Ds.iris, shape: BoxShape.circle),
+                child: Icon(Icons.send_rounded, color: Ds.onAccent, size: 21),
               ),
             ),
-            IconButton(
-              tooltip: 'Send',
-              icon: Icon(Icons.send_rounded, color: _text.text.trim().isEmpty ? Ds.textTertiary : Ds.iris),
-              onPressed: _send,
-            ),
-          ]),
-        ),
+          ),
+        ]),
       ]),
     );
   }
 
-  /// A bubble: mine on the right, everyone else's on the left.
-  Widget _shell({required bool right, Color? tint, required List<Widget> children, VoidCallback? onTap}) => Align(
-        alignment: right ? Alignment.centerRight : Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: GestureDetector(
-              onTap: onTap,
-              child: Glass(
-                tint: tint,
-                radius: 18,
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+  /// A bubble, like a messenger's: mine on the right in the accent, everyone else's on the left, a small corner as
+  /// the tail. [tint] colours AI messages and drafts.
+  Widget _shell({required bool right, Color? tint, required List<Widget> children, VoidCallback? onTap}) {
+    final base = Ds.bgRaised;
+    final color = tint != null
+        ? Color.alphaBlend(tint.withValues(alpha: Ds.isLight ? 0.14 : 0.18), base)
+        : right
+            ? Color.alphaBlend(Ds.iris.withValues(alpha: Ds.isLight ? 0.18 : 0.30), base)
+            : base;
+    const r = Radius.circular(16);
+    const tail = Radius.circular(4);
+    return Align(
+      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.only(topLeft: right ? r : tail, topRight: right ? tail : r, bottomLeft: r, bottomRight: r),
+                border: Border.all(color: Ds.hairline),
               ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   /// The time and, on my messages, the ticks.
   Widget _footer(DateTime at, String? tick) => Align(

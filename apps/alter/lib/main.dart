@@ -2,6 +2,7 @@ import 'package:alt_account/alt_account.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/alt/alt_session.dart';
+import 'core/alt/chat_api.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/palettes.dart';
 import 'shared/navigation/app_router.dart';
@@ -77,22 +78,40 @@ class _AlterAppState extends State<AlterApp> {
     );
     // The sign-in card lists the accounts used here, however they signed in.
     AltKnownAccounts.instance.track(altAccount);
-    // Pushes while ALTER is closed (only when built with Firebase); tapping one opens the inbox.
-    altPush.start(onOpen: (_) => goRouter.push('/inbox'));
+    // Pushes while ALTER is closed (only when built with Firebase): tapping one opens what it is about (a chat, Studio…).
+    altPush.start(onOpen: _openLink);
     // "Continue with ALTER" in ALTERA: ask the person here, then sign ALTERA in.
     answerAltSignInRequests(
       altHandoff,
       context: () => goRouter.routerDelegate.navigatorKey.currentContext,
       onMessage: (m) => _messengerKey.currentState?.showSnackBar(SnackBar(content: Text(m))),
     );
-    // New notifications pop up wherever the person is in the app.
+    // New notifications pop up wherever the person is in the app; a message shows who wrote and what (not while
+    // that chat is open: it is already on screen).
+    refreshChatUnread();
     altInbox.incoming.listen((n) {
+      if (n.type.startsWith('chat.')) refreshChatUnread();
+      final link = n.link;
+      final here = goRouter.routerDelegate.currentConfiguration.uri.path;
+      if (link != null && link.startsWith('alter://chats/') && here == '/${link.substring('alter://'.length)}') return;
       _messengerKey.currentState?.showSnackBar(SnackBar(
-        content: Text(n.title),
+        content: Text(n.isMessage && n.body != null ? '${n.title}: ${n.body}' : n.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         persist: false, // with an action, Flutter keeps a SnackBar until it is dismissed; this one should time out
-        action: SnackBarAction(label: 'View', onPressed: () => goRouter.push('/inbox')),
+        action: SnackBarAction(label: n.isMessage ? 'Open' : 'View', onPressed: () => _openLink(link)),
       ));
     });
+  }
+
+  /// Opens an `alter://…` link from a notification, or the inbox when it has none.
+  void _openLink(String? link) {
+    if (link != null && link.startsWith('alter://') && link.length > 'alter://'.length) {
+      final path = '/${link.substring('alter://'.length)}';
+      // A tab (or where one used to be) is switched to; anything else opens on top.
+      const tabs = {'/chats', '/studio', '/you', '/home', '/chat', '/dataset', '/training'};
+      tabs.contains(Uri.parse(path).path) ? goRouter.go(path) : goRouter.push(path);
+    } else {
+      goRouter.push('/inbox');
+    }
   }
 
   @override

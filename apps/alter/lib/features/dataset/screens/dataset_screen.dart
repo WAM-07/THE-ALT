@@ -245,7 +245,6 @@ class _DatasetScreenState extends State<DatasetScreen> with FollowsCurrentAi {
           onRefresh: _reload,
           children: [
             PageHeader(
-              eyebrow: 'Studio',
               title: 'Teach your AI',
               subtitle: 'What it knows, how it speaks, what it remembers.',
               trailing: [if (consented) RoundIconButton(icon: Icons.add_rounded, tooltip: 'Teach it something', size: 44, onTap: _showAddSheet)],

@@ -10,6 +10,8 @@ import '../../../shared/ui/theme_picker.dart';
 import '../../../shared/ui/ui.dart';
 import '../../consent_engine/screens/consent_screen.dart';
 
+/// Settings (owner, 2026-12-05: opened from the gear on You): the ALT account, privacy, notifications, the other
+/// ALT apps, the look, and signing out. Everything about the AI itself lives on You and in Studio.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -40,8 +42,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AltPage(children: [
-      const PageHeader(eyebrow: 'Profile', title: 'You and your AI'),
+    return AltPage(appBar: topBar(context, title: 'Settings'), bottomInset: 40, children: [
       ValueListenableBuilder<AltUser?>(
         valueListenable: altAccount.currentUser,
         builder: (context, user, _) {
@@ -94,7 +95,7 @@ class SettingsScreen extends StatelessWidget {
         ListRow(
           icon: Icons.notifications_none_rounded,
           color: Ds.amber,
-          title: 'ALT inbox',
+          title: 'Notifications',
           subtitle: 'Alerts from every ALT app',
           trailing: ValueListenableBuilder<int>(
             valueListenable: altInbox.unread,
@@ -105,13 +106,6 @@ class SettingsScreen extends StatelessWidget {
           ),
           onTap: () => context.push('/inbox'),
         ),
-      ]),
-      const SectionLabel('Your AI'),
-      Group(children: [
-        ListRow(icon: Icons.face_retouching_natural_rounded, title: 'Profile & personality', subtitle: 'Picture, bio, traits and boundaries', onTap: () => context.push('/ai')),
-        ListRow(icon: Icons.psychology_alt_outlined, color: Ds.mint, title: 'Memories', subtitle: 'What it remembers about you', onTap: () => context.push('/ai/memories')),
-        ListRow(icon: Icons.insights_rounded, color: Ds.mint, title: 'Creator panel', subtitle: 'Earnings, royalties, engagement and health', onTap: () => context.push('/creator')),
-        ListRow(icon: Icons.layers_outlined, color: Ds.amber, title: 'Version history', subtitle: 'Every version, its manifest and transaction', onTap: () => context.push('/ai/versions')),
       ]),
       const SectionLabel('Across ALT'),
       Group(children: [

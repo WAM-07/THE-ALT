@@ -116,6 +116,20 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   skipped for up to 15 minutes, so Groq answers without the extra 0.5 s.
 - **Sign-in card:** an email is listed once even if its account was recreated (rebuilt demos).
 
+## 2026-12-05
+
+- **AWS showcase server** (https://13-206-160-15.sslip.io) with one APK per app: the server first, the laptop over
+  USB as a fallback; code map in `docs/code-map.md`.
+- **ALT Chat like a messenger:** an instruction to "ask Soban and Tayyab" reaches everyone tagged, and the AI never
+  claims it sent something; instant sending with ticks (sent, delivered, read, failed); chat profiles; per-chat AI
+  access (migration 0022).
+- **Notifications on the phone:** only messages and AI training updates are pushed, each to its own app on an
+  Android channel; one notification per chat, cleared when read; ALTERA DMs now ring ALTERA. Fixed ALTERA's
+  conversation-id validator, which refused every real id.
+- **ALTER redesign (owner's request):** three tabs like a messenger: Chat (landing; people, your AIs, rented and
+  ended AIs, with pictures), Studio (Test, Teach, Train) and You (profile, your AI; Settings behind a gear). The Home,
+  Identity and Profile tabs are gone; old links redirect.
+
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
@@ -128,4 +142,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-12-04 | 240 | 34 | 10 + 8 (ML) | 292 |
 | 2026-12-04 (evening) | 245 | 35 | 10 + 8 (ML) | 298 |
 | 2026-12-04 (night) | 246 | 35 | 10 + 8 (ML) | 299 |
-| 2026-12-05 | 249 | 41 | 10 + 8 (ML) | 308 |
+| 2026-12-05 | 251 | 41 | 10 + 8 (ML) | 310 |

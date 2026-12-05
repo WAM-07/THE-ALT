@@ -1,23 +1,18 @@
+import 'package:alt_account/alt_account.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/alt/ai_api.dart' show media;
+import '../../core/alt/alt_session.dart';
+import '../../core/alt/chat_api.dart';
 import '../../core/theme/ds.dart';
 
-/// The floating glass dock. Six places: Home, Chat (with your AI), Messages (ALT Chat with people, where
-/// AIs can be tagged), Studio (what your AI learns), Identity (its versions and on-chain token) and Profile.
+/// The bottom bar, laid out like a messenger's (owner, 2026-12-05): Chat (people, your AIs and the AIs you rent,
+/// where ALTER opens), Studio (teach, train and test your AI) and You (your profile and your AI, with Settings).
 class ScaffoldWithNavBar extends StatelessWidget {
   const ScaffoldWithNavBar({super.key, required this.navigationShell});
   final StatefulNavigationShell navigationShell;
-
-  static const _tabs = [
-    (Icons.home_outlined, Icons.home_rounded, 'Home'),
-    (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Chat'),
-    (Icons.forum_outlined, Icons.forum_rounded, 'Messages'),
-    (Icons.auto_awesome_outlined, Icons.auto_awesome, 'Studio'),
-    (Icons.fingerprint_rounded, Icons.fingerprint_rounded, 'Identity'),
-    (Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
-  ];
 
   void _go(int index) {
     HapticFeedback.selectionClick();
@@ -26,49 +21,41 @@ class ScaffoldWithNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final i = navigationShell.currentIndex;
     return Scaffold(
       backgroundColor: Ds.bg,
-      extendBody: true,
-      body: Stack(children: [
-        navigationShell,
-        // Content fades out under the floating dock instead of showing through its edges.
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 120,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Ds.bg.withValues(alpha: 0), Ds.bg.withValues(alpha: 0.9), Ds.bg], stops: const [0, 0.45, 1]),
-              ),
-            ),
-          ),
-        ),
-      ]),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.only(bottom: 12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(Ds.r4),
-            child: BackdropFilter(
-              filter: Ds.blur(28),
-              child: Container(
-                height: 66,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(
-                  color: Ds.isObsidian ? const Color(0xB3121219) : Ds.bgRaised.withValues(alpha: Ds.isLight ? 0.92 : 0.82),
-                  borderRadius: BorderRadius.circular(Ds.r4),
-                  border: Border.all(color: Ds.hairline),
-                  boxShadow: Ds.lift,
+      body: navigationShell,
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(color: Ds.bgRaised, border: Border(top: BorderSide(color: Ds.hairline))),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 68,
+            child: Row(children: [
+              Expanded(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: chatUnread,
+                  builder: (context, n, _) => _Tab(
+                    label: 'Chat',
+                    active: i == 0,
+                    onTap: () => _go(0),
+                    badge: n,
+                    icon: (on) => Icon(on ? Icons.chat_rounded : Icons.chat_outlined, size: 23, color: on ? Ds.text : Ds.textSecondary),
+                  ),
                 ),
-                child: Row(children: [
-                  for (var i = 0; i < _tabs.length; i++)
-                    Expanded(child: _Tab(icon: _tabs[i].$1, activeIcon: _tabs[i].$2, label: _tabs[i].$3, active: navigationShell.currentIndex == i, onTap: () => _go(i))),
-                ]),
               ),
-            ),
+              Expanded(
+                child: _Tab(
+                  label: 'Studio',
+                  active: i == 1,
+                  onTap: () => _go(1),
+                  icon: (on) => Icon(on ? Icons.auto_awesome : Icons.auto_awesome_outlined, size: 23, color: on ? Ds.text : Ds.textSecondary),
+                ),
+              ),
+              Expanded(
+                child: _Tab(label: 'You', active: i == 2, onTap: () => _go(2), icon: (on) => _Me(active: on)),
+              ),
+            ]),
           ),
         ),
       ),
@@ -77,44 +64,80 @@ class ScaffoldWithNavBar extends StatelessWidget {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.icon, required this.activeIcon, required this.label, required this.active, required this.onTap});
-  final IconData icon;
-  final IconData activeIcon;
+  const _Tab({required this.icon, required this.label, required this.active, required this.onTap, this.badge = 0});
+  final Widget Function(bool active) icon;
   final String label;
   final bool active;
   final VoidCallback onTap;
+  final int badge;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
       selected: active,
-      label: label,
+      label: badge > 0 ? '$label, $badge unread' : label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          AnimatedContainer(
-            duration: Ds.calm,
-            curve: Ds.ease,
-            width: active ? 46 : 36,
-            height: 30,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(15),
-              color: active ? Ds.iris.withValues(alpha: 0.18) : Colors.transparent,
+          Stack(clipBehavior: Clip.none, children: [
+            // The active tab sits in a pill, like a messenger's bottom bar.
+            AnimatedContainer(
+              duration: Ds.quick,
+              curve: Ds.ease,
+              width: 60,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: active ? Ds.iris.withValues(alpha: Ds.isLight ? 0.16 : 0.24) : Colors.transparent),
+              child: icon(active),
             ),
-            child: active
-                ? ShaderMask(blendMode: BlendMode.srcIn, shaderCallback: (r) => Ds.aurora.createShader(r), child: Icon(activeIcon, size: 21, color: Colors.white))
-                : Icon(icon, size: 21, color: Ds.textTertiary),
-          ),
-          const SizedBox(height: 3),
-          AnimatedDefaultTextStyle(
-            duration: Ds.quick,
-            style: Ds.caption.copyWith(fontSize: 10.5, color: active ? Ds.text : Ds.textTertiary, fontWeight: active ? FontWeight.w600 : FontWeight.w500),
-            child: Text(label),
-          ),
+            if (badge > 0)
+              Positioned(
+                right: 6,
+                top: -3,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  constraints: const BoxConstraints(minWidth: 19),
+                  decoration: BoxDecoration(color: Ds.iris, borderRadius: BorderRadius.circular(10), border: Border.all(color: Ds.bgRaised, width: 2)),
+                  child: Text(badge > 99 ? '99+' : '$badge', textAlign: TextAlign.center, style: Ds.caption.copyWith(color: Ds.onAccent, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 4),
+          Text(label, style: Ds.caption.copyWith(fontSize: 12, color: active ? Ds.text : Ds.textSecondary, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
         ]),
       ),
     );
   }
+}
+
+/// The signed-in person's picture, small, for the You tab.
+class _Me extends StatelessWidget {
+  const _Me({required this.active});
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<AltUser?>(
+        valueListenable: altAccount.currentUser,
+        builder: (context, user, _) {
+          final picture = user?.avatarFor(AltPlatform.alter);
+          final url = picture == null ? null : media(picture);
+          final initial = Center(
+            child: Text((user?.displayName.isNotEmpty ?? false) ? user!.displayName[0].toUpperCase() : '·', style: Ds.caption.copyWith(color: Ds.text, fontWeight: FontWeight.w700)),
+          );
+          return Container(
+            width: 26,
+            height: 26,
+            padding: const EdgeInsets.all(1.5),
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: active ? Ds.text : Ds.textTertiary, width: 1.5)),
+            child: ClipOval(
+              child: ColoredBox(
+                color: Ds.glassStrong,
+                child: url == null ? initial : Image.network(url, fit: BoxFit.cover, width: 23, height: 23, errorBuilder: (_, __, ___) => initial),
+              ),
+            ),
+          );
+        },
+      );
 }

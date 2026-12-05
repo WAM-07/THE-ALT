@@ -109,7 +109,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     await ref.read(personaRepositoryProvider).savePersona(persona);
     currentAi.value = created;
     aiPhase.value = AiPhase.exists; // the router moves on to Home
-    if (mounted) context.go('/home');
+    if (mounted) context.go('/you');
   }
 
   @override

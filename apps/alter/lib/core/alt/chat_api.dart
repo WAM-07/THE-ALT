@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:alt_account/alt_account.dart';
+import 'package:flutter/foundation.dart';
 
 import 'ai_api.dart' show media;
 import 'alt_session.dart';
@@ -152,3 +153,18 @@ class ChatApi {
 }
 
 const chatApi = ChatApi();
+
+/// How many chats have unread messages: the badge on the Chat tab, kept current by the chat list, new message
+/// notifications and leaving a chat.
+final ValueNotifier<int> chatUnread = ValueNotifier<int>(0);
+
+/// Re-reads the chats for [chatUnread]; returns them for whoever asked.
+Future<List<ChatSummary>?> refreshChatUnread() async {
+  try {
+    final list = await chatApi.chats();
+    chatUnread.value = list.where((c) => c.unread > 0).length;
+    return list;
+  } catch (_) {
+    return null;
+  }
+}

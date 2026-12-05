@@ -32,7 +32,7 @@ class _YourAisScreenState extends State<YourAisScreen> {
     }
     try {
       await switchAi(ai.id);
-      if (mounted) context.go('/home');
+      if (mounted) context.go('/you');
     } on AltApiException catch (e) {
       if (mounted) toast(context, e.message);
     } catch (_) {

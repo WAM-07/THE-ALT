@@ -12,16 +12,14 @@ import '../../features/alt_chat/chats_screen.dart';
 import '../../features/ai_profile/screens/memories_screen.dart';
 import '../../features/ai_profile/screens/versions_screen.dart';
 import '../../features/auth/screens/auth_screen.dart';
-import '../../features/dataset/screens/dataset_screen.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
-import '../../features/persona_interface/screens/chat_screen.dart';
-import '../../features/persona_interface/screens/home_screen.dart';
 import '../../features/settings/screens/creator_panel_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
+import '../../features/studio/studio_screen.dart';
 import '../../features/training_manager/screens/readiness_screen.dart';
-import '../../features/training_manager/screens/training_screen.dart';
 import '../../features/your_ais/account_ai_screen.dart';
 import '../../features/your_ais/talk_screen.dart';
+import '../../features/you/you_screen.dart';
 import '../../features/your_ais/your_ais_screen.dart';
 import '../ui/ui.dart';
 import '../widgets/offline_screen.dart';
@@ -48,7 +46,8 @@ String? _guard(BuildContext context, GoRouterState state) {
       }
       return loc == '/onboarding' || loc == '/account' ? null : '/onboarding';
     case AiPhase.exists:
-      if (loc == '/auth' || loc == '/splash' || loc == '/' || loc == '/onboarding' || loc == '/offline') return '/home';
+      // ALTER opens on Chat, like a messenger (owner, 2026-12-05).
+      if (loc == '/auth' || loc == '/splash' || loc == '/' || loc == '/onboarding' || loc == '/offline') return '/chats';
       return null;
   }
 }
@@ -84,6 +83,13 @@ final goRouter = GoRouter(
       ),
     ),
     GoRoute(path: '/offline', builder: (context, state) => const OfflineScreen()),
+    // Where things used to be (links in notifications and older builds keep working).
+    GoRoute(path: '/home', redirect: (context, state) => '/you'),
+    GoRoute(path: '/chat', redirect: (context, state) => '/studio?tab=test'),
+    GoRoute(path: '/dataset', redirect: (context, state) => '/studio?tab=teach'),
+    GoRoute(path: '/training', redirect: (context, state) => '/studio?tab=train'),
+    // Settings, from the gear on You.
+    GoRoute(path: '/settings', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => const SettingsScreen()),
     // The personal AI's profile, memories and versions.
     GoRoute(
       path: '/ai',
@@ -117,9 +123,7 @@ final goRouter = GoRouter(
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) => ScaffoldWithNavBar(navigationShell: navigationShell),
       branches: [
-        StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (context, state) => const HomeScreen())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/chat', builder: (context, state) => const ChatScreen())]),
-        // ALT Chat (owner's request 2026-12-02): messages with people by username, with AI tagging.
+        // Chat: people (ALT Chat, with AI tagging), your AIs and the AIs you rent. ALTER opens here.
         StatefulShellBranch(routes: [
           GoRoute(
             path: '/chats',
@@ -127,9 +131,12 @@ final goRouter = GoRouter(
             routes: [GoRoute(path: ':id', parentNavigatorKey: _rootNavigatorKey, builder: (context, state) => ChatRoomScreen(chatId: state.pathParameters['id']!))],
           ),
         ]),
-        StatefulShellBranch(routes: [GoRoute(path: '/dataset', builder: (context, state) => const DatasetScreen())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/training', builder: (context, state) => const TrainingScreen())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/settings', builder: (context, state) => const SettingsScreen())]),
+        // Studio: test, teach and train your AI.
+        StatefulShellBranch(routes: [
+          GoRoute(path: '/studio', builder: (context, state) => StudioScreen(tab: StudioScreen.tabOf(state.uri.queryParameters['tab']))),
+        ]),
+        // You: your profile and your AI; Settings behind the gear.
+        StatefulShellBranch(routes: [GoRoute(path: '/you', builder: (context, state) => const YouScreen())]),
       ],
     ),
   ],

@@ -164,7 +164,7 @@ class _VersionsScreenState extends State<VersionsScreen> {
                     const SizedBox(height: 6),
                     const Text('Build your first version in Deploy once you have added data and chatted with your AI.', textAlign: TextAlign.center, style: ALTTypography.bodySmall),
                     const SizedBox(height: 12),
-                    FilledButton(onPressed: () => context.go('/training'), child: const Text('Go to Deploy')),
+                    FilledButton(onPressed: () => context.go('/studio?tab=train'), child: const Text('Go to Deploy')),
                   ]),
                 ),
               for (final v in versions ?? <AiVersionInfo>[])

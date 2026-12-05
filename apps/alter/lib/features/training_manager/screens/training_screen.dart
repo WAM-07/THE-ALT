@@ -168,14 +168,14 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
       case 'trained':
         return _train();
       case 'tested':
-        context.go('/chat');
+        context.go('/studio?tab=test');
       // Readiness and approval: compare its answers with yours, then approve or train again.
       case 'ready':
       case 'owner_confirmed':
         await context.push('/ai/readiness');
         await _reload();
       case 'persona_safe':
-        context.go('/chat');
+        context.go('/studio?tab=test');
         _toast('Adjust its personality so it passes the safety check, then rebuild.');
       default:
         _toast(c.label);
@@ -271,7 +271,6 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
           onRefresh: _reload,
           children: [
             PageHeader(
-              eyebrow: 'Identity',
               title: ai.verified ? 'Verified on-chain' : 'Give it an identity',
               subtitle: ai.verified
                   ? 'Its token proves this AI is yours, wherever it appears.'
