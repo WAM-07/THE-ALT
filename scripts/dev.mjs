@@ -73,6 +73,7 @@ let keepDemo = false;
 const dbName = demo ? 'alt_demo' : 'alt';
 if (demo) process.env.ADMIN_EMAILS = [process.env.ADMIN_EMAILS, DEMO_ADMIN_EMAIL].filter(Boolean).join(',');
 process.env.STORAGE_DIR ||= path.join(dataDir, 'uploads');
+process.env.APP_UPDATES_DIR ||= path.join(dataDir, 'app-updates');
 
 const ports = {
   gateway: Number(process.env.GATEWAY_PORT || 8080),

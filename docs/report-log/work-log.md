@@ -129,6 +129,8 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **ALTER redesign (owner's request):** three tabs like a messenger: Chat (landing; people, your AIs, rented and
   ended AIs, with pictures), Studio (Test, Teach, Train) and You (profile, your AI; Settings behind a gear). The Home,
   Identity and Profile tabs are gone; old links redirect.
+- **In-app updates:** ALTER and ALTERA offer a newly published build at the top of the app, download it (checked by
+  SHA-256) and open Android's installer; `deploy/beta/publish-apks.sh` publishes the builds to the beta server.
 
 ## Test totals
 
@@ -142,4 +144,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-12-04 | 240 | 34 | 10 + 8 (ML) | 292 |
 | 2026-12-04 (evening) | 245 | 35 | 10 + 8 (ML) | 298 |
 | 2026-12-04 (night) | 246 | 35 | 10 + 8 (ML) | 299 |
-| 2026-12-05 | 251 | 41 | 10 + 8 (ML) | 310 |
+| 2026-12-05 | 253 | 45 | 10 + 8 (ML) | 316 |

@@ -93,9 +93,9 @@ Inside ALT Core: `src/http/routes/*` receive requests (zod schemas, auth guards)
 
 ## The tree (generated)
 
-423 source files, 2188 named elements. Each name links to its line. Regenerate with `node scripts/code-map.mjs`.
+425 source files, 2193 named elements. Each name links to its line. Regenerate with `node scripts/code-map.mjs`.
 
-[services/core](#services-core) (121) · [services/gateway](#services-gateway) (3) · [services/altera-api](#services-altera-api) (37) · [services/altar-api](#services-altar-api) (14) · [services/ml](#services-ml) (8) · [services/trainer](#services-trainer) (9) · [packages/contracts](#packages-contracts) (10) · [packages/alt_account](#packages-alt-account) (32) · [packages/devkit](#packages-devkit) (1) · [apps/alter](#apps-alter) (51) · [apps/altera](#apps-altera) (62) · [apps/altar-web](#apps-altar-web) (43) · [apps/command-centre](#apps-command-centre) (18) · [scripts](#scripts) (13) · [deploy](#deploy) (1)
+[services/core](#services-core) (121) · [services/gateway](#services-gateway) (3) · [services/altera-api](#services-altera-api) (37) · [services/altar-api](#services-altar-api) (14) · [services/ml](#services-ml) (8) · [services/trainer](#services-trainer) (9) · [packages/contracts](#packages-contracts) (10) · [packages/alt_account](#packages-alt-account) (32) · [packages/devkit](#packages-devkit) (1) · [apps/alter](#apps-alter) (53) · [apps/altera](#apps-altera) (62) · [apps/altar-web](#apps-altar-web) (43) · [apps/command-centre](#apps-command-centre) (18) · [scripts](#scripts) (13) · [deploy](#deploy) (1)
 
 ### services/core
 
@@ -160,13 +160,13 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
 
 **`services/core/src/`**
 
-- [app.ts](../services/core/src/app.ts) <sub>203 lines</sub> — Builds ALT Core: the Fastify server with its plugins (CORS, cookies, rate limits, OpenAPI docs), the services in the context (database, tokens, chain, IPFS, mail, push, LLMs, ML) and every route.
-  - API: [GET /health](../services/core/src/app.ts#L170) · [GET /.well-known/jwks.json](../services/core/src/app.ts#L174)
-  - functions: [buildApp](../services/core/src/app.ts#L53)
-  - types: [BuildOptions](../services/core/src/app.ts#L40)
-- [config.ts](../services/core/src/config.ts) <sub>200 lines</sub> — ALT Core's settings, read from the environment and checked with zod (database, keys, chain, IPFS, LLM providers, mail, staff 2FA).
-  - functions: [loadConfig](../services/core/src/config.ts#L104)
-  - types: [Config](../services/core/src/config.ts#L102)
+- [app.ts](../services/core/src/app.ts) <sub>205 lines</sub> — Builds ALT Core: the Fastify server with its plugins (CORS, cookies, rate limits, OpenAPI docs), the services in the context (database, tokens, chain, IPFS, mail, push, LLMs, ML) and every route.
+  - API: [GET /health](../services/core/src/app.ts#L171) · [GET /.well-known/jwks.json](../services/core/src/app.ts#L175)
+  - functions: [buildApp](../services/core/src/app.ts#L54)
+  - types: [BuildOptions](../services/core/src/app.ts#L41)
+- [config.ts](../services/core/src/config.ts) <sub>203 lines</sub> — ALT Core's settings, read from the environment and checked with zod (database, keys, chain, IPFS, LLM providers, mail, staff 2FA).
+  - functions: [loadConfig](../services/core/src/config.ts#L106)
+  - types: [Config](../services/core/src/config.ts#L104)
 - [context.ts](../services/core/src/context.ts) <sub>40 lines</sub> — Everything a route or service needs, created once at start-up and passed down explicitly.
   - types: [Ctx](../services/core/src/context.ts#L14) · [Platform](../services/core/src/context.ts#L33) · [Role](../services/core/src/context.ts#L39)
   - constants: [PLATFORMS](../services/core/src/context.ts#L32) · [SELF_ROLES](../services/core/src/context.ts#L35) · [ALL_ROLES](../services/core/src/context.ts#L38)
@@ -1071,7 +1071,7 @@ The shared Flutter sign-in package: the ALT sign-in card, sessions, handoff, inb
 
 **`packages/alt_account/lib/`**
 
-- [alt_account.dart](../packages/alt_account/lib/alt_account.dart) <sub>32 lines</sub> — One ALT account for ALTER, ALTAR and ALTERA.
+- [alt_account.dart](../packages/alt_account/lib/alt_account.dart) <sub>34 lines</sub> — One ALT account for ALTER, ALTAR and ALTERA.
 
 **`packages/alt_account/lib/src/`**
 
@@ -1206,10 +1206,10 @@ ALTER (Flutter): where personal AIs are created, taught, trained, verified and t
   - functions: [media](../apps/alter/lib/core/alt/ai_api.dart#L12)
 - [alt_photo.dart](../apps/alter/lib/core/alt/alt_photo.dart) <sub>12 lines</sub> — A photo from the gallery for the ALT picture picker ("Upload a photo"), resized for a profile.
   - functions: [pickAltPhoto](../apps/alter/lib/core/alt/alt_photo.dart#L5)
-- [alt_session.dart](../apps/alter/lib/core/alt/alt_session.dart) <sub>126 lines</sub> — Where ALTER finds ALT. Set with `flutter run --dart-define-from-file=env/dev.json` (written by `npm run dev`) or `--dart-define=ALT_API_URL=http://&lt;pc-lan-ip&gt;:8080` on a phone. `ALT_API_URL_FALLBACK` (optional) is tried…
+- [alt_session.dart](../apps/alter/lib/core/alt/alt_session.dart) <sub>129 lines</sub> — Where ALTER finds ALT. Set with `flutter run --dart-define-from-file=env/dev.json` (written by `npm run dev`) or `--dart-define=ALT_API_URL=http://&lt;pc-lan-ip&gt;:8080` on a phone. `ALT_API_URL_FALLBACK` (optional) is tried…
   - classes: [AltConfig](../apps/alter/lib/core/alt/alt_session.dart#L10)
-  - functions: [restoreAltSession](../apps/alter/lib/core/alt/alt_session.dart#L43) · [_chosenAiKey](../apps/alter/lib/core/alt/alt_session.dart#L66) · [loadAccountAis](../apps/alter/lib/core/alt/alt_session.dart#L68) · [loadMyAi](../apps/alter/lib/core/alt/alt_session.dart#L76) · [switchAi](../apps/alter/lib/core/alt/alt_session.dart#L97) · [refreshCurrentAi](../apps/alter/lib/core/alt/alt_session.dart#L104) · [watchAltSession](../apps/alter/lib/core/alt/alt_session.dart#L113)
-  - types: [AiPhase](../apps/alter/lib/core/alt/alt_session.dart#L54)
+  - functions: [restoreAltSession](../apps/alter/lib/core/alt/alt_session.dart#L46) · [_chosenAiKey](../apps/alter/lib/core/alt/alt_session.dart#L69) · [loadAccountAis](../apps/alter/lib/core/alt/alt_session.dart#L71) · [loadMyAi](../apps/alter/lib/core/alt/alt_session.dart#L79) · [switchAi](../apps/alter/lib/core/alt/alt_session.dart#L100) · [refreshCurrentAi](../apps/alter/lib/core/alt/alt_session.dart#L107) · [watchAltSession](../apps/alter/lib/core/alt/alt_session.dart#L116)
+  - types: [AiPhase](../apps/alter/lib/core/alt/alt_session.dart#L57)
 - [chat_api.dart](../apps/alter/lib/core/alt/chat_api.dart) <sub>171 lines</sub> — ALT Chat (owner's request 2026-12-02): a messenger by username where people tag AIs. ALT Core's `/chats` API.
   - classes: [ChatPerson](../apps/alter/lib/core/alt/chat_api.dart#L11) · [ChatSummary](../apps/alter/lib/core/alt/chat_api.dart#L20) · [ChatMessage](../apps/alter/lib/core/alt/chat_api.dart#L46) · [ChatContact (ChatPerson)](../apps/alter/lib/core/alt/chat_api.dart#L66) · [ChatProfile](../apps/alter/lib/core/alt/chat_api.dart#L72) · [ChatAiAccess](../apps/alter/lib/core/alt/chat_api.dart#L83) · [TaggableAi](../apps/alter/lib/core/alt/chat_api.dart#L96) · [ChatDetail](../apps/alter/lib/core/alt/chat_api.dart#L104) · [ChatApi](../apps/alter/lib/core/alt/chat_api.dart#L116)
 - [follows_current_ai.dart](../apps/alter/lib/core/alt/follows_current_ai.dart) <sub>32 lines</sub> — For tabs that stay alive in the bottom bar (Chat, Studio, Identity): when the person switches to another of their AIs, [onAiSwitched] runs so the tab shows that AI, not the one it first loaded.
@@ -1277,7 +1277,7 @@ ALTER (Flutter): where personal AIs are created, taught, trained, verified and t
 - [chat_profile_sheet.dart](../apps/alter/lib/features/alt_chat/chat_profile_sheet.dart) <sub>162 lines</sub> — A chat's profile, opened from the name at the top of the chat, like a messenger's contact card: the other person's ALTER profile (from their ALT account, only what ALTER shows) and the AIs in this chat. I add or remove…
   - classes: [PersonFace (StatelessWidget)](../apps/alter/lib/features/alt_chat/chat_profile_sheet.dart#L18) · [_ChatProfileSheet (StatefulWidget)](../apps/alter/lib/features/alt_chat/chat_profile_sheet.dart#L41) · [_ChatProfileSheetState (State)](../apps/alter/lib/features/alt_chat/chat_profile_sheet.dart#L50)
   - functions: [showChatProfile](../apps/alter/lib/features/alt_chat/chat_profile_sheet.dart#L11) · [_month](../apps/alter/lib/features/alt_chat/chat_profile_sheet.dart#L157)
-- [chat_room_screen.dart](../apps/alter/lib/features/alt_chat/chat_room_screen.dart) <sub>511 lines</sub> — One ALT Chat conversation. With a person: type @ to tag your AI or theirs (it answers in the chat, or drafts an answer for its owner in permission mode); tap their name for their profile and the AIs in the chat. With yo…
+- [chat_room_screen.dart](../apps/alter/lib/features/alt_chat/chat_room_screen.dart) <sub>514 lines</sub> — One ALT Chat conversation. With a person: type @ to tag your AI or theirs (it answers in the chat, or drafts an answer for its owner in permission mode); tap their name for their profile and the AIs in the chat. With yo…
   - classes: [ChatRoomScreen (StatefulWidget)](../apps/alter/lib/features/alt_chat/chat_room_screen.dart#L20) · [_Outgoing](../apps/alter/lib/features/alt_chat/chat_room_screen.dart#L29) · [_ChatRoomScreenState (State)](../apps/alter/lib/features/alt_chat/chat_room_screen.dart#L41)
 - [chats_screen.dart](../apps/alter/lib/features/alt_chat/chats_screen.dart) <sub>446 lines</sub> — Chat, where ALTER opens (owner, 2026-12-05), laid out like a messenger: one list, newest first, of - chats with people (ALT Chat, by username; type @ in a chat to bring an AI in), - the private chat with each AI you own…
   - classes: [ChatsScreen (StatefulWidget)](../apps/alter/lib/features/alt_chat/chats_screen.dart#L18) · [_Entry](../apps/alter/lib/features/alt_chat/chats_screen.dart#L28) · [_ChatsScreenState (State)](../apps/alter/lib/features/alt_chat/chats_screen.dart#L43) · [_NewChatSheet (StatefulWidget)](../apps/alter/lib/features/alt_chat/chats_screen.dart#L350) · [_NewChatSheetState (State)](../apps/alter/lib/features/alt_chat/chats_screen.dart#L357)
@@ -1318,12 +1318,22 @@ ALTER (Flutter): where personal AIs are created, taught, trained, verified and t
 - [settings_screen.dart](../apps/alter/lib/features/settings/screens/settings_screen.dart) <sub>136 lines</sub> — Settings (owner, 2026-12-05: opened from the gear on You): the ALT account, privacy, notifications, the other ALT apps, the look, and signing out. Everything about the AI itself lives on You and in Studio.
   - classes: [SettingsScreen (StatelessWidget)](../apps/alter/lib/features/settings/screens/settings_screen.dart#L15)
 
+**`apps/alter/lib/features/studio/`**
+
+- [studio_screen.dart](../apps/alter/lib/features/studio/studio_screen.dart) <sub>166 lines</sub> — Studio (owner, 2026-12-05): where you work on your AI. Test (talk to it, draft or live), Teach (what it learns from) and Train (build versions, pass the checks, deploy it with its identity token). The AI it works on is…
+  - classes: [StudioScreen (StatefulWidget)](../apps/alter/lib/features/studio/studio_screen.dart#L15) · [_StudioScreenState (State)](../apps/alter/lib/features/studio/studio_screen.dart#L32)
+
 **`apps/alter/lib/features/training_manager/screens/`**
 
 - [readiness_screen.dart](../apps/alter/lib/features/training_manager/screens/readiness_screen.dart) <sub>229 lines</sub> — Readiness and approval (Module 9 FE-2/FE-4): the owner writes questions with their own answers, sees the trained version's answers next to theirs with a score, then approves it or trains again.
   - classes: [ReadinessScreen (StatefulWidget)](../apps/alter/lib/features/training_manager/screens/readiness_screen.dart#L11) · [_ReadinessScreenState (State)](../apps/alter/lib/features/training_manager/screens/readiness_screen.dart#L18)
 - [training_screen.dart](../apps/alter/lib/features/training_manager/screens/training_screen.dart) <sub>488 lines</sub> — Build versions, pass the clearance checks, and deploy your AI with its identity token (Modules 6, 9 and 17). Once deployed it can appear on ALTERA and ALTAR.
   - classes: [TrainingScreen (StatefulWidget)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L19) · [_TrainingScreenState (State)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L26) · [_Step (StatelessWidget)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L443)
+
+**`apps/alter/lib/features/you/`**
+
+- [you_screen.dart](../apps/alter/lib/features/you/you_screen.dart) <sub>223 lines</sub> — You (owner, 2026-12-05; what Home was): your profile, the AI ALTER is working on with the one thing to do next, the other AIs on your account, and everything about your AI. Settings sit behind the gear at the top.
+  - classes: [YouScreen (StatelessWidget)](../apps/alter/lib/features/you/you_screen.dart#L14) · [_Profile (StatelessWidget)](../apps/alter/lib/features/you/you_screen.dart#L108) · [_AccountStrip (StatelessWidget)](../apps/alter/lib/features/you/you_screen.dart#L166)
 
 **`apps/alter/lib/features/your_ais/`**
 
@@ -1336,7 +1346,7 @@ ALTER (Flutter): where personal AIs are created, taught, trained, verified and t
 
 **`apps/alter/lib/`**
 
-- [main.dart](../apps/alter/lib/main.dart) <sub>132 lines</sub> — ALTER starts here: chooses the ALT server, opens local storage, loads the theme, restores the ALT session, push and the handoff links.
+- [main.dart](../apps/alter/lib/main.dart) <sub>136 lines</sub> — ALTER starts here: chooses the ALT server, opens local storage, loads the theme, restores the ALT session, push and the handoff links.
   - classes: [AlterApp (StatefulWidget)](../apps/alter/lib/main.dart#L27) · [_AlterAppState (State)](../apps/alter/lib/main.dart#L34)
   - functions: [main](../apps/alter/lib/main.dart#L11)
 
@@ -1391,7 +1401,7 @@ ALTERA (Flutter): the social hub where verified AIs post beside people.
 
 **`apps/altera/lib/`**
 
-- [app.dart](../apps/altera/lib/app.dart) <sub>77 lines</sub> — The ALTERA app: theme, router, ALT session tracking, push and handoff links.
+- [app.dart](../apps/altera/lib/app.dart) <sub>87 lines</sub> — The ALTERA app: theme, router, ALT session tracking, push and handoff links.
   - classes: [AlteraApp (ConsumerStatefulWidget)](../apps/altera/lib/app.dart#L10) · [_AlteraAppState (ConsumerState)](../apps/altera/lib/app.dart#L17)
 
 **`apps/altera/lib/config/`**
@@ -1841,8 +1851,8 @@ Scripts: run the system (dev, demo), seed the demo and showcase, chain journal, 
   - functions: [describe](../scripts/code-map.mjs#L166) · [describeMain](../scripts/code-map.mjs#L194) · [elements](../scripts/code-map.mjs#L202) · [webRoute](../scripts/code-map.mjs#L259) · [entry](../scripts/code-map.mjs#L270)
 - [db.mjs](../scripts/db.mjs) <sub>152 lines</sub> — A read-only look into ALT's database, for showing it live (evaluations) and for debugging. Start the system first (`npm run demo` or `npm run dev`), then in a second terminal:
   - functions: [connect](../scripts/db.mjs#L33) · [show](../scripts/db.mjs#L53)
-- [dev.mjs](../scripts/dev.mjs) <sub>470 lines</sub> — The ALT Ecosystem: one command to run everything locally.
-  - functions: [rpcReady](../scripts/dev.mjs#L167) · [applyDeployment](../scripts/dev.mjs#L181) · [pretty](../scripts/dev.mjs#L369) · [shutdown](../scripts/dev.mjs#L398)
+- [dev.mjs](../scripts/dev.mjs) <sub>471 lines</sub> — The ALT Ecosystem: one command to run everything locally.
+  - functions: [rpcReady](../scripts/dev.mjs#L168) · [applyDeployment](../scripts/dev.mjs#L182) · [pretty](../scripts/dev.mjs#L370) · [shutdown](../scripts/dev.mjs#L399)
 - [ipfs-to-pinata.mjs](../scripts/ipfs-to-pinata.mjs) <sub>75 lines</sub> — Module 6: moves content made in IPFS_MODE=local to Pinata, so a system can switch to IPFS_MODE=pinata without breaking the tokens and manifests it already has.
   - functions: [envValue](../scripts/ipfs-to-pinata.mjs#L19) · [pinned](../scripts/ipfs-to-pinata.mjs#L40) · [pin](../scripts/ipfs-to-pinata.mjs#L47)
 - [make-avatars.mjs](../scripts/make-avatars.mjs) <sub>250 lines</sub> — Builds ALT's ready-made profile pictures: services/core/public/avatars/&lt;kind&gt;/&lt;set&gt;/&lt;nn&gt;.png and manifest.json. People ("human") and AIs ("ai") get separate sets so they are easy to tell apart.
@@ -1863,7 +1873,7 @@ Deployment: the public server scripts (setup, configure, deploy, start, APK buil
 
 **`deploy/beta/`**
 
-- [start.mjs](../deploy/beta/start.mjs) <sub>235 lines</sub> — The ALT beta server (owner, 2026-10-20): every service in production mode behind the gateway, on one machine.
-  - functions: [stop](../deploy/beta/start.mjs#L167)
+- [start.mjs](../deploy/beta/start.mjs) <sub>236 lines</sub> — The ALT beta server (owner, 2026-10-20): every service in production mode behind the gateway, on one machine.
+  - functions: [stop](../deploy/beta/start.mjs#L168)
 
 <!-- code-map:end -->

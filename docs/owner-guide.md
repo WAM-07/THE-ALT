@@ -220,6 +220,21 @@ ALT accounts (the email code arrives by Gmail) or use their demo account. The re
 the APKs or the beta password there. Before a showing, restore the clean backup if testing left a mess
 (`deploy/beta/README.md`, "Back up and restore").
 
+**Updating the team's apps (no more sending APKs):** since 5 Dec 2026 ALTER and ALTERA update themselves. After a
+change, in the repository on this PC:
+
+1. `powershell -ExecutionPolicy Bypass -File deployetauild-apks.ps1 -Url https://13-206-160-15.sslip.io`
+   (about 10 minutes; each build gets a new build number).
+2. `bash deploy/beta/publish-apks.sh "What changed, in one line"` (both apps; add `alter` or `altera` at the end
+   for only one).
+3. Everyone signed in on an older build sees "A new version of ALTER" at the top of the app the next time they open
+   it (or within 15 minutes): **Update** downloads it with a progress bar, **Install** opens Android's installer.
+   The first time, Android asks to allow ALTER (or ALTERA) to install apps: allow it, come back, tap Install again.
+
+Only builds from **this PC** can update the apps (Android accepts an update only with the same signing key: ALTER's
+is `~/.android/debug.keystore`, ALTERA's `apps/altera/android/key.properties`); keep both safe. Teammates need one
+last manual install of a build from 5 Dec 2026 or later (older builds have no updater).
+
 Your part from now on: **Stop** the server after a showing and **Start** it before the next ("Day to day" below), and
 look at Billing → Credits once a week. The steps below are how it was made, kept for a rebuild.
 

@@ -16,6 +16,7 @@ class AlteraApp extends ConsumerStatefulWidget {
 
 class _AlteraAppState extends ConsumerState<AlteraApp> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  late final AltUpdater _updater = AltUpdater(ref.read(authServiceProvider).alt, build: const int.fromEnvironment('ALT_BUILD'));
 
   @override
   void initState() {
@@ -45,6 +46,8 @@ class _AlteraAppState extends ConsumerState<AlteraApp> {
     AltKnownAccounts.instance.track(auth.alt);
     // Pushes while ALTERA is closed (only when built with Firebase): a message opens Messages, anything else
     // the notifications.
+    // New builds of ALTERA, offered at the top of the app (the build number comes from deploy/beta/build-apks.ps1).
+    _updater.start();
     AltPush(auth.alt).start(
       onOpen: (link) => ref.read(routerProvider).go(link != null && link.startsWith('altera://messages') ? '/messages' : '/notifications'),
     );
@@ -72,7 +75,11 @@ class _AlteraAppState extends ConsumerState<AlteraApp> {
       // Biometric unlock, when turned on in the Account Center; then ALT's policies, when there is one to agree to.
       builder: (context, child) => AltAppLockGate(
         client: ref.read(authServiceProvider).alt,
-        child: AltPolicyGate(client: ref.read(authServiceProvider).alt, child: child ?? const SizedBox.shrink()),
+        child: AltUpdateBanner(
+          updater: _updater,
+          appName: 'ALTERA',
+          child: AltPolicyGate(client: ref.read(authServiceProvider).alt, child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
   }

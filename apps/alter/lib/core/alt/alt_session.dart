@@ -37,6 +37,9 @@ final AltHandoff altHandoff = AltHandoff(altAccount);
 /// Push notifications for the ALT inbox while ALTER is closed (on once Firebase is set up).
 final AltPush altPush = AltPush(altAccount);
 
+/// New builds of ALTER, offered at the top of the app (the build number comes from `deploy/beta/build-apks.ps1`).
+final AltUpdater altUpdater = AltUpdater(altAccount, build: const int.fromEnvironment('ALT_BUILD'));
+
 /// Becomes true once the saved session has been restored (or found missing) at start-up.
 final ValueNotifier<bool> altSessionReady = ValueNotifier<bool>(false);
 

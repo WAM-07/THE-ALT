@@ -40,6 +40,7 @@ for (const [k, v] of Object.entries(loadDevSecrets(state))) if (blank(k)) proces
 if (blank('DATABASE_URL')) fail('DATABASE_URL is missing (see /etc/alt/beta.env).');
 if (blank('ALT_PUBLIC_URL')) fail('ALT_PUBLIC_URL is missing (see /etc/alt/beta.env).');
 process.env.STORAGE_DIR ||= path.join(state, 'uploads');
+process.env.APP_UPDATES_DIR ||= path.join(state, 'app-updates'); // the in-app updater's APKs (publish-apks.sh)
 // The demo story signs people up and reads their codes from the development mailbox, so it runs once in
 // development mode with every port on 127.0.0.1; the beta itself always runs in production mode.
 process.env.NODE_ENV = seed ? 'development' : 'production';

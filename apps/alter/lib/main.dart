@@ -80,6 +80,7 @@ class _AlterAppState extends State<AlterApp> {
     AltKnownAccounts.instance.track(altAccount);
     // Pushes while ALTER is closed (only when built with Firebase): tapping one opens what it is about (a chat, Studio…).
     altPush.start(onOpen: _openLink);
+    altUpdater.start();
     // "Continue with ALTER" in ALTERA: ask the person here, then sign ALTERA in.
     answerAltSignInRequests(
       altHandoff,
@@ -125,7 +126,10 @@ class _AlterAppState extends State<AlterApp> {
       themeMode: ThemeMode.dark,
       routerConfig: goRouter,
       // Biometric unlock, when turned on in the Account Center; then ALT's policies, when there is one to agree to.
-      builder: (context, child) => AltAppLockGate(client: altAccount, child: AltPolicyGate(client: altAccount, child: child ?? const SizedBox.shrink())),
+      builder: (context, child) => AltAppLockGate(
+        client: altAccount,
+        child: AltUpdateBanner(updater: altUpdater, appName: 'ALTER', child: AltPolicyGate(client: altAccount, child: child ?? const SizedBox.shrink())),
+      ),
     );
   }
 }

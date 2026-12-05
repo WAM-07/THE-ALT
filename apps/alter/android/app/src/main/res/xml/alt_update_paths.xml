@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The in-app updater's downloads (AltUpdater): <cache>/updates/ only. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

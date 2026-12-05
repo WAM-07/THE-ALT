@@ -20,6 +20,7 @@ import { PushSender } from './lib/push.js';
 import { notificationRoutes } from './http/routes/notifications.js';
 import { accountPageRoutes } from './http/routes/account-page.js';
 import { avatarRoutes } from './http/routes/avatars.js';
+import { appUpdateRoutes } from './http/routes/app-updates.js';
 import { walletRoutes } from './http/routes/wallet.js';
 import { caseRoutes } from './http/routes/cases.js';
 import { policyRoutes } from './http/routes/policies.js';
@@ -186,6 +187,7 @@ export async function buildApp(opts: BuildOptions) {
   await app.register(async (i) => chatRoutes(i, ctx));
   await app.register(async (i) => accountPageRoutes(i));
   await app.register(async (i) => avatarRoutes(i, ctx));
+  await app.register(async (i) => appUpdateRoutes(i, ctx));
   await app.register(async (i) => walletRoutes(i, ctx));
   await app.register(async (i) => conversationRoutes(i, ctx));
   await app.register(async (i) => caseRoutes(i, ctx));

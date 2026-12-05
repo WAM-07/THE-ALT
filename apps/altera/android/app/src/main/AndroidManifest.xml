@@ -2,6 +2,8 @@
 
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The in-app updater hands new builds to Android's installer (the person confirms each one). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
@@ -48,6 +50,16 @@
                 android:resource="@style/NormalTheme" />
         </activity>
 
+        <!-- The in-app updater: Android's installer reads the downloaded update through this. -->
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/alt_update_paths" />
+        </provider>
         <!-- Flutter embedding -->
         <meta-data
             android:name="flutterEmbedding"

@@ -34,6 +34,8 @@ const EnvSchema = z.object({
   ADMIN_EMAILS: z.string().optional(),
   CORS_ORIGINS: z.string().optional(),
   STORAGE_DIR: z.string().default('.data/uploads'),
+  // New builds of the Android apps for the in-app updater: <dir>/<app>/release.json and <app>.apk (deploy/beta/publish-apks.sh).
+  APP_UPDATES_DIR: z.string().optional(),
   RATE_LIMIT_ENABLED: z
     .enum(['true', 'false'])
     .default('true')
@@ -136,6 +138,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     adminEmails: list(e.ADMIN_EMAILS).map((s) => s.toLowerCase()),
     corsOrigins: list(e.CORS_ORIGINS),
     storageDir: e.STORAGE_DIR,
+    appUpdatesDir: e.APP_UPDATES_DIR || '.data/app-updates',
     rateLimitEnabled: e.RATE_LIMIT_ENABLED,
     staffRequire2fa: e.STAFF_REQUIRE_2FA ? e.STAFF_REQUIRE_2FA === 'true' : e.NODE_ENV === 'production',
     chain: chainOn

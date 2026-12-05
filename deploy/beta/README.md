@@ -12,7 +12,7 @@ On Oracle, ports 80 and 443 must also be opened in the subnet's security list (s
 | Database | the server's PostgreSQL (`alt_beta`) |
 | Blockchain | a private test chain (31337), saved block by block in `/var/lib/alt/chain.jsonl` and replayed on restart. Not a public network: nothing is on polygonscan. |
 | Test POL | every new account gets 100 test POL automatically (`STARTER_TEST_POL=100`); it has no value |
-| Files | `/var/lib/alt/uploads` |
+| Files | `/var/lib/alt/uploads`; the newest APKs for the in-app updater in `/var/lib/alt/app-updates` |
 | Email codes | Gmail SMTP (app password) |
 
 ## Files on the server
@@ -34,6 +34,7 @@ bash deploy/beta/deploy.sh --showcase  # then: the team and writer AIs (from .da
 bash deploy/beta/deploy.sh           # later: new code, restart (data and chain are kept)
 powershell -ExecutionPolicy Bypass -File deploy/beta/build-apks.ps1   # ALTER-beta.apk and ALTERA-beta.apk in deploy/beta/apk/:
 #   the server first, the laptop demo over USB (http://localhost:8080) if the server does not answer at start-up
+bash deploy/beta/publish-apks.sh "What changed"   # then: the apps offer the new build to everyone (in-app updater)
 
 # on the server
 journalctl -u alt-beta -f            # logs
