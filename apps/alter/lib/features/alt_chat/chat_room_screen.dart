@@ -331,7 +331,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
                     padding: const EdgeInsets.only(right: 8),
                     child: ActionChip(
                       avatar: Icon(o.ai ? Icons.auto_awesome_outlined : Icons.person_outline_rounded, size: 16, color: Ds.iris),
-                      label: Text('${o.name} · ${o.note}\n@${o.handle}', style: Ds.caption.copyWith(color: Ds.text)),
+                      label: Text('${o.name} · @${o.handle}', style: Ds.caption.copyWith(color: Ds.text)),
+                      tooltip: o.note,
                       onPressed: () => _tag(o.handle),
                     ),
                   ),
