@@ -202,8 +202,24 @@ name. Doing nothing is fine too: Groq is fast (1.8 s median) and every AI passed
 
 ### A7. A server: the AWS showcase machine (5 Dec 2026: a new AWS account, for about a month)
 **✅ Done 5 Dec 2026: ALT is live at https://13-206-160-15.sslip.io** (Elastic IP 13.206.160.15). The apps for it are
-`deploy/beta/apk/ALTER-beta.apk` and `ALTERA-beta.apk` (install over the USB ones; to go back to the laptop demo,
-install the `-usb` ones again). Demo accounts sign in with your beta demo password (`BETA_DEMO_PASSWORD` in `.env.beta`).
+`deploy/beta/apk/ALTER-beta.apk` and `ALTERA-beta.apk`: **one build for both** (5 Dec). When an app starts it tries the
+server first; if the server does not answer, it uses the laptop demo over USB (laptop running `npm run demo`, phone
+plugged in, `adb reverse tcp:8080 tcp:8080`). The two are separate: different accounts, AIs and sign-ins (each kept
+apart on the phone), and the app decides only when it starts, so close and reopen it to switch. The `-usb` APKs are no
+longer needed.
+
+**Accounts on the server** (all with your beta demo password, `BETA_DEMO_PASSWORD` in `.env.beta`; the laptop demo
+uses "demo pass 123"): `wamiq@demo.alt` (Wamiq's ALT, token #1, and Study Buddy), `soban@demo.alt`, `tayyab@demo.alt`
+(the team's AIs), `library@demo.alt` (The Bard, Miss Austen, 221B, Wilde Wit, Shaheen), `ayesha@`, `bilal@`,
+`zainab@`, `omar@`, `sara@demo.alt` (creators of the other AIs), `hamza@demo.alt` (a buyer, no AI), `admin@demo.alt`
+(admin). The Command Centre on the server needs 2FA for staff: sign in to ALTER as `admin@demo.alt`, open the ALT
+account settings and turn on two-factor sign-in with an authenticator app, then use `/command`.
+
+**Sharing with the team:** send the two APKs and the link privately (WhatsApp, Drive). Teammates can create their own
+ALT accounts (the email code arrives by Gmail) or use their demo account. The repository is public, so don't publish
+the APKs or the beta password there. Before a showing, restore the clean backup if testing left a mess
+(`deploy/beta/README.md`, "Back up and restore").
+
 Your part from now on: **Stop** the server after a showing and **Start** it before the next ("Day to day" below), and
 look at Billing → Credits once a week. The steps below are how it was made, kept for a rebuild.
 

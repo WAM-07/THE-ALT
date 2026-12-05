@@ -32,7 +32,8 @@ bash deploy/beta/configure.sh        # writes /etc/alt/beta.env on the server fr
 bash deploy/beta/deploy.sh --seed    # first time: code, builds, the demo story, start
 bash deploy/beta/deploy.sh --showcase  # then: the team and writer AIs (from .data/showcase)
 bash deploy/beta/deploy.sh           # later: new code, restart (data and chain are kept)
-powershell -ExecutionPolicy Bypass -File deploy/beta/build-apks.ps1   # ALTER-beta.apk and ALTERA-beta.apk in deploy/beta/apk/
+powershell -ExecutionPolicy Bypass -File deploy/beta/build-apks.ps1   # ALTER-beta.apk and ALTERA-beta.apk in deploy/beta/apk/:
+#   the server first, the laptop demo over USB (http://localhost:8080) if the server does not answer at start-up
 
 # on the server
 journalctl -u alt-beta -f            # logs
