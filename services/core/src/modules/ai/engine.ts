@@ -8,6 +8,7 @@ import { buildSystemPrompt, parsePersona, temperatureFor, type Channel } from '.
 import { approvedMemories, consentState, datasetTexts, loadVersion, type AiRow, type VersionRow } from './repo.js';
 import { aiInboxFor } from './ai-messages.js';
 import { retrieveSemantic } from './semantic.js';
+import { chatVoice } from './chat-export.js';
 
 export interface RespondInput {
   ai: AiRow;
@@ -114,7 +115,9 @@ export async function respond(ctx: Ctx, input: RespondInput): Promise<RespondRes
     ownerName: ownerRows[0]?.display_name ?? 'their owner',
     persona,
     memories: memories.map((m) => m.content),
-    knowledge: await retrieveSemantic(ctx, docs, lastUser),
+    // Chat exports teach how the owner texts (voice examples, emojis), never facts to quote.
+    knowledge: await retrieveSemantic(ctx, docs.filter((d) => d.kind !== 'chat_export'), lastUser),
+    voice: chatVoice(docs.filter((d) => d.kind === 'chat_export').map((d) => d.text)),
     channel: input.channel,
     // The owner talking to their own AI: it knows what other people's AIs told it (AI-to-AI, Module 14).
     aiInbox: input.channel === 'alter_chat' && input.callerUserId === ai.owner_id ? await aiInboxFor(ctx.db, ai.id, ai.owner_id) : undefined,

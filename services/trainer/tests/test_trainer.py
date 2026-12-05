@@ -54,6 +54,14 @@ class DatasetTests(unittest.TestCase):
         self.assertIn("You are Tutor", system_prompt(DATA))
         self.assertIn("You are an AI, not a human.", system_prompt(DATA))
 
+    def test_an_exported_chat_teaches_replies_in_the_owners_voice_with_their_emojis(self):
+        data = {"ai": {"name": "Tayyab AI"}, "chats": [{"title": "WhatsApp chat with Harris", "messages": ["We are same bro 😂", "Walaikum Salaam\nAlhamdulillah Fine", "  "]}]}
+        ex = build_examples(data)
+        self.assertEqual(len(ex), 2)
+        replies = sorted(e[-1]["content"] for e in ex)
+        self.assertEqual(replies, ["Walaikum Salaam\nAlhamdulillah Fine", "We are same bro 😂"])
+        self.assertTrue(all(e[1]["role"] == "user" and "notes" not in e[1]["content"] for e in ex))
+
     def test_passages_stay_within_size(self):
         text = ("word " * 500).strip()
         parts = passages(text, 200)

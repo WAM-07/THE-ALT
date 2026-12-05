@@ -8,6 +8,7 @@ import { notify } from '../../lib/notify.js';
 import { countEvalItems, requestEvaluation } from './evaluation.js';
 import { currentSnapshot, writeVersion, type VersionSnapshot } from './lifecycle.js';
 import { parsePersona } from './persona.js';
+import { chatMessages } from './chat-export.js';
 import { approvedMemories, assertMutable, consentState, datasetTexts, loadAi, requireConsent } from './repo.js';
 import { writingSamples } from './style.js';
 
@@ -300,18 +301,21 @@ export async function exportTrainingData(ctx: Ctx, jobId: string, trainer: strin
   if (!ai) throw new AppError(404, 'NOT_FOUND', 'AI not found.');
   // The owner's own writing (their messages in test chats and "communication style" items) is what
   // teaches the adapter to sound like them; the documents and memories teach it what they know.
-  const [documents, memories, samples] = await Promise.all([
+  const [items, memories, samples] = await Promise.all([
     datasetTexts(ctx, ctx.db, job.ai_id, job.dataset_ids),
     approvedMemories(ctx.db, job.ai_id, job.memory_ids),
     writingSamples(ctx, ai),
   ]);
+  // Chat exports (only the owner's own messages) teach replies in their voice; documents teach what they know.
+  const documents = items.filter((d) => d.kind !== 'chat_export');
+  const chats = items.filter((d) => d.kind === 'chat_export').map((d) => ({ title: d.title, messages: chatMessages(d.text) }));
   await tx(ctx.db, (client) =>
     audit(client, {
       action: 'training.data_exported',
       actorService: trainer,
       entityType: 'ai',
       entityId: job.ai_id,
-      data: { trainingJobId: job.id, documents: documents.length, memories: memories.length, samples: samples.length },
+      data: { trainingJobId: job.id, documents: documents.length, chats: chats.length, memories: memories.length, samples: samples.length },
     }),
   );
   return {
@@ -321,6 +325,7 @@ export async function exportTrainingData(ctx: Ctx, jobId: string, trainer: strin
     persona: parsePersona(job.persona_config),
     ai: { name: ai.name, handle: ai.handle },
     documents: documents.map((d) => ({ title: d.title, text: d.text })),
+    chats,
     memories: memories.map((m) => m.content),
     samples,
   };

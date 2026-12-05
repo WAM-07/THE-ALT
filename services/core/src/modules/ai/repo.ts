@@ -162,17 +162,20 @@ export async function datasetTexts(ctx: Ctx, q: Q, aiId: string, ids?: string[])
       ORDER BY created_at`,
     [aiId, ids ?? null],
   );
-  const out: { id: string; title: string; text: string }[] = [];
+  const out: { id: string; title: string; kind: string; text: string }[] = [];
   for (const r of rows) {
     try {
-      const text = r.kind === 'text' ? (await readDatasetFile(ctx, r.id)).toString('utf8') : await readDatasetText(ctx, r.id);
-      out.push({ id: r.id, title: r.title, text });
+      const text = isTextKind(r.kind) ? (await readDatasetFile(ctx, r.id)).toString('utf8') : await readDatasetText(ctx, r.id);
+      out.push({ id: r.id, title: r.title, kind: r.kind, text });
     } catch {
       // A missing file must not break the AI; the item is simply skipped.
     }
   }
   return out;
 }
+
+/** Items whose file is itself the text (written notes, text files and chat exports), not a document to read. */
+export const isTextKind = (kind: string) => kind === 'text' || kind === 'chat_export';
 
 /** Text pulled out of a document at upload (PDF), or null when there is none to read. */
 export async function extractDocumentText(bytes: Buffer, mimeType: string | null): Promise<string | null> {

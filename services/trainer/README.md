@@ -50,6 +50,10 @@ card in 4-bit). Change it with `TRAINER_BASE_MODEL`.
 
 Times on an RTX 3070 (estimates): a few hundred examples take 5–20 minutes.
 
+What a training learns from (`dataset.py`): the owner's writing samples, their documents (passages, and dialogue
+found in plays or prose), approved memories, and **exported chats** (`chats`: only the owner's own WhatsApp messages,
+read on the phone; each becomes a reply in their voice, emojis kept; up to `TRAINER_MAX_CHAT_MESSAGES`, 1,200, per chat).
+
 ## The trainer PC for the beta server (owner, 5 Dec 2026)
 
 The RTX 3070 PC trains everyone's AIs on the beta server whenever it is on. People who press **Train** in ALTER

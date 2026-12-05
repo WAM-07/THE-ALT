@@ -2,6 +2,8 @@
 
 What the adapter should learn:
   - how the owner writes   -> their own messages and "communication style" items (`samples`)
+  - how the owner texts     -> their own messages from exported chats (`chats`, e.g. WhatsApp: only the owner's
+                               side, emojis kept as they are); each message becomes a reply in their voice
   - what the owner knows   -> their documents (`documents`), in passages
   - what is true about them -> their approved memories (`memories`)
   - how they converse       -> dialogue found in their documents: speeches in a play ("HAMLET." on its own
@@ -23,11 +25,20 @@ VOICE_PROMPTS = [
     "Tell me something you would say.",
     "Write a short message, in your style.",
 ]
+CHAT_PROMPTS = [
+    "Text me back.",
+    "What would you reply?",
+    "Reply the way you usually text.",
+    "Send a message, like you would to a friend.",
+    "Say something, like on WhatsApp.",
+]
 MEMORY_PROMPTS = ["What do you know about me?", "Tell me something about yourself.", "What should I remember about you?"]
 MAX_EXAMPLES = int(os.environ.get("TRAINER_MAX_EXAMPLES", "2000"))
 # Dialogue pairs per document, and how long each side may be (characters).
 MAX_DIALOGUE_PER_DOC = int(os.environ.get("TRAINER_MAX_DIALOGUE_PER_DOC", "600"))
 DIALOGUE_MIN, DIALOGUE_MAX = 20, 700
+# Messages per exported chat (a long chat has thousands; they are sampled from all through it).
+MAX_CHAT_MESSAGES = int(os.environ.get("TRAINER_MAX_CHAT_MESSAGES", "1200"))
 
 SPEAKER = re.compile(r"^([A-Z][A-Z .'\-]{0,40})\.\s*$")
 STAGE = re.compile(r"\[_?[^\]]*_?\]")
@@ -127,6 +138,12 @@ def build_examples(data: dict, seed: int = 7) -> list[list[dict]]:
     for sample in data.get("samples") or []:
         if sample and sample.strip():
             examples.append([system, {"role": "user", "content": rnd.choice(VOICE_PROMPTS)}, {"role": "assistant", "content": sample.strip()}])
+    for chat in data.get("chats") or []:
+        messages = [m.strip() for m in chat.get("messages") or [] if m and m.strip()]
+        if len(messages) > MAX_CHAT_MESSAGES:
+            messages = rnd.sample(messages, MAX_CHAT_MESSAGES)
+        for m in messages:
+            examples.append([system, {"role": "user", "content": rnd.choice(CHAT_PROMPTS)}, {"role": "assistant", "content": m}])
     for doc in data.get("documents") or []:
         title = (doc.get("title") or "your notes").strip()
         pairs = dialogue_pairs(doc.get("text") or "")

@@ -132,8 +132,8 @@ class _VersionsScreenState extends State<VersionsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final ai = currentAi.value;
     final versions = _versions;
-    // Only the newest version can be published, and only once the AI has its identity token.
-    final publishable = ai != null && ai.verified && versions != null && versions.isNotEmpty && !versions.first.published ? versions.first : null;
+    // Only a trained version newer than the one on-chain can be published, and only once the AI has its identity token.
+    final publishable = ai != null && ai.verified && versions != null ? versions.takeWhile((v) => !v.published).where((v) => v.trained).firstOrNull : null;
     return GradientBackground(
       baseColor: isDark ? ALTColors.darkBgPage : ALTColors.lightBgPage,
       layers: isDark ? ALTGradients.alterDark : ALTGradients.alterLight,
@@ -200,7 +200,9 @@ class _VersionsScreenState extends State<VersionsScreen> {
                         if (publishable?.id == v.id)
                           FilledButton(onPressed: _busy ? null : () => _publish(ai!, v), child: Text('Publish v${v.version}')),
                       ]),
-                      if (!v.published && ai != null && !ai.verified && v.id == versions!.first.id)
+                      if (!v.published && !v.trained)
+                        Text('Not trained: a snapshot to test. Only a trained version can go on-chain (Studio › Train).', style: ALTTypography.bodySmall)
+                      else if (!v.published && ai != null && !ai.verified && v.id == versions!.first.id)
                         Text('Deploy your AI to record this version with its identity token.', style: ALTTypography.bodySmall),
                     ]),
                   ),

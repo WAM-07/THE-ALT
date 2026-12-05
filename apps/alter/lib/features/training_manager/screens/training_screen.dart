@@ -97,7 +97,7 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
 
   Future<void> _build() => _run('Building a new version…', () async {
         final v = await aiApi.buildVersion(_ai!.id);
-        _toast('Version ${v.version} built and pinned to IPFS');
+        _toast('Version ${v.version} built (not trained). Its fingerprint is on IPFS; nothing is on-chain yet.');
       });
 
   /// Starts a training. A real one waits its turn for ALT's trainer (the card shows the place in the queue); a
@@ -341,7 +341,9 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
       builder: (context, ai, _) {
         if (ai == null) return const AltPage(children: [Loading()]);
         final latest = _versions.isEmpty ? null : _versions.first;
-        final unpublished = _versions.where((v) => !v.published).toList();
+        // Only a trained version can go on-chain; a built one is a snapshot to test.
+        final unpublished = _versions.takeWhile((v) => !v.published).where((v) => v.trained).toList();
+        final trainedOnce = _versions.any((v) => v.trained);
         return AltPage(
           onRefresh: _reload,
           children: [
@@ -353,6 +355,27 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
             ),
             AiIdentityCard(ai: ai),
             if (_training != null) ...[const SizedBox(height: 14), _trainingCard(_training!)],
+            if (_training == null && !_busy && ai.status != 'minting') ...[
+              const SizedBox(height: 14),
+              Glass(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    IconBadge(Icons.model_training_rounded, color: Ds.mint),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(trainedOnce ? 'Train again' : 'Train ${ai.name}', style: Ds.headline)),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(
+                    trainedOnce
+                        ? 'Added something in Teach since? Training again makes a new trained version.'
+                        : 'Learns your voice and what you know from everything included in Teach. Only a trained version can be deployed or published.',
+                    style: Ds.callout,
+                  ),
+                  const SizedBox(height: 14),
+                  Btn('Train now', icon: Icons.bolt_rounded, expand: true, onTap: _train),
+                ]),
+              ),
+            ],
             if (_busy) ...[
               const SizedBox(height: 14),
               Glass(
@@ -426,7 +449,7 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
             const SizedBox(height: 14),
             Btn('Build a new version', icon: Icons.add_rounded, kind: BtnKind.secondary, expand: true, onTap: _busy || ai.status == 'minting' ? null : _build),
             const SizedBox(height: 8),
-            Text('Freezes its personality, the knowledge you included and the memories you approved.', textAlign: TextAlign.center, style: Ds.caption.copyWith(color: Ds.textTertiary)),
+            Text('A quick snapshot to test, not trained: freezes its personality, what you included and the memories you approved.', textAlign: TextAlign.center, style: Ds.caption.copyWith(color: Ds.textTertiary)),
           ],
         );
       },

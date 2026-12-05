@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Ctx } from '../../context.js';
+import { chatMessages, voiceExamples } from './chat-export.js';
 import { chunk, consentState, datasetTexts, type AiRow } from './repo.js';
 
 /**
@@ -107,7 +108,9 @@ export async function writingSamples(ctx: Ctx, ai: AiRow) {
     [ai.id],
   );
   const items = styleItems.length ? await datasetTexts(ctx, ctx.db, ai.id, styleItems.map((r) => r.id)) : [];
-  return [...items.flatMap((d) => chunk(d.text, 400, 0)), ...rows.map((r) => r.content)].slice(0, 40);
+  // A chat export gives messages from all through the chat, not its first pages.
+  const fromItems = items.flatMap((d) => (d.kind === 'chat_export' ? voiceExamples(chatMessages(d.text).filter((m) => m.length >= 20), 30) : chunk(d.text, 400, 0)));
+  return [...fromItems, ...rows.map((r) => r.content)].slice(0, 40);
 }
 
 const cache = new Map<string, { key: string; profile: StyleProfile }>();

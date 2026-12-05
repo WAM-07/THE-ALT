@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:alt_account/alt_account.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,7 +11,9 @@ import '../../../core/alt/alt_session.dart';
 import '../../../core/alt/follows_current_ai.dart';
 import '../../../core/theme/ds.dart';
 import '../../../shared/ui/ui.dart';
+import '../whatsapp_chat.dart';
 import 'add_text_screen.dart';
+import 'whatsapp_import_screen.dart';
 
 /// Studio: everything your AI learns from (Module 8). Every item needs your consent, can be read
 /// back, excluded from training, or deleted for good. Files are encrypted on the server.
@@ -68,7 +73,7 @@ class _DatasetScreenState extends State<DatasetScreen> with FollowsCurrentAi {
     final added = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(builder: (_) => AddTextScreen(aiId: _ai!.id)));
     if (added == true) {
       _reload();
-      if (mounted) toast(context, 'Added. It goes into your next version.');
+      if (mounted) toast(context, 'Added. Your AI uses it now; train it to learn it for good.');
     }
   }
 
@@ -102,6 +107,25 @@ class _DatasetScreenState extends State<DatasetScreen> with FollowsCurrentAi {
     }
   }
 
+  /// A WhatsApp export, read on this phone: the owner picks which sender they are and only their messages are sent.
+  Future<void> _importWhatsApp() async {
+    final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['txt'], withData: true);
+    final file = picked?.files.single;
+    if (file == null || file.bytes == null) return;
+    final chat = await compute(_readWhatsApp, file.bytes!);
+    if (!mounted) return;
+    if (chat == null) {
+      toast(context, 'That is not a WhatsApp chat export. In WhatsApp: open the chat, ⋮ › More › Export chat › Without media.');
+      return;
+    }
+    final added = await Navigator.of(context, rootNavigator: true).push<int>(
+      MaterialPageRoute(builder: (_) => WhatsAppImportScreen(aiId: _ai!.id, chat: chat, fileName: file.name)),
+    );
+    if (added == null) return;
+    _reload();
+    if (mounted) toast(context, 'Added ${added == 1 ? 'one reply' : '$added replies'} of yours. Train your AI to learn how you text.');
+  }
+
   void _showAddSheet() {
     showModalBottomSheet(
       context: context,
@@ -122,6 +146,16 @@ class _DatasetScreenState extends State<DatasetScreen> with FollowsCurrentAi {
                 onTap: () {
                   Navigator.pop(ctx);
                   _addText();
+                },
+              ),
+              ListRow(
+                icon: Icons.chat_outlined,
+                color: Ds.mint,
+                title: 'WhatsApp chat',
+                subtitle: 'Exported chat (.txt): only your messages, emojis too',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _importWhatsApp();
                 },
               ),
               ListRow(
@@ -275,7 +309,7 @@ class _DatasetScreenState extends State<DatasetScreen> with FollowsCurrentAi {
                   ),
                 ),
               ]),
-            SectionLabel('Knowledge', action: consented ? 'Add' : null, onAction: _showAddSheet),
+            const SectionLabel('Knowledge'),
             if (_error != null)
               EmptyState(icon: Icons.cloud_off_rounded, title: 'Couldn’t load your knowledge', body: _error, action: Btn('Try again', onTap: _reload, kind: BtnKind.secondary, compact: true))
             else if (items == null)
@@ -308,6 +342,19 @@ class _DatasetScreenState extends State<DatasetScreen> with FollowsCurrentAi {
                     onTap: () => _openItem(item),
                   ),
               ]),
+            if (consented && items != null && items.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Glass(
+                tint: Ds.mint,
+                child: Row(children: [
+                  IconBadge(Icons.model_training_rounded, color: Ds.mint, size: 36),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text('Your AI already uses what is included here. Train it to learn it for good.', style: Ds.callout.copyWith(color: Ds.text))),
+                  const SizedBox(width: 8),
+                  Btn('Train', compact: true, onTap: () => context.go('/studio?tab=train')),
+                ]),
+              ),
+            ],
             if (consented && items != null) ...[
               const SectionLabel('Ideas'),
               Glass(
@@ -367,3 +414,6 @@ class _Tile extends StatelessWidget {
         ]),
       );
 }
+
+/// Runs off the main thread: a long chat has tens of thousands of lines.
+WhatsAppChat? _readWhatsApp(Uint8List bytes) => WhatsAppChat.parse(utf8.decode(bytes, allowMalformed: true));

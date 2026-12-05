@@ -299,6 +299,10 @@ class AiApi {
   Future<void> addText(String id, String title, String text, String category) =>
       _call('POST', '/ais/$id/datasets', body: {'title': title, 'text': text, 'category': category});
 
+  /// A WhatsApp chat read on the phone: only the owner's own messages (whatsapp_chat.dart).
+  Future<void> addChatExport(String id, {required String title, required List<String> messages}) =>
+      _call('POST', '/ais/$id/datasets/chat', body: {'source': 'whatsapp', 'title': title, 'messages': messages});
+
   Future<void> uploadFile(String id, {required List<int> bytes, required String fileName, required String mimeType, String? title}) async {
     final token = await altAccount.accessToken();
     final req = http.MultipartRequest('POST', Uri.parse('${altAccount.coreUrl}/ais/$id/datasets/upload'))

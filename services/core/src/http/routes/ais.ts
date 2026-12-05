@@ -21,6 +21,7 @@ import { consentRecord, consentRecordPdf, versionDiff } from '../../modules/ai/r
 import { aiThread, aiThreads, discardDraft, draftAiMessage, sendAiMessage, setAiMessagesOpen } from '../../modules/ai/ai-messages.js';
 import { addEvalItem, deleteEvalItem, evalItems, evaluationOut, latestEvaluation, requestEvaluation, setVerdict } from '../../modules/ai/evaluation.js';
 import { checkSafety } from '../../modules/ai/moderation.js';
+import { CHAT_MAX_CHARS, CHAT_MAX_MESSAGES, chatExportText } from '../../modules/ai/chat-export.js';
 import { indexItems, searchAis } from '../../modules/ai/semantic.js';
 import { describe as describeStyle, profileFor, STYLE_CHARS, STYLE_MIN_SAMPLES, styleFeatures, styleMatch, styleScore } from '../../modules/ai/style.js';
 import { CHANNELS, PersonaConfig, parsePersona, personaFromOnboarding } from '../../modules/ai/persona.js';
@@ -34,6 +35,7 @@ import {
   extractDocumentText,
   loadAi,
   readDatasetFile,
+  isTextKind,
   readDatasetText,
   removeDatasetFile,
   requireConsent,
@@ -427,7 +429,8 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
       return res;
     });
     const text = item.isText ? item.bytes.toString('utf8') : extracted;
-    if (text) void indexItems(ctx, [{ id, title: item.title, text }]);
+    // A chat export is how the owner texts, not notes to look things up in: it is not indexed (chat-export.ts).
+    if (text && item.kind !== 'chat_export') void indexItems(ctx, [{ id, title: item.title, text }]);
     return datasetOut(rows[0]);
   }
 
@@ -457,6 +460,43 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
         mimeType: 'text/plain',
         bytes: Buffer.from(req.body.text, 'utf8'),
         category: req.body.category,
+        isText: true,
+      });
+      return reply.status(201).send(item);
+    },
+  );
+
+  r.post(
+    '/ais/:id/datasets/chat',
+    {
+      preHandler: authed,
+      // A long chat can hold thousands of messages.
+      bodyLimit: 8 * 1024 * 1024,
+      schema: {
+        tags: ['datasets'],
+        summary: 'Add your own messages from an exported chat (WhatsApp), read on the phone: only your messages are sent',
+        params: AiId,
+        body: z.object({
+          source: z.literal('whatsapp'),
+          title: z.string().trim().min(1).max(120),
+          messages: z.array(z.string().max(5000)).min(1).max(CHAT_MAX_MESSAGES),
+        }),
+      },
+    },
+    async (req, reply) => {
+      const ai = await requireOwnedAi(ctx.db, req.auth!.userId, req.params.id);
+      assertMutable(ai);
+      await requireConsent(ctx.db, ai.id, 'persona_training');
+      const text = chatExportText(req.body.messages);
+      if (!text) throw badRequest('CHAT_EMPTY', 'There are no messages of yours to add.');
+      if (text.length > CHAT_MAX_CHARS) throw badRequest('CHAT_TOO_LARGE', 'That chat is too long. Export a shorter one, or split it.');
+      const item = await addDataset(req.auth!.userId, ai, {
+        kind: 'chat_export',
+        title: req.body.title,
+        fileName: null,
+        mimeType: 'text/plain',
+        bytes: Buffer.from(text, 'utf8'),
+        category: 'communication_style',
         isText: true,
       });
       return reply.status(201).send(item);
@@ -506,7 +546,7 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
       const ai = await requireOwnedAi(ctx.db, req.auth!.userId, req.params.id);
       const { rows } = await ctx.db.query('SELECT mime_type, file_name, kind, text_chars FROM core.datasets WHERE id = $1 AND ai_id = $2 AND owner_id = $3 AND deleted_at IS NULL', [req.params.datasetId, ai.id, req.auth!.userId]);
       if (!rows[0]) throw notFound('Item');
-      if (req.query.as === 'text' && rows[0].kind !== 'text') {
+      if (req.query.as === 'text' && !isTextKind(rows[0].kind)) {
         if (!rows[0].text_chars) throw notFound('Text');
         reply.header('cache-control', 'private, no-store').type('text/plain; charset=utf-8');
         return reply.send(await readDatasetText(ctx, req.params.datasetId));

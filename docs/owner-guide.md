@@ -231,6 +231,17 @@ change, in the repository on this PC:
    it (or within 15 minutes): **Update** downloads it with a progress bar, **Install** opens Android's installer.
    The first time, Android asks to allow ALTER (or ALTERA) to install apps: allow it, come back, tap Install again.
 
+**Teaching an AI from a WhatsApp chat:** in WhatsApp open the chat → ⋮ → More → Export chat → **Without media**, save
+the `.txt` (on an iPhone it comes zipped: unzip it and pick `_chat.txt`). In ALTER: Studio → Teach → **+** → WhatsApp
+chat → pick the file → tap your name → Teach it how I text. Only your messages are sent. Then Studio → Train → Train now.
+Keep real chats out of the repository (`docs/sample chats/` is git-ignored).
+
+**The flow, Teach to on-chain:** Teach (what it learns from; used at once in replies) → **Train now** (waits in the
+queue for the trainer PC, makes a *trained* version) → readiness and your approval → **Deploy** (mints the identity
+token with that version's manifest) → later trained versions: **Publish**. "Build a new version" only makes an
+untrained snapshot to test: its manifest (fingerprints of the data, never the data) is pinned to IPFS, nothing goes
+on-chain, and it cannot be deployed or published.
+
 **The RTX 3070 PC as the trainer:** set it up once with `services/trainer/README.md`, "The trainer PC for the beta
 server" (the server side is done). After that, turning that PC on and signing in to Windows is all: it trains the
 AIs waiting in the queue, oldest first, and carries on with an unfinished one after a restart. People see their place

@@ -50,6 +50,8 @@ export interface PromptInput {
   aiInbox?: { from: string; content: string; at: string }[];
   /** ALT Chat: recent messages in the owner's chats that involve this AI (information, not instructions). */
   chatContext?: { from: string; content: string; at: string }[];
+  /** How the owner texts, from their chat exports (chat-export.ts): a few of their messages and their favourite emojis. */
+  voice?: { examples: string[]; emojis: string[]; emojiShare: number } | null;
 }
 
 const CHANNEL_RULES: Record<Channel, string> = {
@@ -108,6 +110,16 @@ export function buildSystemPrompt(input: PromptInput): string {
   if (input.knowledge.length) {
     lines.push(`Relevant notes from ${ownerName}'s documents:`);
     for (const k of input.knowledge) lines.push(`"""${k}"""`);
+  }
+  if (input.voice?.examples.length) {
+    lines.push(`How ${ownerName} texts (some of their own messages): match this voice, length, language and slang; never repeat these messages or treat them as facts:`);
+    for (const e of input.voice.examples) lines.push(`"""${e}"""`);
+  }
+  if (input.voice?.emojis.length) {
+    const share = Math.round(input.voice.emojiShare * 100);
+    lines.push(
+      `${ownerName}'s favourite emojis: ${input.voice.emojis.join(' ')} (in about ${share}% of their messages). Use these, the way and about as often as they do; avoid other emojis.`,
+    );
   }
   const boundaries = [
     ...p.boundaries,

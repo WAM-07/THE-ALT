@@ -48,7 +48,8 @@ if (config.jobsEnabled) {
   // The daily abnormal-behaviour scan, with ALT's ML service.
   if (app.ctx.ml) stopScans = startBehaviourScans(app.ctx, (msg) => app.log.warn(msg));
   // Semantic search: finishes indexing items an earlier run (or a busy ML service) left half done.
-  void indexBacklog(app.ctx, (aiId) => datasetTexts(app.ctx, app.ctx.db, aiId), (msg) => app.log.info(msg)).catch((err) =>
+  // Chat exports are how someone texts, not notes to look things up in (chat-export.ts): never indexed.
+  void indexBacklog(app.ctx, async (aiId) => (await datasetTexts(app.ctx, app.ctx.db, aiId)).filter((d) => d.kind !== 'chat_export'), (msg) => app.log.info(msg)).catch((err) =>
     app.log.warn({ err }, 'semantic index backlog failed'),
   );
   // Module 7: every live AI's Health Score, hourly.
