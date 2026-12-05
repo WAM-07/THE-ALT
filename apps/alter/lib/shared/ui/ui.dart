@@ -111,8 +111,9 @@ class AltPage extends StatelessWidget {
   }
 }
 
-/// App bar for pushed screens: a round glass back button and a quiet title.
-PreferredSizeWidget topBar(BuildContext context, {String? title, List<Widget> actions = const [], PreferredSizeWidget? bottom}) => AppBar(
+/// App bar for pushed screens: a round glass back button and a quiet title ([titleWidget] replaces it, e.g. a
+/// tappable name and picture).
+PreferredSizeWidget topBar(BuildContext context, {String? title, Widget? titleWidget, List<Widget> actions = const [], PreferredSizeWidget? bottom}) => AppBar(
       automaticallyImplyLeading: false,
       leadingWidth: 64,
       leading: Navigator.of(context).canPop()
@@ -121,7 +122,7 @@ PreferredSizeWidget topBar(BuildContext context, {String? title, List<Widget> ac
               child: Center(child: RoundIconButton(icon: Icons.arrow_back_ios_new_rounded, tooltip: 'Back', onTap: () => Navigator.of(context).maybePop())),
             )
           : null,
-      title: title == null ? null : Text(title),
+      title: titleWidget ?? (title == null ? null : Text(title)),
       actions: [...actions, const SizedBox(width: 12)],
       bottom: bottom,
     );

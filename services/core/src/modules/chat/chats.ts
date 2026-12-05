@@ -62,14 +62,19 @@ type Person = { id: string; handle: string; name: string; avatarUrl: string | nu
 type AiCard = { id: string; handle: string; name: string; avatarUrl: string | null; ownerId: string; verified: boolean; chatMode: ChatMode };
 
 const BLOCKED = () => new AppError(422, 'CONTENT_BLOCKED', 'That message broke ALT’s content rules and was not sent.');
+const notInChat = (ai: string, with_?: string) =>
+  new AppError(409, 'AI_NOT_IN_CHAT', `${ai} is not in your chat${with_ ? ` with ${with_}` : ''}. Add it from the chat’s profile (tap the name at the top).`);
 
 /** `@handle` tokens in a message, lower-cased, without trailing dots. */
 export const handlesIn = (text: string) =>
   [...new Set([...text.matchAll(HANDLE)].map((m) => m[1]!.replace(/\.+$/, '').toLowerCase()))].filter((h) => h.length >= 3);
 
+/** People as ALTER shows them: their ALTER picture when they chose one, else the picture of their ALT account. */
 async function people(q: Q, ids: string[]) {
   const { rows } = await q.query<{ id: string; handle: string; display_name: string; avatar_url: string | null }>(
-    'SELECT id, handle, display_name, avatar_url FROM core.users WHERE id = ANY($1)',
+    `SELECT u.id, u.handle, u.display_name, COALESCE(pa.avatar_url, u.avatar_url) AS avatar_url
+       FROM core.users u LEFT JOIN core.platform_avatars pa ON pa.user_id = u.id AND pa.platform = 'alter'
+      WHERE u.id = ANY($1)`,
     [[...new Set(ids)]],
   );
   return new Map<string, Person>(rows.map((r) => [r.id, { id: r.id, handle: r.handle, name: r.display_name, avatarUrl: r.avatar_url }]));
@@ -98,7 +103,41 @@ async function loadChat(q: Q, userId: string, chatId: string) {
 
 const otherOf = (chat: ChatRow, userId: string) => (chat.user_a === userId ? chat.user_b : chat.user_a);
 
-function messageOut(m: MessageRow, me: string, users: Map<string, Person>, ais: Map<string, AiCard>) {
+/**
+ * Ticks on my own sent messages, like a messenger: `sent` (ALT has it), `delivered` (the other person's app fetched it),
+ * `read` (the other person opened the chat; their AI reading it does not count). Null for other people's messages and
+ * drafts; in the private chat with my AI there is nobody else, so only `sent`.
+ */
+type Receipt = 'sent' | 'delivered' | 'read' | null;
+type Seen = Map<string, { readAt: Date | null; fetchedAt: Date | null } | null>;
+
+/** For each chat of these messages: when the other person last read it and last fetched their chats. */
+async function seenBy(q: Q, me: string, rows: MessageRow[]): Promise<Seen> {
+  const chatIds = [...new Set(rows.filter((m) => m.author_user_id === me).map((m) => m.chat_id))];
+  if (!chatIds.length) return new Map();
+  const { rows: found } = await q.query<{ id: string; kind: string; read_at: Date | null; fetched_at: Date | null }>(
+    `SELECT c.id, c.kind, r.last_read_at AS read_at, f.fetched_at
+       FROM core.alt_chats c
+       LEFT JOIN core.alt_chat_reads r ON r.chat_id = c.id AND c.kind = 'direct' AND r.user_id = CASE WHEN c.user_a = $2 THEN c.user_b ELSE c.user_a END
+       LEFT JOIN core.alt_chat_fetches f ON c.kind = 'direct' AND f.user_id = CASE WHEN c.user_a = $2 THEN c.user_b ELSE c.user_a END
+      WHERE c.id = ANY($1)`,
+    [chatIds, me],
+  );
+  return new Map(found.map((c) => [c.id, c.kind === 'direct' ? { readAt: c.read_at, fetchedAt: c.fetched_at } : null]));
+}
+
+function receiptOf(m: MessageRow, me: string, seen: Seen): Receipt {
+  if (m.author_user_id !== me || m.status !== 'sent') return null;
+  const other = seen.get(m.chat_id);
+  // The private chat with my AI: my own instructions are sent; what the AI writes back has no ticks.
+  if (!other) return m.author_ai_id ? null : 'sent';
+  const at = (m.sent_at ?? m.created_at).getTime();
+  if (other.readAt && other.readAt.getTime() >= at) return 'read';
+  if (other.fetchedAt && other.fetchedAt.getTime() >= at) return 'delivered';
+  return 'sent';
+}
+
+function messageOut(m: MessageRow, me: string, users: Map<string, Person>, ais: Map<string, AiCard>, seen: Seen = new Map()) {
   const ai = m.author_ai_id ? ais.get(m.author_ai_id) : undefined;
   return {
     id: m.id,
@@ -110,14 +149,38 @@ function messageOut(m: MessageRow, me: string, users: Map<string, Person>, ais: 
     mentions: m.mentions,
     origin: m.origin,
     status: m.status,
+    receipt: receiptOf(m, me, seen),
     replyTo: m.reply_to,
     createdAt: m.created_at.toISOString(),
   };
 }
 
 async function messagesOut(q: Q, me: string, rows: MessageRow[]) {
-  const [users, ais] = await Promise.all([people(q, rows.map((m) => m.author_user_id)), aiCards(q, rows.flatMap((m) => (m.author_ai_id ? [m.author_ai_id] : [])))]);
-  return rows.map((m) => messageOut(m, me, users, ais));
+  const [users, ais, seen] = await Promise.all([
+    people(q, rows.map((m) => m.author_user_id)),
+    aiCards(q, rows.flatMap((m) => (m.author_ai_id ? [m.author_ai_id] : []))),
+    seenBy(q, me, rows),
+  ]);
+  return rows.map((m) => messageOut(m, me, users, ais, seen));
+}
+
+/** This person's app fetched their chats now: what was sent to them is delivered. */
+async function fetched(q: Q, userId: string) {
+  await q.query(
+    `INSERT INTO core.alt_chat_fetches (user_id, fetched_at) VALUES ($1, now()) ON CONFLICT (user_id) DO UPDATE SET fetched_at = now()`,
+    [userId],
+  );
+}
+
+/** Whether this AI takes part in this chat: its owner may take it out of any chat with someone (default: in). */
+async function aiInChat(q: Q, chatId: string, aiId: string) {
+  const { rows } = await q.query<{ in_chat: boolean }>('SELECT in_chat FROM core.alt_chat_ais WHERE chat_id = $1 AND ai_id = $2', [chatId, aiId]);
+  return rows[0]?.in_chat ?? true;
+}
+
+async function aisOutOf(q: Q, chatIds: string[]) {
+  const { rows } = await q.query<{ chat_id: string; ai_id: string }>('SELECT chat_id, ai_id FROM core.alt_chat_ais WHERE chat_id = ANY($1) AND NOT in_chat', [chatIds]);
+  return new Set(rows.map((r) => `${r.chat_id}/${r.ai_id}`));
 }
 
 async function insertMessage(client: pg.PoolClient, m: { chatId: string; authorUserId: string; authorAiId?: string | null; content: string; mentions?: Mention[]; origin: MessageRow['origin']; status?: MessageRow['status']; replyTo?: string | null }) {
@@ -175,6 +238,7 @@ export async function listChats(ctx: Ctx, userId: string) {
       ORDER BY c.last_message_at DESC LIMIT 200`,
     [userId],
   );
+  await fetched(ctx.db, userId);
   const [users, ais] = await Promise.all([
     people(ctx.db, rows.flatMap((c) => [c.user_a, c.user_b ?? c.user_a])),
     aiCards(ctx.db, rows.flatMap((c) => [c.ai_id, c.last_ai].filter((x): x is string => !!x))),
@@ -201,13 +265,16 @@ export async function chatDetail(ctx: Ctx, userId: string, chatId: string) {
     [chat.id, userId],
   );
   await markRead(ctx.db, chat.id, userId);
+  await fetched(ctx.db, userId);
   const members = [chat.user_a, chat.user_b].filter((x): x is string => !!x);
   const users = await people(ctx.db, members);
-  // AIs that can be tagged here: the verified AIs of the people in the chat.
-  const { rows: taggable } = await ctx.db.query<AiRow>(
+  // AIs that can be tagged here: the verified AIs of the people in the chat that their owners have not taken out of it.
+  const { rows: verified } = await ctx.db.query<AiRow>(
     `SELECT * FROM core.personal_ais WHERE owner_id = ANY($1) AND deleted_at IS NULL AND status = 'verified' ORDER BY created_at`,
     [members],
   );
+  const out = await aisOutOf(ctx.db, [chat.id]);
+  const taggable = chat.kind === 'direct' ? verified.filter((a) => !out.has(`${chat.id}/${a.id}`)) : verified;
   const ai = chat.ai_id ? await loadAi(ctx.db, chat.ai_id) : undefined;
   return {
     id: chat.id,
@@ -215,8 +282,86 @@ export async function chatDetail(ctx: Ctx, userId: string, chatId: string) {
     with: chat.kind === 'direct' ? (users.get(otherOf(chat, userId)!) ?? null) : null,
     ai: ai ? strip(aiCardOf(ai)) : null,
     taggable: taggable.map((a) => ({ id: a.id, handle: a.handle, name: a.name, avatarUrl: a.avatar_url, mine: a.owner_id === userId, chatMode: a.chat_mode })),
+    // The private chat with my AI: the people I chat with, and their AIs that are in our chat, to tag after @.
+    contacts: chat.kind === 'assistant' ? await contactsOf(ctx.db, userId) : [],
     messages: await messagesOut(ctx.db, userId, rows),
   };
+}
+
+/** The people this person chats with (most recent first), each with their verified AIs that are in that chat. */
+async function contactsOf(q: Q, userId: string) {
+  const { rows: chats } = await q.query<ChatRow>(
+    `SELECT * FROM core.alt_chats WHERE kind = 'direct' AND (user_a = $1 OR user_b = $1) ORDER BY last_message_at DESC LIMIT 50`,
+    [userId],
+  );
+  const others = chats.map((c) => otherOf(c, userId)!);
+  const [users, out, { rows: ais }] = await Promise.all([
+    people(q, others),
+    aisOutOf(q, chats.map((c) => c.id)),
+    q.query<AiRow>(`SELECT * FROM core.personal_ais WHERE owner_id = ANY($1) AND deleted_at IS NULL AND status = 'verified' ORDER BY created_at`, [others]),
+  ]);
+  return chats.flatMap((c) => {
+    const person = users.get(otherOf(c, userId)!);
+    if (!person) return [];
+    const theirs = ais.filter((a) => a.owner_id === person.id && !out.has(`${c.id}/${a.id}`));
+    return [{ ...person, ais: theirs.map((a) => ({ id: a.id, handle: a.handle, name: a.name, avatarUrl: a.avatar_url })) }];
+  });
+}
+
+/**
+ * A chat's profile, opened from its title: the other person's ALTER profile (only what ALTER shows: name, username,
+ * picture, bio, since when) and the AIs in this chat. I choose for my AIs; theirs I can only see.
+ */
+export async function chatProfile(ctx: Ctx, userId: string, chatId: string) {
+  const chat = await loadChat(ctx.db, userId, chatId);
+  if (chat.kind !== 'direct') throw new AppError(400, 'NOT_A_DIRECT_CHAT', 'Only a chat with someone has a profile.');
+  const otherId = otherOf(chat, userId)!;
+  const [users, { rows: u }, { rows: ais }, out] = await Promise.all([
+    people(ctx.db, [otherId]),
+    ctx.db.query<{ bio: string | null; created_at: Date; on_alter: Date | null }>(
+      `SELECT u.bio, u.created_at, m.joined_at AS on_alter FROM core.users u
+         LEFT JOIN core.platform_memberships m ON m.user_id = u.id AND m.platform = 'alter' WHERE u.id = $1`,
+      [otherId],
+    ),
+    // Mine (all, so I can see which still need verifying); theirs only once verified, like everywhere else on ALT.
+    ctx.db.query<AiRow>(
+      `SELECT * FROM core.personal_ais WHERE deleted_at IS NULL AND (owner_id = $1 OR (owner_id = $2 AND status = 'verified')) ORDER BY owner_id = $1 DESC, created_at`,
+      [userId, otherId],
+    ),
+    aisOutOf(ctx.db, [chat.id]),
+  ]);
+  const person = users.get(otherId)!;
+  return {
+    chatId: chat.id,
+    person: { ...person, bio: u[0]?.bio ?? null, memberSince: u[0]!.created_at.toISOString(), onAlterSince: u[0]?.on_alter?.toISOString() ?? null },
+    ais: ais.map((a) => ({
+      id: a.id,
+      handle: a.handle,
+      name: a.name,
+      avatarUrl: a.avatar_url,
+      mine: a.owner_id === userId,
+      verified: a.status === 'verified',
+      chatMode: a.chat_mode,
+      inChat: !out.has(`${chat.id}/${a.id}`),
+    })),
+  };
+}
+
+/** Adds one of my AIs to a chat with someone, or takes it out. Only the AI's owner can; the other person sees it. */
+export async function setAiInChat(ctx: Ctx, userId: string, chatId: string, aiId: string, inChat: boolean, ip: string | null) {
+  const chat = await loadChat(ctx.db, userId, chatId);
+  if (chat.kind !== 'direct') throw new AppError(400, 'NOT_A_DIRECT_CHAT', 'Your AI is always in your private chat with it.');
+  const ai = await loadAi(ctx.db, aiId);
+  if (!ai || ai.owner_id !== userId) throw notFound('AI');
+  return tx(ctx.db, async (client) => {
+    await client.query(
+      `INSERT INTO core.alt_chat_ais (chat_id, ai_id, in_chat) VALUES ($1, $2, $3)
+       ON CONFLICT (chat_id, ai_id) DO UPDATE SET in_chat = EXCLUDED.in_chat, updated_at = now()`,
+      [chat.id, ai.id, inChat],
+    );
+    await audit(client, { action: 'chat.ai_access_changed', actorUserId: userId, entityType: 'ai', entityId: ai.id, ip, data: { chatId: chat.id, inChat } });
+    return { inChat };
+  });
 }
 
 // ── Opening chats ──────────────────────────────────────────────────────────
@@ -305,6 +450,7 @@ function labelFor(m: MessageRow, users: Map<string, Person>, ais: Map<string, Ai
  */
 async function answerTag(ctx: Ctx, chat: ChatRow, ai: AiRow, trigger: MessageRow, taggerId: string, ip: string | null): Promise<ReturnType<typeof messageOut> | string> {
   if (ai.status !== 'verified') return `${ai.name} is not verified yet, so it cannot answer in chats.`;
+  if (chat.kind === 'direct' && !(await aiInChat(ctx.db, chat.id, ai.id))) return `${ai.name} is not in this chat, so it did not answer.`;
   if ((await aiWroteToday(ctx.db, ai.id)) >= MAX_AI_CHAT_PER_DAY) return `${ai.name} has reached today’s limit of ${MAX_AI_CHAT_PER_DAY} chat messages.`;
 
   const { rows: history } = await ctx.db.query<MessageRow>(
@@ -461,6 +607,21 @@ async function relay(ctx: Ctx, userId: string, chat: ChatRow, ai: AiRow, content
   const status = ai.chat_mode === 'auto' ? 'sent' : 'draft';
 
   // One message per recipient, written before anything is saved, so a refusal for one sends nothing at all.
+  // Each person's chat with me, and who is in it: my AI must be (I may have taken it out); their AI only joins in when
+  // they left it in (otherwise the message still goes to them).
+  const notices: string[] = [];
+  const rooms = new Map<string, ChatRow>();
+  for (const target of targets) {
+    const them = users.get(target.userId)!;
+    const direct = await directChat(ctx.db, userId, target.userId);
+    rooms.set(target.userId, await loadChat(ctx.db, userId, direct.id));
+    if (!(await aiInChat(ctx.db, direct.id, ai.id))) throw notInChat(ai.name, them.name);
+    if (target.ai && !(await aiInChat(ctx.db, direct.id, target.ai.id))) {
+      notices.push(`${them.name} has not added ${target.ai.name} to your chat, so the message goes to ${them.name} only.`);
+      target.ai = undefined;
+    }
+  }
+
   const drafts: { target: RelayTarget; them: Person; text: string; mentions: Mention[]; directRow: ChatRow }[] = [];
   for (const target of targets) {
     const them = users.get(target.userId)!;
@@ -483,8 +644,7 @@ async function relay(ctx: Ctx, userId: string, chat: ChatRow, ai: AiRow, content
     let text = reply.text.trim();
     if (target.ai && !text.toLowerCase().includes(`@${target.ai.handle.toLowerCase()}`)) text = `@${target.ai.handle} ${text}`;
     const mentions: Mention[] = [{ kind: 'user', id: them.id, handle: them.handle }, ...(target.ai ? [{ kind: 'ai' as const, id: target.ai.id, handle: target.ai.handle }] : [])];
-    const direct = await directChat(ctx.db, userId, target.userId);
-    drafts.push({ target, them, text, mentions, directRow: await loadChat(ctx.db, userId, direct.id) });
+    drafts.push({ target, them, text, mentions, directRow: rooms.get(target.userId)! });
   }
 
   const { command, sent, notes } = await tx(ctx.db, async (client) => {
@@ -513,7 +673,6 @@ async function relay(ctx: Ctx, userId: string, chat: ChatRow, ai: AiRow, content
   });
 
   const replies = await messagesOut(ctx.db, userId, notes);
-  const notices: string[] = [];
   // One hop: each AI named in the instruction answers the relayed message (in its own chat mode).
   if (status === 'sent') {
     for (const [i, d] of drafts.entries()) {
@@ -544,6 +703,7 @@ export async function sendChatDraft(ctx: Ctx, userId: string, messageId: string,
     const chat = await loadChat(client, userId, m.chat_id);
     const ai = await loadAi(client, m.author_ai_id!);
     if (!ai || ai.owner_id !== userId || ai.status !== 'verified') throw forbidden('NOT_YOUR_AI', 'This AI is no longer yours or no longer verified.');
+    if (!(await aiInChat(client, chat.id, ai.id))) throw notInChat(ai.name);
     const { rows: done } = await client.query<MessageRow>(
       `UPDATE core.alt_chat_messages SET status = 'sent', sent_at = now(), created_at = now(), content = COALESCE($2, content) WHERE id = $1 RETURNING *`,
       [m.id, content?.trim() || null],

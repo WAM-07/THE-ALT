@@ -192,6 +192,80 @@ describe('ALT Chat', () => {
     expect(tooMany.json().error.code).toBe('TOO_MANY_RECIPIENTS');
   });
 
+  it('ticks: sent, delivered once their app fetches it, read only when the person opens the chat (not their AI)', async () => {
+    const [me, mate] = [await signUp(t), await signUp(t)];
+    const theirs = await verifiedAi(mate.accessToken, 'Reader', 'Status: on track.');
+    await call('PUT', `/ais/${theirs.id}/chat-mode`, mate.accessToken, { mode: 'auto' });
+    const { id } = (await call('POST', '/chats', me.accessToken, { handle: mate.handle })).json();
+    const receipt = async () => (await call('GET', `/chats/${id}`, me.accessToken)).json().messages[0].receipt;
+
+    const sent = (await call('POST', `/chats/${id}/messages`, me.accessToken, { content: `@${theirs.handle} how is it going?` })).json();
+    expect(sent.message.receipt).toBe('sent');
+    // Their AI answered (auto), but that is not the person reading it.
+    expect(sent.replies[0]).toMatchObject({ origin: 'tag', receipt: null, fromMe: false });
+    expect(await receipt()).toBe('sent');
+    await call('GET', '/chats', mate.accessToken);
+    expect(await receipt()).toBe('delivered');
+    await call('GET', `/chats/${id}`, mate.accessToken);
+    expect(await receipt()).toBe('read');
+
+    // In the private chat with my AI there is nobody else: my instructions are only "sent"; the AI's notes have no ticks.
+    const mine = await verifiedAi(me.accessToken, 'Self');
+    const cmd = (await call('POST', '/chats', me.accessToken, { aiId: mine.id })).json();
+    const told = (await call('POST', `/chats/${cmd.id}/messages`, me.accessToken, { content: 'Plan my day' })).json();
+    expect([told.message.receipt, told.replies[0].receipt]).toEqual(['sent', null]);
+  });
+
+  it('a chat’s profile shows the other person’s ALTER profile and the AIs in the chat; each person adds or removes only their own', async () => {
+    const [me, mate] = [await signUp(t), await signUp(t)];
+    const mine = await verifiedAi(me.accessToken, 'Mine', 'Me: likes tea.');
+    const theirs = await verifiedAi(mate.accessToken, 'Theirs', 'Project: ALTAR is 90% done.');
+    await call('PUT', `/ais/${mine.id}/chat-mode`, me.accessToken, { mode: 'auto' });
+    await call('PUT', `/ais/${theirs.id}/chat-mode`, mate.accessToken, { mode: 'auto' });
+    await t.app.ctx.db.query('UPDATE core.users SET bio = $2 WHERE handle = $1', [mate.handle, 'Builds ALTAR.']);
+    const { id } = (await call('POST', '/chats', me.accessToken, { handle: mate.handle })).json();
+
+    // Only what ALTER shows: no email or other account details.
+    const profile = (await call('GET', `/chats/${id}/profile`, me.accessToken)).json();
+    expect(profile.person).toMatchObject({ handle: mate.handle, bio: 'Builds ALTAR.', memberSince: expect.any(String) });
+    expect(JSON.stringify(profile)).not.toContain(mate.email);
+    expect(profile.person.onAlterSince).toEqual(expect.any(String));
+    expect(profile.ais.map((a: { id: string; mine: boolean; inChat: boolean }) => [a.id, a.mine, a.inChat])).toEqual([
+      [mine.id, true, true],
+      [theirs.id, false, true],
+    ]);
+
+    // I take my AI out of this chat. They see it, cannot change it, and cannot tag it here.
+    expect((await call('PUT', `/chats/${id}/ais/${mine.id}`, me.accessToken, { inChat: false })).json()).toEqual({ inChat: false });
+    expect((await call('PUT', `/chats/${id}/ais/${mine.id}`, mate.accessToken, { inChat: true })).statusCode).toBe(404);
+    expect((await call('GET', `/chats/${id}/profile`, mate.accessToken)).json().ais.find((a: { id: string }) => a.id === mine.id)).toMatchObject({ mine: false, inChat: false });
+    expect((await call('GET', `/chats/${id}`, mate.accessToken)).json().taggable.map((a: { id: string }) => a.id)).toEqual([theirs.id]);
+    const tagged = (await call('POST', `/chats/${id}/messages`, mate.accessToken, { content: `@${mine.handle} does he like tea?` })).json();
+    expect(tagged.replies).toEqual([]);
+    expect(tagged.notices).toEqual([`${mine.name} is not in this chat, so it did not answer.`]);
+    const { rows: audits } = await t.app.ctx.db.query(`SELECT data FROM core.audit_log WHERE action = 'chat.ai_access_changed' AND entity_id = $1`, [mine.id]);
+    expect(audits[0].data).toMatchObject({ chatId: id, inChat: false });
+
+    // Nor can my AI write to them for me until I add it back.
+    const cmd = (await call('POST', '/chats', me.accessToken, { aiId: mine.id })).json();
+    expect((await call('POST', `/chats/${cmd.id}/messages`, me.accessToken, { content: `ask @${mate.handle} for an update` })).json().error.code).toBe('AI_NOT_IN_CHAT');
+    await call('PUT', `/chats/${id}/ais/${mine.id}`, me.accessToken, { inChat: true });
+
+    // They took their AI out: my message still reaches them, but their AI does not answer it.
+    await call('PUT', `/chats/${id}/ais/${theirs.id}`, mate.accessToken, { inChat: false });
+    const relayed = (await call('POST', `/chats/${cmd.id}/messages`, me.accessToken, { content: `ask @${theirs.handle} for an update` })).json();
+    const name = profile.person.name;
+    expect(relayed.notices).toEqual([`${name} has not added ${theirs.name} to your chat, so the message goes to ${name} only.`]);
+    const thread = (await call('GET', `/chats/${id}`, mate.accessToken)).json().messages;
+    expect(thread.at(-1)).toMatchObject({ origin: 'relay', author: { ai: { id: mine.id } } });
+
+    // My private chat suggests the people I chat with and their AIs that are in our chat.
+    const contacts = (await call('GET', `/chats/${cmd.id}`, me.accessToken)).json().contacts;
+    expect(contacts[0]).toMatchObject({ handle: mate.handle, ais: [] });
+    await call('PUT', `/chats/${id}/ais/${theirs.id}`, mate.accessToken, { inChat: true });
+    expect((await call('GET', `/chats/${cmd.id}`, me.accessToken)).json().contacts[0].ais.map((a: { handle: string }) => a.handle)).toEqual([theirs.handle]);
+  });
+
   it('a relayed question to another AI is answered once (one hop, no loops); unverified AIs and harmful text are refused', async () => {
     const [me, mate] = [await signUp(t), await signUp(t)];
     const mine = await verifiedAi(me.accessToken, 'Asker');

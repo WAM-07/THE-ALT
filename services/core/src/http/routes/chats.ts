@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Ctx } from '../../context.js';
-import { chatDetail, discardChatDraft, findPeople, listChats, openAssistant, openDirect, postMessage, sendChatDraft, setChatMode } from '../../modules/chat/chats.js';
+import { chatDetail, chatProfile, discardChatDraft, findPeople, listChats, openAssistant, openDirect, postMessage, sendChatDraft, setAiInChat, setChatMode } from '../../modules/chat/chats.js';
 import { requireUser } from '../auth-guard.js';
 
 /** ALT Chat (owner's request 2026-12-02): a messenger in ALTER by username, where people can tag AIs. */
@@ -33,6 +33,24 @@ export async function chatRoutes(app: FastifyInstance, ctx: Ctx) {
 
   r.get('/chats/:id', { preHandler: authed, schema: { tags, summary: 'One chat: members, AIs you can tag, messages (marks it read)', params: ChatId } }, async (req) =>
     chatDetail(ctx, req.auth!.userId, req.params.id),
+  );
+
+  r.get('/chats/:id/profile', { preHandler: authed, schema: { tags, summary: 'The other person’s ALTER profile and the AIs in this chat', params: ChatId } }, async (req) =>
+    chatProfile(ctx, req.auth!.userId, req.params.id),
+  );
+
+  r.put(
+    '/chats/:id/ais/:aiId',
+    {
+      preHandler: authed,
+      schema: {
+        tags,
+        summary: 'Add one of your AIs to this chat, or take it out (only you can, for your own AIs)',
+        params: z.object({ id: z.uuid(), aiId: z.uuid() }),
+        body: z.object({ inChat: z.boolean() }),
+      },
+    },
+    async (req) => setAiInChat(ctx, req.auth!.userId, req.params.id, req.params.aiId, req.body.inChat, req.ip),
   );
 
   r.post(

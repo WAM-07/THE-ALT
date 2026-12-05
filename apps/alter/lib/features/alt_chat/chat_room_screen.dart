@@ -7,10 +7,16 @@ import '../../core/alt/alt_session.dart';
 import '../../core/alt/chat_api.dart';
 import '../../core/theme/ds.dart';
 import '../../shared/ui/ui.dart';
+import 'chat_profile_sheet.dart';
 
 /// One ALT Chat conversation. With a person: type @ to tag your AI or theirs (it answers in the chat,
-/// or drafts an answer for its owner in permission mode). With your own AI: tell it what to do, and
-/// name someone (@username) to have it message them for you.
+/// or drafts an answer for its owner in permission mode); tap their name for their profile and the AIs in the chat.
+/// With your own AI: tell it what to do, and tag someone (@ suggests the people you chat with) to have it message
+/// them for you.
+///
+/// Sending works like a messenger (owner's request 2026-12-05): the text leaves the box at once and shows with a
+/// clock until ALT has it, then ticks: sent, delivered (their app has it), read in the accent blue (they opened the
+/// chat; their AI reading it does not count). A red mark means it was not sent: tap to try again.
 class ChatRoomScreen extends StatefulWidget {
   const ChatRoomScreen({super.key, required this.chatId});
   final String chatId;
@@ -19,24 +25,49 @@ class ChatRoomScreen extends StatefulWidget {
   State<ChatRoomScreen> createState() => _ChatRoomScreenState();
 }
 
-class _ChatRoomScreenState extends State<ChatRoomScreen> {
+/// A message I sent that ALT has not confirmed yet.
+class _Outgoing {
+  _Outgoing(this.content, this.knownIds, {required this.expectsAi});
+  final String content;
+  /// The messages the chat had when it was sent: the first new message of mine with the same text is this one.
+  final Set<String> knownIds;
+  /// An AI will answer it (the private chat with my AI, or a tag), so show that it is writing.
+  final bool expectsAi;
+  final at = DateTime.now();
+  bool sending = false;
+  bool failed = false;
+}
+
+class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObserver {
   ChatDetail? _chat;
   String? _error;
   final _text = TextEditingController();
   final _scroll = ScrollController();
-  bool _sending = false;
+  final _outgoing = <_Outgoing>[];
   Timer? _poll;
+  // Only an open, visible chat counts as read: no polling while the app is in the background.
+  bool _visible = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _load(quiet: true));
+    _poll = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (_visible) _load(quiet: true);
+    });
     _text.addListener(() => setState(() {}));
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _visible = state == AppLifecycleState.resumed;
+    if (_visible) _load(quiet: true);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     _text.dispose();
     _scroll.dispose();
@@ -50,6 +81,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       setState(() {
         _chat = chat;
         _error = null;
+        // A message that failed after ALT saved it was sent after all.
+        final waiting = _waiting(chat).toSet();
+        _outgoing.removeWhere((o) => o.failed && !waiting.contains(o));
       });
     } on AltApiException catch (e) {
       if (mounted && !quiet) setState(() => _error = e.message);
@@ -58,25 +92,58 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  /// My outgoing messages the chat does not show yet.
+  List<_Outgoing> _waiting(ChatDetail chat) {
+    final claimed = <String>{};
+    final waiting = <_Outgoing>[];
+    for (final o in _outgoing) {
+      final m = chat.messages.where((m) => m.fromMe && !m.byAi && m.content == o.content && !o.knownIds.contains(m.id) && !claimed.contains(m.id)).firstOrNull;
+      if (m == null) {
+        waiting.add(o);
+      } else {
+        claimed.add(m.id);
+      }
+    }
+    return waiting;
+  }
+
   void _notices(List<String> notices) {
     for (final n in notices) {
       if (mounted) toast(context, n);
     }
   }
 
-  Future<void> _send() async {
+  void _send() {
+    final chat = _chat;
     final content = _text.text.trim();
-    if (content.isEmpty || _sending) return;
-    setState(() => _sending = true);
+    if (content.isEmpty || chat == null) return;
+    final tagsAi = chat.taggable.any((a) => content.toLowerCase().contains('@${a.handle.toLowerCase()}'));
+    final o = _Outgoing(content, {for (final m in chat.messages) m.id}, expectsAi: chat.isAssistant || tagsAi);
+    _text.clear();
+    setState(() => _outgoing.add(o));
+    if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    _deliver(o);
+  }
+
+  Future<void> _deliver(_Outgoing o) async {
+    setState(() {
+      o.sending = true;
+      o.failed = false;
+    });
     try {
-      _notices(await chatApi.send(widget.chatId, content));
-      _text.clear();
+      _notices(await chatApi.send(widget.chatId, o.content));
+      await _load(quiet: true);
+      if (mounted) setState(() => _outgoing.remove(o));
     } on AltApiException catch (e) {
+      if (mounted) setState(() => o.failed = true);
       if (mounted) toast(context, e.message);
+      await _load(quiet: true);
+    } catch (_) {
+      if (mounted) setState(() => o.failed = true);
+      await _load(quiet: true);
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) setState(() => o.sending = false);
     }
-    await _load(quiet: true);
   }
 
   Future<void> _act(Future<void> Function() action) async {
@@ -131,9 +198,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final chat = _chat;
-    final title = chat == null ? 'Chat' : (chat.isAssistant ? (chat.ai?['name'] as String? ?? 'Your AI') : chat.withPerson?.name ?? 'Chat');
-    final sub = chat == null ? null : (chat.isAssistant ? 'Your AI · instructions stay private' : '@${chat.withPerson?.handle}');
     final messages = chat?.messages.reversed.toList() ?? const <ChatMessage>[];
+    final waiting = chat == null ? const <_Outgoing>[] : _waiting(chat).reversed.toList();
+    final writing = chat != null && _outgoing.any((o) => o.sending && o.expectsAi);
+    // Newest at the bottom: the AI writing, my unconfirmed messages, then the chat.
+    final items = <Widget Function()>[
+      if (writing) () => _writing(chat),
+      for (final o in waiting) () => _outgoingBubble(o),
+      for (final m in messages) () => _bubble(chat!, m),
+    ];
     final ai = currentAi.value;
     return Backdrop(
       animate: false,
@@ -142,7 +215,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         backgroundColor: Colors.transparent,
         appBar: topBar(
           context,
-          title: title,
+          titleWidget: _title(chat),
           actions: [
             if (ai != null)
               Padding(
@@ -158,19 +231,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         ),
         body: SafeArea(
           child: Column(children: [
-            if (sub != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(sub, style: Ds.caption)),
             if (_error != null) Padding(padding: const EdgeInsets.all(Ds.gutter), child: Glass(child: Text(_error!, style: Ds.callout))),
             Expanded(
               child: chat == null && _error == null
                   ? const Loading()
-                  : messages.isEmpty
+                  : items.isEmpty
                       ? _emptyHint(chat)
                       : ListView.builder(
                           controller: _scroll,
                           reverse: true,
                           padding: const EdgeInsets.fromLTRB(Ds.gutter, 8, Ds.gutter, 8),
-                          itemCount: messages.length,
-                          itemBuilder: (_, i) => _bubble(messages[i]),
+                          itemCount: items.length,
+                          itemBuilder: (_, i) => items[i](),
                         ),
             ),
             if (chat != null) _composer(chat),
@@ -180,12 +252,42 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
+  /// The name at the top. With a person it opens their profile and the AIs in the chat.
+  Widget _title(ChatDetail? chat) {
+    if (chat == null) return const Text('Chat');
+    if (chat.isAssistant) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(chat.ai?['name'] as String? ?? 'Your AI', overflow: TextOverflow.ellipsis),
+        Text('Your AI · instructions stay private', style: Ds.caption, overflow: TextOverflow.ellipsis),
+      ]);
+    }
+    final who = chat.withPerson;
+    return Semantics(
+      button: true,
+      label: 'Profile of ${who?.name ?? 'this person'}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showChatProfile(context, chat.id, onChanged: () => _load(quiet: true)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          PersonFace(name: who?.name ?? '?', url: who?.avatarUrl, size: 34),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(who?.name ?? 'Chat', overflow: TextOverflow.ellipsis),
+              Text('@${who?.handle ?? ''} · tap for profile', style: Ds.caption, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
   Widget _emptyHint(ChatDetail? chat) => Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Text(
             chat?.isAssistant == true
-                ? 'Tell your AI what to do. Name someone to have it message them for you, e.g.\n“ask @username what the update is on their project”.'
+                ? 'Tell your AI what to do. Type @ to pick someone you chat with and have it message them for you, e.g.\n“ask @username what the update is on their project”.'
                 : 'Say hello. Type @ to bring an AI into the chat: yours, or theirs.',
             style: Ds.callout,
             textAlign: TextAlign.center,
@@ -193,38 +295,63 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         ),
       );
 
+  /// Who can be tagged here: in a chat with someone, the AIs in it and that person; in the private chat with my AI,
+  /// the people I chat with and their AIs in our chats. Matches the username's start or any part of the name.
+  List<({String handle, String name, String note, bool ai})> _options(ChatDetail chat, String query) {
+    final all = chat.isAssistant
+        ? [
+            for (final c in chat.contacts) ...[
+              for (final a in c.ais) (handle: a.handle, name: a.name, note: '${c.name}’s AI', ai: true),
+              (handle: c.handle, name: c.name, note: 'person', ai: false),
+            ],
+          ]
+        : [
+            for (final a in chat.taggable) (handle: a.handle, name: a.name, note: a.mine ? 'your AI' : '${chat.withPerson?.name ?? 'their'}’s AI', ai: true),
+            if (chat.withPerson != null) (handle: chat.withPerson!.handle, name: chat.withPerson!.name, note: 'person', ai: false),
+          ];
+    final q = query.toLowerCase();
+    return all.where((o) => o.handle.toLowerCase().startsWith(q) || o.name.toLowerCase().contains(q)).take(8).toList();
+  }
+
   Widget _composer(ChatDetail chat) {
     final typingTag = RegExp(r'@[A-Za-z0-9_.]*$').hasMatch(_text.text);
-    final query = typingTag ? _text.text.substring(_text.text.lastIndexOf('@') + 1).toLowerCase() : '';
-    final options = <(String, String)>[
-      for (final a in chat.taggable) (a.handle, a.mine ? '${a.name} · your AI' : '${a.name} · ${chat.withPerson?.name ?? 'their'}’s AI'),
-      if (chat.withPerson != null) (chat.withPerson!.handle, chat.withPerson!.name),
-    ].where((o) => o.$1.toLowerCase().startsWith(query)).toList();
+    final query = typingTag ? _text.text.substring(_text.text.lastIndexOf('@') + 1) : '';
+    final options = typingTag ? _options(chat, query) : const <({String handle, String name, String note, bool ai})>[];
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (typingTag && options.isNotEmpty && !chat.isAssistant)
+        if (typingTag && options.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final o in options)
-                ActionChip(
-                  avatar: Icon(o.$2.contains('AI') ? Icons.auto_awesome_outlined : Icons.person_outline_rounded, size: 16, color: Ds.iris),
-                  label: Text('@${o.$1} · ${o.$2}', style: Ds.caption.copyWith(color: Ds.text)),
-                  onPressed: () => _tag(o.$1),
-                ),
-            ]),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final o in options)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      avatar: Icon(o.ai ? Icons.auto_awesome_outlined : Icons.person_outline_rounded, size: 16, color: Ds.iris),
+                      label: Text('${o.name} · ${o.note}\n@${o.handle}', style: Ds.caption.copyWith(color: Ds.text)),
+                      onPressed: () => _tag(o.handle),
+                    ),
+                  ),
+              ]),
+            ),
+          )
+        else if (typingTag && chat.isAssistant && chat.contacts.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8, left: 6),
+            child: Text('Start a chat with someone first; then you can tag them here.', style: Ds.caption),
           ),
         Glass(
-          padding: const EdgeInsets.fromLTRB(14, 2, 6, 2),
+          padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
           radius: 26,
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            if (!chat.isAssistant)
-              IconButton(
-                tooltip: 'Tag an AI',
-                icon: Icon(Icons.alternate_email_rounded, color: Ds.textSecondary),
-                onPressed: () => _tag(''),
-              ),
+            IconButton(
+              tooltip: chat.isAssistant ? 'Tag someone' : 'Tag an AI',
+              icon: Icon(Icons.alternate_email_rounded, color: Ds.textSecondary),
+              onPressed: () => _tag(''),
+            ),
             Expanded(
               child: TextField(
                 controller: _text,
@@ -242,10 +369,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             ),
             IconButton(
               tooltip: 'Send',
-              icon: _sending
-                  ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Ds.iris))
-                  : Icon(Icons.send_rounded, color: _text.text.trim().isEmpty ? Ds.textTertiary : Ds.iris),
-              onPressed: _sending ? null : _send,
+              icon: Icon(Icons.send_rounded, color: _text.text.trim().isEmpty ? Ds.textTertiary : Ds.iris),
+              onPressed: _send,
             ),
           ]),
         ),
@@ -253,47 +378,104 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
-  Widget _bubble(ChatMessage m) {
-    final right = m.fromMe;
+  /// A bubble: mine on the right, everyone else's on the left.
+  Widget _shell({required bool right, Color? tint, required List<Widget> children, VoidCallback? onTap}) => Align(
+        alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: GestureDetector(
+              onTap: onTap,
+              child: Glass(
+                tint: tint,
+                radius: 18,
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  /// The time and, on my messages, the ticks.
+  Widget _footer(DateTime at, String? tick) => Align(
+        alignment: Alignment.bottomRight,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}', style: Ds.caption.copyWith(fontSize: 10.5)),
+          if (tick != null) ...[const SizedBox(width: 4), _tick(tick)],
+        ]),
+      );
+
+  Widget _tick(String state) {
+    final (icon, color, label) = switch (state) {
+      'sending' => (Icons.schedule_rounded, Ds.textTertiary, 'Sending'),
+      'sent' => (Icons.done_rounded, Ds.textTertiary, 'Sent'),
+      'delivered' => (Icons.done_all_rounded, Ds.textTertiary, 'Delivered'),
+      'read' => (Icons.done_all_rounded, Ds.sky, 'Read'),
+      _ => (Icons.error_outline_rounded, Ds.rose, 'Not sent'),
+    };
+    return Tooltip(message: label, child: Icon(icon, size: 15, color: color, semanticLabel: label));
+  }
+
+  Widget _outgoingBubble(_Outgoing o) => _shell(
+        right: true,
+        tint: o.failed ? Ds.rose : Ds.iris,
+        onTap: o.failed ? () => _deliver(o) : null,
+        children: [
+          Text(o.content, style: Ds.body),
+          const SizedBox(height: 4),
+          if (o.failed)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text('Not sent · tap to try again', style: Ds.caption.copyWith(color: Ds.rose))),
+              const SizedBox(width: 6),
+              GestureDetector(
+                onTap: () => setState(() => _outgoing.remove(o)),
+                child: Text('Remove', style: Ds.caption.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: 6),
+              _tick('failed'),
+            ])
+          else
+            _footer(o.at, 'sending'),
+        ],
+      );
+
+  Widget _writing(ChatDetail chat) {
+    final name = chat.isAssistant ? (chat.ai?['name'] as String? ?? 'Your AI') : 'An AI';
+    return _shell(right: false, tint: Ds.mint, children: [
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: Ds.mint)),
+        const SizedBox(width: 8),
+        Flexible(child: Text('✦ $name is writing…', style: Ds.caption.copyWith(color: Ds.mint, fontWeight: FontWeight.w700))),
+      ]),
+    ]);
+  }
+
+  Widget _bubble(ChatDetail chat, ChatMessage m) {
+    // The private chat with my AI reads like any chat: me on the right, my AI on the left.
+    final right = m.fromMe && !(chat.isAssistant && m.byAi);
     final ai = m.ai;
     final who = m.byAi
         ? '✦ ${ai?['name'] ?? 'AI'}${m.fromMe ? ' · your AI' : ' · ${m.person?.name ?? ''}’s AI'}'
         : (m.fromMe ? null : m.person?.name);
     final label = m.draft ? 'DRAFT · ONLY YOU SEE THIS' : (m.origin == 'relay' ? 'SENT FOR ${m.person?.name.toUpperCase() ?? 'ITS OWNER'}' : null);
     final tint = m.draft ? Ds.amber : (m.byAi ? Ds.mint : (right ? Ds.iris : null));
-    final time = m.createdAt.toLocal();
-    return Align(
-      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Glass(
-            tint: tint,
-            radius: 18,
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (label != null) Text(label, style: Ds.overline.copyWith(fontSize: 9.5)),
-              if (who != null) Text(who, style: Ds.caption.copyWith(fontWeight: FontWeight.w700, color: m.byAi ? Ds.mint : Ds.iris)),
-              if (label != null || who != null) const SizedBox(height: 3),
-              Text(m.content, style: Ds.body),
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.bottomRight,
-                child: Text('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}', style: Ds.caption.copyWith(fontSize: 10.5)),
-              ),
-              if (m.draft) ...[
-                const SizedBox(height: 6),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  Btn('Send', icon: Icons.send_rounded, compact: true, onTap: () => _act(() async => _notices(await chatApi.sendDraft(m.id)))),
-                  Btn('Edit', kind: BtnKind.secondary, compact: true, onTap: () => _edit(m)),
-                  Btn('Discard', kind: BtnKind.ghost, compact: true, onTap: () => _act(() => chatApi.discardDraft(m.id))),
-                ]),
-              ],
-            ]),
-          ),
-        ),
-      ),
-    );
+    return _shell(right: right, tint: tint, children: [
+      if (label != null) Text(label, style: Ds.overline.copyWith(fontSize: 9.5)),
+      if (who != null) Text(who, style: Ds.caption.copyWith(fontWeight: FontWeight.w700, color: m.byAi ? Ds.mint : Ds.iris)),
+      if (label != null || who != null) const SizedBox(height: 3),
+      Text(m.content, style: Ds.body),
+      const SizedBox(height: 4),
+      _footer(m.createdAt.toLocal(), right ? m.receipt : null),
+      if (m.draft) ...[
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Btn('Send', icon: Icons.send_rounded, compact: true, onTap: () => _act(() async => _notices(await chatApi.sendDraft(m.id)))),
+          Btn('Edit', kind: BtnKind.secondary, compact: true, onTap: () => _edit(m)),
+          Btn('Discard', kind: BtnKind.ghost, compact: true, onTap: () => _act(() => chatApi.discardDraft(m.id))),
+        ]),
+      ],
+    ]);
   }
 }

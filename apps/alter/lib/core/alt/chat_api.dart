@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:alt_account/alt_account.dart';
 
+import 'ai_api.dart' show media;
 import 'alt_session.dart';
 
 /// ALT Chat (owner's request 2026-12-02): a messenger by username where people tag AIs. ALT Core's
@@ -12,7 +13,7 @@ class ChatPerson {
   String get id => j['id'] as String;
   String get handle => j['handle'] as String;
   String get name => j['name'] as String;
-  String? get avatarUrl => j['avatarUrl'] as String?;
+  String? get avatarUrl => j['avatarUrl'] == null ? null : media(j['avatarUrl'] as String);
 }
 
 class ChatSummary {
@@ -54,7 +55,41 @@ class ChatMessage {
   /// 'person', 'tag' (an AI answering a tag), 'relay' (an AI writing for its owner) or 'note'.
   String get origin => j['origin'] as String;
   bool get draft => j['status'] == 'draft';
+  /// Ticks on my own sent messages: 'sent', 'delivered' (their app has it) or 'read' (they opened the chat; their AI
+  /// reading it does not count). Null for other people's messages and drafts.
+  String? get receipt => j['receipt'] as String?;
   DateTime get createdAt => DateTime.parse(j['createdAt'] as String);
+}
+
+/// Someone I chat with, and their AIs that are in our chat: what the private chat with my AI suggests after @.
+class ChatContact extends ChatPerson {
+  ChatContact(super.j);
+  List<TaggableAi> get ais => ((j['ais'] as List?) ?? []).map((e) => TaggableAi(Map<String, dynamic>.from(e as Map))).toList();
+}
+
+/// A chat's profile: the other person's ALTER profile and the AIs in the chat.
+class ChatProfile {
+  ChatProfile(this.j);
+  final Map<String, dynamic> j;
+  Map<String, dynamic> get _p => Map<String, dynamic>.from(j['person'] as Map);
+  ChatPerson get person => ChatPerson(_p);
+  String? get bio => _p['bio'] as String?;
+  DateTime get memberSince => DateTime.parse(_p['memberSince'] as String);
+  DateTime? get onAlterSince => _p['onAlterSince'] == null ? null : DateTime.parse(_p['onAlterSince'] as String);
+  List<ChatAiAccess> get ais => ((j['ais'] as List?) ?? []).map((e) => ChatAiAccess(Map<String, dynamic>.from(e as Map))).toList();
+}
+
+class ChatAiAccess {
+  ChatAiAccess(this.j);
+  final Map<String, dynamic> j;
+  String get id => j['id'] as String;
+  String get handle => j['handle'] as String;
+  String get name => j['name'] as String;
+  String? get avatarUrl => j['avatarUrl'] == null ? null : media(j['avatarUrl'] as String);
+  bool get mine => j['mine'] == true;
+  bool get verified => j['verified'] == true;
+  bool get inChat => j['inChat'] == true;
+  String get chatMode => j['chatMode'] as String? ?? 'permission';
 }
 
 class TaggableAi {
@@ -72,6 +107,7 @@ class ChatDetail {
   bool get isAssistant => j['kind'] == 'assistant';
   ChatPerson? get withPerson => j['with'] == null ? null : ChatPerson(Map<String, dynamic>.from(j['with'] as Map));
   Map<String, dynamic>? get ai => j['ai'] == null ? null : Map<String, dynamic>.from(j['ai'] as Map);
+  List<ChatContact> get contacts => ((j['contacts'] as List?) ?? []).map((e) => ChatContact(Map<String, dynamic>.from(e as Map))).toList();
   List<TaggableAi> get taggable => ((j['taggable'] as List?) ?? []).map((e) => TaggableAi(Map<String, dynamic>.from(e as Map))).toList();
   List<ChatMessage> get messages => ((j['messages'] as List?) ?? []).map((e) => ChatMessage(Map<String, dynamic>.from(e as Map))).toList();
 }
@@ -105,6 +141,11 @@ class ChatApi {
   }
 
   Future<void> discardDraft(String messageId) => _call('DELETE', '/chats/messages/$messageId');
+
+  Future<ChatProfile> profile(String chatId) async => ChatProfile(Map<String, dynamic>.from(await _call('GET', '/chats/$chatId/profile') as Map));
+
+  /// Adds one of my AIs to this chat, or takes it out.
+  Future<void> setAiInChat(String chatId, String aiId, bool inChat) => _call('PUT', '/chats/$chatId/ais/$aiId', body: {'inChat': inChat});
 
   /// 'auto' or 'permission'.
   Future<void> setChatMode(String aiId, String mode) => _call('PUT', '/ais/$aiId/chat-mode', body: {'mode': mode});
