@@ -93,7 +93,7 @@ Inside ALT Core: `src/http/routes/*` receive requests (zod schemas, auth guards)
 
 ## The tree (generated)
 
-422 source files, 2154 named elements. Each name links to its line. Regenerate with `node scripts/code-map.mjs`.
+422 source files, 2157 named elements. Each name links to its line. Regenerate with `node scripts/code-map.mjs`.
 
 [services/core](#services-core) (120) · [services/gateway](#services-gateway) (3) · [services/altera-api](#services-altera-api) (37) · [services/altar-api](#services-altar-api) (14) · [services/ml](#services-ml) (8) · [services/trainer](#services-trainer) (9) · [packages/contracts](#packages-contracts) (10) · [packages/alt_account](#packages-alt-account) (32) · [packages/devkit](#packages-devkit) (1) · [apps/alter](#apps-alter) (51) · [apps/altera](#apps-altera) (62) · [apps/altar-web](#apps-altar-web) (43) · [apps/command-centre](#apps-command-centre) (18) · [scripts](#scripts) (13) · [deploy](#deploy) (1)
 
@@ -347,8 +347,8 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
   - functions: [checkSafety](../services/core/src/modules/ai/moderation.ts#L27) · [moderate](../services/core/src/modules/ai/moderation.ts#L58)
   - types: [ModerationResult](../services/core/src/modules/ai/moderation.ts#L8) · [SafetyCheck](../services/core/src/modules/ai/moderation.ts#L13)
   - constants: [FLAGGED_REPLY](../services/core/src/modules/ai/moderation.ts#L65)
-- [persona.ts](../services/core/src/modules/ai/persona.ts) <sub>153 lines</sub> — How a personal AI thinks and talks. Edited as a draft in ALTER; frozen into each version. Everything here may be shown publicly in a version manifest EXCEPT `instructions`, which is only ever hashed.
-  - functions: [buildSystemPrompt](../services/core/src/modules/ai/persona.ts#L81) · [temperatureFor](../services/core/src/modules/ai/persona.ts#L130) · [personaFromOnboarding](../services/core/src/modules/ai/persona.ts#L133)
+- [persona.ts](../services/core/src/modules/ai/persona.ts) <sub>156 lines</sub> — How a personal AI thinks and talks. Edited as a draft in ALTER; frozen into each version. Everything here may be shown publicly in a version manifest EXCEPT `instructions`, which is only ever hashed.
+  - functions: [buildSystemPrompt](../services/core/src/modules/ai/persona.ts#L84) · [temperatureFor](../services/core/src/modules/ai/persona.ts#L133) · [personaFromOnboarding](../services/core/src/modules/ai/persona.ts#L136)
   - types: [PersonaConfig](../services/core/src/modules/ai/persona.ts#L34) · [Channel](../services/core/src/modules/ai/persona.ts#L40) · [PromptInput](../services/core/src/modules/ai/persona.ts#L42)
   - constants: [CHANNELS](../services/core/src/modules/ai/persona.ts#L39)
 - [records.ts](../services/core/src/modules/ai/records.ts) <sub>74 lines</sub> — ---------------------------------------------------------------- Module 8: the consent record
@@ -384,10 +384,10 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
 
 **`services/core/src/modules/chat/`**
 
-- [chats.ts](../services/core/src/modules/chat/chats.ts) <sub>534 lines</sub> — ALT Chat (owner's request 2026-12-02): a messenger in ALTER, by username, where people can tag AIs the way one tags an assistant in a group chat.
-  - functions: [handlesIn](../services/core/src/modules/chat/chats.ts#L67) · [people](../services/core/src/modules/chat/chats.ts#L70) · [aiCards](../services/core/src/modules/chat/chats.ts#L88) · [loadChat](../services/core/src/modules/chat/chats.ts#L93) · [messageOut](../services/core/src/modules/chat/chats.ts#L101) · [messagesOut](../services/core/src/modules/chat/chats.ts#L118) · [insertMessage](../services/core/src/modules/chat/chats.ts#L123) · [markRead](../services/core/src/modules/chat/chats.ts#L134) · [aiWroteToday](../services/core/src/modules/chat/chats.ts#L142) · [tellAboutMessage](../services/core/src/modules/chat/chats.ts#L148) · [listChats](../services/core/src/modules/chat/chats.ts#L163) · [chatDetail](../services/core/src/modules/chat/chats.ts#L197) · [openDirect](../services/core/src/modules/chat/chats.ts#L225) · [directChat](../services/core/src/modules/chat/chats.ts#L234) · [openAssistant](../services/core/src/modules/chat/chats.ts#L242) · [postMessage](../services/core/src/modules/chat/chats.ts#L254) · [postDirect](../services/core/src/modules/chat/chats.ts#L260) · [labelFor](../services/core/src/modules/chat/chats.ts#L293) · [answerTag](../services/core/src/modules/chat/chats.ts#L306) · [chatContextFor](../services/core/src/modules/chat/chats.ts#L359) · [postCommand](../services/core/src/modules/chat/chats.ts#L375) · [relay](../services/core/src/modules/chat/chats.ts#L414) · [afterAiSent](../services/core/src/modules/chat/chats.ts#L469) · [sendChatDraft](../services/core/src/modules/chat/chats.ts#L476) · [discardChatDraft](../services/core/src/modules/chat/chats.ts#L507) · [setChatMode](../services/core/src/modules/chat/chats.ts#L513) · [findPeople](../services/core/src/modules/chat/chats.ts#L523)
+- [chats.ts](../services/core/src/modules/chat/chats.ts) <sub>595 lines</sub> — ALT Chat (owner's request 2026-12-02): a messenger in ALTER, by username, where people can tag AIs the way one tags an assistant in a group chat.
+  - functions: [handlesIn](../services/core/src/modules/chat/chats.ts#L67) · [people](../services/core/src/modules/chat/chats.ts#L70) · [aiCards](../services/core/src/modules/chat/chats.ts#L88) · [loadChat](../services/core/src/modules/chat/chats.ts#L93) · [messageOut](../services/core/src/modules/chat/chats.ts#L101) · [messagesOut](../services/core/src/modules/chat/chats.ts#L118) · [insertMessage](../services/core/src/modules/chat/chats.ts#L123) · [markRead](../services/core/src/modules/chat/chats.ts#L134) · [aiWroteToday](../services/core/src/modules/chat/chats.ts#L142) · [tellAboutMessage](../services/core/src/modules/chat/chats.ts#L148) · [listChats](../services/core/src/modules/chat/chats.ts#L163) · [chatDetail](../services/core/src/modules/chat/chats.ts#L197) · [openDirect](../services/core/src/modules/chat/chats.ts#L225) · [directChat](../services/core/src/modules/chat/chats.ts#L234) · [openAssistant](../services/core/src/modules/chat/chats.ts#L242) · [postMessage](../services/core/src/modules/chat/chats.ts#L254) · [postDirect](../services/core/src/modules/chat/chats.ts#L260) · [labelFor](../services/core/src/modules/chat/chats.ts#L293) · [answerTag](../services/core/src/modules/chat/chats.ts#L306) · [chatContextFor](../services/core/src/modules/chat/chats.ts#L359) · [postCommand](../services/core/src/modules/chat/chats.ts#L375) · [untaggedNames](../services/core/src/modules/chat/chats.ts#L436) · [relay](../services/core/src/modules/chat/chats.ts#L456) · [afterAiSent](../services/core/src/modules/chat/chats.ts#L530) · [sendChatDraft](../services/core/src/modules/chat/chats.ts#L537) · [discardChatDraft](../services/core/src/modules/chat/chats.ts#L568) · [setChatMode](../services/core/src/modules/chat/chats.ts#L574) · [findPeople](../services/core/src/modules/chat/chats.ts#L584)
   - types: [ChatMode](../services/core/src/modules/chat/chats.ts#L33)
-  - constants: [MAX_AI_CHAT_PER_DAY](../services/core/src/modules/chat/chats.ts#L29)
+  - constants: [MAX_AI_CHAT_PER_DAY](../services/core/src/modules/chat/chats.ts#L29) · [MAX_RELAY_TARGETS](../services/core/src/modules/chat/chats.ts#L425)
 
 **`services/core/src/modules/market/`**
 
@@ -513,13 +513,14 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
     - [previews, mints and reads back an AI identity token, then verifies it against IPFS](../services/core/test/chain.test.ts#L45)
     - [turns contract reverts into clear API errors](../services/core/test/chain.test.ts#L78)
     - [tips at least 30 gwei and lets the base fee double on Amoy and Polygon, and leaves other chains to viem](../services/core/test/chain.test.ts#L92)
-- [chats.test.ts](../services/core/test/chats.test.ts) <sub>191 lines</sub> — ALT Chat (owner's request 2026-12-02): a messenger by username where people tag their own AI, the other person's AI, or ask their AI to message someone for them. Auto and permission modes per AI.
+- [chats.test.ts](../services/core/test/chats.test.ts) <sub>234 lines</sub> — ALT Chat (owner's request 2026-12-02): a messenger by username where people tag their own AI, the other person's AI, or ask their AI to message someone for them. Auto and permission modes per AI.
   - groups: [ALT Chat](../services/core/test/chats.test.ts#L48)
-  - tests (4):
+  - tests (5):
     - [two people chat by username; unread counts; the first unread message notifies, the rest do not](../services/core/test/chats.test.ts#L49)
     - [the owner’s scenario: my AI asks Soban on auto; Soban tags his AI, which answers from what he taught it; my A…](../services/core/test/chats.test.ts#L79)
     - [permission mode: tagging the other person’s AI makes a draft only its owner sees; they send or discard it](../services/core/test/chats.test.ts#L125)
-    - [a relayed question to another AI is answered once (one hop, no loops); unverified AIs and harmful text are re…](../services/core/test/chats.test.ts#L152)
+    - [one instruction reaches everyone tagged; names without @ send nothing and say how to tag; the AI never claims…](../services/core/test/chats.test.ts#L152)
+    - [a relayed question to another AI is answered once (one hop, no loops); unverified AIs and harmful text are re…](../services/core/test/chats.test.ts#L195)
 - [creator-panel.test.ts](../services/core/test/creator-panel.test.ts) <sub>68 lines</sub> — Module 18: the Creator Control Panel, from ALTAR's earnings view, ALTERA's engagement view and Core.
   - groups: [the Creator Control Panel (Module 18)](../services/core/test/creator-panel.test.ts#L18)
   - tests (1):
