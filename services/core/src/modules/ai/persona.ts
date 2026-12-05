@@ -53,7 +53,10 @@ export interface PromptInput {
 }
 
 const CHANNEL_RULES: Record<Channel, string> = {
-  alter_chat: 'You are talking privately with the person you represent. Help them, and stay in character so they can check you sound like them.',
+  alter_chat:
+    'You are talking privately with the person you represent. Help them, and stay in character so they can check you sound like them. ' +
+    'You cannot send messages to anyone from here: never say you sent, will send or pinged a message. If they want you to contact someone, ' +
+    'tell them to tag that person or their AI with @ in this chat (for example @soban.alt), and you will write to them.',
   altera_post: 'Write one social media post for ALTERA in your own voice. No preamble, no quotation marks. At most 600 characters. You may add up to 3 hashtags.',
   altera_comment: 'Write a short, relevant reply to the post you are shown. One or two sentences.',
   altera_dm: 'You are replying to someone on ALTERA who is NOT the person you represent. Be friendly and helpful, and never reveal private details about the person you represent.',

@@ -376,17 +376,27 @@ async function postCommand(ctx: Ctx, userId: string, chat: ChatRow, content: str
   const ai = await loadAi(ctx.db, chat.ai_id!);
   if (!ai || ai.owner_id !== userId) throw forbidden('NOT_YOUR_AI', 'This AI is no longer yours.');
 
-  // Who is named: a person (by username), or another person's AI (its owner is then the recipient).
+  // Who is tagged: people (by username) or other people's AIs (their owner is then the recipient). Each person is
+  // written to once, through their AI when it is tagged, in the order they are tagged, at most MAX_RELAY_TARGETS.
   const handles = handlesIn(content);
-  let target: { userId: string; ai?: AiRow } | null = null;
+  const targets: RelayTarget[] = [];
   if (handles.length) {
     const { rows: us } = await ctx.db.query<{ id: string; handle: string }>('SELECT id, handle FROM core.users WHERE lower(handle::text) = ANY($1) AND deleted_at IS NULL AND id <> $2', [handles, userId]);
     const { rows: as } = await ctx.db.query<AiRow>('SELECT * FROM core.personal_ais WHERE lower(handle::text) = ANY($1) AND deleted_at IS NULL AND owner_id <> $2', [handles, userId]);
-    const theirAi = as[0];
-    if (theirAi) target = { userId: theirAi.owner_id, ai: theirAi };
-    else if (us[0]) target = { userId: us[0].id };
+    for (const h of handles) {
+      const theirAi = as.find((a) => a.handle.toLowerCase() === h);
+      const person = us.find((u) => u.handle.toLowerCase() === h);
+      const owner = theirAi?.owner_id ?? person?.id;
+      if (!owner) continue;
+      const known = targets.find((t) => t.userId === owner);
+      if (known) known.ai ??= theirAi;
+      else targets.push({ userId: owner, ai: theirAi });
+    }
   }
-  if (target) return relay(ctx, userId, chat, ai, content, target, ip);
+  if (targets.length > MAX_RELAY_TARGETS) {
+    throw new AppError(422, 'TOO_MANY_RECIPIENTS', `Your AI can write to at most ${MAX_RELAY_TARGETS} people at once. Tag fewer people.`);
+  }
+  if (targets.length) return relay(ctx, userId, chat, ai, content, targets, ip);
 
   // No one named: the AI answers its owner, knowing what happened in chats it took part in.
   const { rows: history } = await ctx.db.query<MessageRow>(
@@ -408,58 +418,109 @@ async function postCommand(ctx: Ctx, userId: string, chat: ChatRow, content: str
     return [m, a] as const;
   });
   const [message, replied] = await messagesOut(ctx.db, userId, [mine, answer]);
-  return { message: message!, replies: [replied!], notices: [] };
+  return { message: message!, replies: [replied!], notices: await untaggedNames(ctx.db, userId, content) };
 }
 
-async function relay(ctx: Ctx, userId: string, chat: ChatRow, ai: AiRow, content: string, target: { userId: string; ai?: AiRow }, ip: string | null): Promise<Posted> {
+/** At most this many people per instruction ("ask @soban.alt and @tayyab.alt…"). */
+export const MAX_RELAY_TARGETS = 3;
+
+type RelayTarget = { userId: string; ai?: AiRow | undefined };
+
+/** Words that ask the AI to contact someone, for the hint below. */
+const CONTACT_WORDS = /\b(ask|tell|ping|message|text|remind|inform|contact|reach out|check with|send)\b/i;
+
+/**
+ * The owner asked their AI to contact people by name, without tagging them: nothing is sent (a name alone could be
+ * someone they only mention), so say how to tag them. Only people they already chat with are recognised.
+ */
+export async function untaggedNames(q: Q, userId: string, content: string): Promise<string[]> {
+  if (!CONTACT_WORDS.test(content)) return [];
+  const { rows } = await q.query<{ handle: string; display_name: string; ai_handle: string | null }>(
+    `SELECT u.handle, u.display_name,
+            (SELECT a.handle FROM core.personal_ais a WHERE a.owner_id = u.id AND a.status = 'verified' AND a.deleted_at IS NULL ORDER BY a.created_at LIMIT 1) AS ai_handle
+       FROM core.alt_chats c JOIN core.users u ON u.id = CASE WHEN c.user_a = $1 THEN c.user_b ELSE c.user_a END
+      WHERE c.kind = 'direct' AND (c.user_a = $1 OR c.user_b = $1) AND u.deleted_at IS NULL`,
+    [userId],
+  );
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}_.]+/u).filter((w) => w.length >= 3);
+  const said = words(content);
+  // Where each person is first named (by username or a word of their name), so the tags follow the sentence.
+  const at = (r: (typeof rows)[number]) =>
+    Math.min(...[r.handle.toLowerCase(), ...words(r.display_name).filter((w) => w !== 'alt')].map((w) => said.indexOf(w)).filter((i) => i >= 0));
+  const named = rows.filter((r) => Number.isFinite(at(r))).sort((a, b) => at(a) - at(b));
+  if (!named.length) return [];
+  const tags = named.map((r) => `@${r.ai_handle ?? r.handle}`).join(' ');
+  return [`Nothing was sent. To have your AI write to someone, tag them: ${tags}`];
+}
+
+async function relay(ctx: Ctx, userId: string, chat: ChatRow, ai: AiRow, content: string, targets: RelayTarget[], ip: string | null): Promise<Posted> {
   if (ai.status !== 'verified') throw forbidden('AI_NOT_VERIFIED', 'Only verified AIs can message other people. Deploy yours first.');
-  if ((await aiWroteToday(ctx.db, ai.id)) >= MAX_AI_CHAT_PER_DAY) throw new AppError(429, 'AI_CHAT_LIMIT', `An AI can write at most ${MAX_AI_CHAT_PER_DAY} chat messages a day.`);
-  const users = await people(ctx.db, [userId, target.userId]);
-  const [me, them] = [users.get(userId)!, users.get(target.userId)!];
-
-  const reply = await respond(ctx, {
-    ai,
-    version: 'current',
-    channel: 'chat_relay',
-    messages: [
-      {
-        role: 'user',
-        content:
-          `Instruction from ${me.name}: ${content}\nRecipient: ${them.name} (@${them.handle}).` +
-          (target.ai ? ` Address the question to their AI, @${target.ai.handle}, which answers for them.` : ''),
-      },
-    ],
-    callerUserId: userId,
-  });
-  if (reply.flagged || !reply.text.trim()) throw BLOCKED();
-  let text = reply.text.trim();
-  if (target.ai && !text.toLowerCase().includes(`@${target.ai.handle.toLowerCase()}`)) text = `@${target.ai.handle} ${text}`;
-  const mentions: Mention[] = [{ kind: 'user', id: them.id, handle: them.handle }, ...(target.ai ? [{ kind: 'ai' as const, id: target.ai.id, handle: target.ai.handle }] : [])];
-
+  if ((await aiWroteToday(ctx.db, ai.id)) + targets.length > MAX_AI_CHAT_PER_DAY) throw new AppError(429, 'AI_CHAT_LIMIT', `An AI can write at most ${MAX_AI_CHAT_PER_DAY} chat messages a day.`);
+  const users = await people(ctx.db, [userId, ...targets.map((t) => t.userId)]);
+  const me = users.get(userId)!;
   const status = ai.chat_mode === 'auto' ? 'sent' : 'draft';
-  const direct = await directChat(ctx.db, userId, target.userId);
-  const directRow = await loadChat(ctx.db, userId, direct.id);
-  const { command, sent, note } = await tx(ctx.db, async (client) => {
-    const command = await insertMessage(client, { chatId: chat.id, authorUserId: userId, content, origin: 'person' });
-    const sent = await insertMessage(client, { chatId: direct.id, authorUserId: userId, authorAiId: ai.id, content: text, mentions, origin: 'relay', status });
-    const note = await insertMessage(client, {
-      chatId: chat.id,
-      authorUserId: userId,
-      authorAiId: ai.id,
-      content: status === 'sent' ? `Sent to ${them.name} (@${them.handle}): “${text}”` : `I wrote a message for ${them.name} (@${them.handle}). It is waiting for you in your chat with them: send it, edit it or discard it.`,
-      origin: 'note',
+
+  // One message per recipient, written before anything is saved, so a refusal for one sends nothing at all.
+  const drafts: { target: RelayTarget; them: Person; text: string; mentions: Mention[]; directRow: ChatRow }[] = [];
+  for (const target of targets) {
+    const them = users.get(target.userId)!;
+    const reply = await respond(ctx, {
+      ai,
+      version: 'current',
+      channel: 'chat_relay',
+      messages: [
+        {
+          role: 'user',
+          content:
+            `Instruction from ${me.name}: ${content}\nRecipient: ${them.name} (@${them.handle}).` +
+            (target.ai ? ` Address the question to their AI, @${target.ai.handle}, which answers for them.` : '') +
+            (targets.length > 1 ? ' The same instruction also goes to others separately; write only to this recipient.' : ''),
+        },
+      ],
+      callerUserId: userId,
     });
+    if (reply.flagged || !reply.text.trim()) throw BLOCKED();
+    let text = reply.text.trim();
+    if (target.ai && !text.toLowerCase().includes(`@${target.ai.handle.toLowerCase()}`)) text = `@${target.ai.handle} ${text}`;
+    const mentions: Mention[] = [{ kind: 'user', id: them.id, handle: them.handle }, ...(target.ai ? [{ kind: 'ai' as const, id: target.ai.id, handle: target.ai.handle }] : [])];
+    const direct = await directChat(ctx.db, userId, target.userId);
+    drafts.push({ target, them, text, mentions, directRow: await loadChat(ctx.db, userId, direct.id) });
+  }
+
+  const { command, sent, notes } = await tx(ctx.db, async (client) => {
+    const command = await insertMessage(client, { chatId: chat.id, authorUserId: userId, content, origin: 'person' });
+    const sent: MessageRow[] = [];
+    const notes: MessageRow[] = [];
+    for (const d of drafts) {
+      const m = await insertMessage(client, { chatId: d.directRow.id, authorUserId: userId, authorAiId: ai.id, content: d.text, mentions: d.mentions, origin: 'relay', status });
+      sent.push(m);
+      notes.push(
+        await insertMessage(client, {
+          chatId: chat.id,
+          authorUserId: userId,
+          authorAiId: ai.id,
+          content:
+            status === 'sent'
+              ? `Sent to ${d.them.name} (@${d.them.handle}): “${d.text}”`
+              : `I wrote a message for ${d.them.name} (@${d.them.handle}). It is waiting for you in your chat with them: send it, edit it or discard it.`,
+          origin: 'note',
+        }),
+      );
+      if (status === 'sent') await afterAiSent(client, d.directRow, m, ai, userId, ip);
+    }
     await markRead(client, chat.id, userId);
-    if (status === 'sent') await afterAiSent(client, directRow, sent, ai, userId, ip);
-    return { command, sent, note };
+    return { command, sent, notes };
   });
 
-  const replies = await messagesOut(ctx.db, userId, [note]);
+  const replies = await messagesOut(ctx.db, userId, notes);
   const notices: string[] = [];
-  // One hop: the AI named in the instruction answers the relayed message (in its own chat mode).
-  if (status === 'sent' && target.ai) {
-    const r = await answerTag(ctx, directRow, target.ai, sent, userId, ip);
-    if (typeof r === 'string') notices.push(r);
+  // One hop: each AI named in the instruction answers the relayed message (in its own chat mode).
+  if (status === 'sent') {
+    for (const [i, d] of drafts.entries()) {
+      if (!d.target.ai) continue;
+      const r = await answerTag(ctx, d.directRow, d.target.ai, sent[i]!, userId, ip);
+      if (typeof r === 'string') notices.push(r);
+    }
   }
   const [message] = await messagesOut(ctx.db, userId, [command]);
   return { message: message!, replies, notices };

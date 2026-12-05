@@ -149,6 +149,49 @@ describe('ALT Chat', () => {
     expect((await call('GET', `/chats/${id}`, mate.accessToken)).json().messages.some((m: { status: string }) => m.status === 'draft')).toBe(false);
   });
 
+  it('one instruction reaches everyone tagged; names without @ send nothing and say how to tag; the AI never claims it sent', async () => {
+    // The owner's case (5 Dec 2026): "Ask both Soban and Tayyab for an update" sent nothing, yet the AI said it would.
+    const [me, soban, tayyab] = [await signUp(t), await signUp(t), await signUp(t)];
+    const mine = await verifiedAi(me.accessToken, 'Lead');
+    const sobans = await verifiedAi(soban.accessToken, 'Sob', 'Project: ALTAR is 90% done.');
+    const tayyabs = await verifiedAi(tayyab.accessToken, 'Tay');
+    await call('PUT', `/ais/${mine.id}/chat-mode`, me.accessToken, { mode: 'auto' });
+    await call('PUT', `/ais/${sobans.id}/chat-mode`, soban.accessToken, { mode: 'auto' });
+    const cmd = (await call('POST', '/chats', me.accessToken, { aiId: mine.id })).json();
+
+    // Two people tagged (Tayyab both as himself and as his AI): one message each, from my AI.
+    const both = (await call('POST', `/chats/${cmd.id}/messages`, me.accessToken, { content: `ask @${sobans.handle} and @${tayyab.handle} @${tayyabs.handle} for an update` })).json();
+    expect(both.replies.map((m: { origin: string; content: string }) => [m.origin, m.content.startsWith('Sent to')])).toEqual([
+      ['note', true],
+      ['note', true],
+    ]);
+    expect(prompts.some((p) => p.at(-1)!.content.includes('write only to this recipient'))).toBe(true);
+    // Soban's AI (auto) answered in his chat; Tayyab's AI (permission) made a draft only Tayyab sees.
+    const sobanChat = (await call('GET', '/chats', soban.accessToken)).json()[0];
+    expect((await call('GET', `/chats/${sobanChat.id}`, soban.accessToken)).json().messages.map((m: { origin: string }) => m.origin)).toEqual(['relay', 'tag']);
+    const tayyabChat = (await call('GET', '/chats', tayyab.accessToken)).json()[0];
+    const tayyabView = (await call('GET', `/chats/${tayyabChat.id}`, tayyab.accessToken)).json().messages;
+    expect(tayyabView.map((m: { origin: string; status: string }) => [m.origin, m.status])).toEqual([
+      ['relay', 'sent'],
+      ['tag', 'draft'],
+    ]);
+    expect(tayyabView[0].content).toContain(`@${tayyabs.handle}`);
+
+    // Names without @: nothing is sent; I am told how to tag them; my AI is told it cannot send anything itself.
+    const plain = (await call('POST', `/chats/${cmd.id}/messages`, me.accessToken, { content: `Ask both ${soban.handle} and ${tayyab.handle} for an update` })).json();
+    expect(plain.replies[0].origin).toBe('note');
+    expect(plain.notices).toEqual([`Nothing was sent. To have your AI write to someone, tag them: @${sobans.handle} @${tayyabs.handle}`]);
+    expect(prompts.at(-1)![0]!.content).toContain('never say you sent, will send or pinged a message');
+    expect((await call('GET', `/chats/${sobanChat.id}`, soban.accessToken)).json().messages).toHaveLength(2);
+    // Only a request to contact them gets the hint; mentioning them is just conversation.
+    expect((await call('POST', `/chats/${cmd.id}/messages`, me.accessToken, { content: `What did ${soban.handle} say yesterday?` })).json().notices).toEqual([]);
+
+    // At most three people per instruction.
+    const more = [await signUp(t), await signUp(t)];
+    const tooMany = await call('POST', `/chats/${cmd.id}/messages`, me.accessToken, { content: `ask @${soban.handle} @${tayyab.handle} @${more[0]!.handle} @${more[1]!.handle} to join` });
+    expect(tooMany.json().error.code).toBe('TOO_MANY_RECIPIENTS');
+  });
+
   it('a relayed question to another AI is answered once (one hop, no loops); unverified AIs and harmful text are refused', async () => {
     const [me, mate] = [await signUp(t), await signUp(t)];
     const mine = await verifiedAi(me.accessToken, 'Asker');
