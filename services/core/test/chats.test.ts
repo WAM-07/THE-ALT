@@ -46,7 +46,7 @@ async function verifiedAi(token: string, name: string, memory?: string) {
 }
 
 describe('ALT Chat', () => {
-  it('two people chat by username; unread counts; the first unread message notifies, the rest do not', async () => {
+  it('two people chat by username; unread counts; one notification per chat shows the newest message, outside the inbox list', async () => {
     const [a, b] = [await signUp(t), await signUp(t)];
     expect((await call('POST', '/chats', a.accessToken, { handle: 'nobody_here_x' })).statusCode).toBe(404);
     expect((await call('POST', '/chats', a.accessToken, { handle: a.handle })).json().error.code).toBe('SELF_CHAT');
@@ -60,8 +60,15 @@ describe('ALT Chat', () => {
 
     const [chat] = (await call('GET', '/chats', b.accessToken)).json();
     expect(chat).toMatchObject({ id, kind: 'direct', unread: 2, with: { handle: a.handle }, last: { content: 'About the report.' } });
-    const inbox = (await call('GET', '/notifications', b.accessToken)).json().items.filter((n: { type: string }) => n.type === 'chat.message');
-    expect(inbox).toHaveLength(1);
+    // Like a messenger: one notification for the chat, replaced by each new message (it rings the phone; see push.test).
+    const chatNotes = async () =>
+      (await t.app.ctx.db.query(`SELECT title, body, read_at, data FROM core.notifications WHERE user_id = (SELECT id FROM core.users WHERE handle = $1) AND type = 'chat.message'`, [b.handle])).rows;
+    const [note] = await chatNotes();
+    expect(await chatNotes()).toHaveLength(1);
+    expect(note).toMatchObject({ title: expect.stringMatching(/ \(2 new messages\)$/), body: 'About the report.', read_at: null, data: { chatId: id, collapseKey: `chat:${id}` } });
+    // The chat list shows messages, so the ALT inbox list and its count do not.
+    const inbox = (await call('GET', '/notifications', b.accessToken)).json();
+    expect(inbox.items.some((n: { type: string }) => n.type === 'chat.message')).toBe(false);
 
     const opened = (await call('GET', `/chats/${id}`, b.accessToken)).json();
     expect(opened.messages.map((m: { content: string; fromMe: boolean }) => [m.content, m.fromMe])).toEqual([
@@ -69,6 +76,8 @@ describe('ALT Chat', () => {
       ['About the report.', false],
     ]);
     expect((await call('GET', '/chats', b.accessToken)).json()[0].unread).toBe(0);
+    // Opening the chat clears its notification.
+    expect((await chatNotes())[0].read_at).not.toBeNull();
 
     // Only the two people can read it.
     const stranger = await signUp(t);
@@ -94,8 +103,8 @@ describe('ALT Chat', () => {
     // Soban gets it in his chat with me, from my AI, and is told.
     const [chat] = (await call('GET', '/chats', soban.accessToken)).json();
     expect(chat).toMatchObject({ kind: 'direct', with: { handle: wamiq.handle }, unread: 1 });
-    const n = (await call('GET', '/notifications', soban.accessToken)).json().items[0];
-    expect(n).toMatchObject({ type: 'chat.message', title: expect.stringContaining('messaged you for its owner') });
+    const { rows: notes } = await t.app.ctx.db.query(`SELECT title, body FROM core.notifications WHERE user_id = $1 AND type = 'chat.message'`, [soban.user.id]);
+    expect(notes).toEqual([{ title: expect.stringMatching(/^User /), body: `✦ ${mine.name}: Hi, my owner asks: what's the update on his project` }]);
     const thread = (await call('GET', `/chats/${chat.id}`, soban.accessToken)).json();
     expect(thread.messages[0]).toMatchObject({ origin: 'relay', fromMe: false, author: { kind: 'ai', ai: { id: mine.id } }, content: "Hi, my owner asks: what's the update on his project" });
     expect(thread.taggable.map((x: { handle: string; mine: boolean }) => [x.handle, x.mine])).toEqual(expect.arrayContaining([[his.handle, true], [mine.handle, false]]));

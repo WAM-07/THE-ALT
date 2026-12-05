@@ -47,6 +47,9 @@ module.exports = {
   moderate: (text) => call('POST', '/internal/moderate', { text }),
   /** Puts a notification in a person's ALT inbox (shown in every ALT app). Never throws. */
   notify: (notification) => call('POST', '/internal/notifications', notification).catch((err) => console.error('[core notify]', err.message)),
+  /** Marks the person's notifications about one thing read (e.g. a conversation they opened). Never throws. */
+  readNotifications: (userId, collapseKey) =>
+    call('POST', '/internal/notifications/read', { userId, collapseKey }).catch((err) => console.error('[core notify read]', err.message)),
   /**
    * Files a report or an automatic flag in ALT's case queue (the ALT Command Centre). Reports about
    * the same post merge there. Never throws: a report is already stored in ALTERA either way.

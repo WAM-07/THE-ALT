@@ -5,7 +5,7 @@ import type { Ctx } from '../../context.js';
 import { tx } from '../../db.js';
 import { audit } from '../../lib/audit.js';
 import { notFound } from '../../lib/errors.js';
-import { NOTIFICATIONS_CHANNEL, notify } from '../../lib/notify.js';
+import { MESSAGE_TYPES, NOTIFICATIONS_CHANNEL, notify, readCollapsed } from '../../lib/notify.js';
 import { isSessionActive } from '../../modules/accounts/sessions.js';
 import { MUTABLE, notificationSettings, saveNotificationSettings } from '../../modules/notifications/settings.js';
 import { requireRole, requireService, requireUser } from '../auth-guard.js';
@@ -31,7 +31,7 @@ export async function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
   const authed = requireUser(ctx);
 
   const unreadCount = async (userId: string) => {
-    const { rows } = await ctx.db.query<{ n: string }>('SELECT count(*) AS n FROM core.notifications WHERE user_id = $1 AND read_at IS NULL', [userId]);
+    const { rows } = await ctx.db.query<{ n: string }>('SELECT count(*) AS n FROM core.notifications WHERE user_id = $1 AND read_at IS NULL AND type <> ALL($2)', [userId, MESSAGE_TYPES]);
     return Number(rows[0]?.n ?? 0);
   };
 
@@ -55,9 +55,9 @@ export async function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
       const { rows } = await ctx.db.query(
         `SELECT * FROM core.notifications
           WHERE user_id = $1 AND ($2::boolean IS NOT TRUE OR read_at IS NULL)
-            AND ($3::text IS NULL OR category = $3) AND ($4::timestamptz IS NULL OR created_at < $4)
+            AND ($3::text IS NULL OR category = $3) AND ($4::timestamptz IS NULL OR created_at < $4) AND type <> ALL($6)
           ORDER BY created_at DESC LIMIT $5`,
-        [req.auth!.userId, q.unread === 'true', q.category ?? null, q.before ?? null, q.limit],
+        [req.auth!.userId, q.unread === 'true', q.category ?? null, q.before ?? null, q.limit, MESSAGE_TYPES],
       );
       return { items: rows.map(out), unreadCount: await unreadCount(req.auth!.userId) };
     },
@@ -162,13 +162,33 @@ export async function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
           body: z.string().max(1000).optional(),
           data: z.record(z.string(), z.unknown()).optional(),
           link: z.string().max(500).optional(),
+          collapseKey: z.string().min(1).max(120).optional(),
         }),
       },
     },
     async (req, reply) => {
       const platform = (['alter', 'altera', 'altar'] as const).find((p) => p === req.service) ?? 'core';
-      const id = await notify(ctx.db, { ...req.body, platform });
+      // A service's keys are its own (e.g. ALTERA's conversations), never another app's.
+      const collapseKey = req.body.collapseKey ? `${platform}:${req.body.collapseKey}` : undefined;
+      const id = await notify(ctx.db, { ...req.body, collapseKey, platform });
       return reply.status(201).send({ id });
+    },
+  );
+
+  r.post(
+    '/internal/notifications/read',
+    {
+      preHandler: requireService(ctx),
+      schema: {
+        tags: ['internal'],
+        summary: 'Mark a person’s notifications about one thing read (e.g. they read an ALTERA conversation)',
+        body: z.object({ userId: z.uuid(), collapseKey: z.string().min(1).max(120) }),
+      },
+    },
+    async (req) => {
+      const platform = (['alter', 'altera', 'altar'] as const).find((p) => p === req.service) ?? 'core';
+      await readCollapsed(ctx.db, req.body.userId, `${platform}:${req.body.collapseKey}`);
+      return { ok: true };
     },
   );
 

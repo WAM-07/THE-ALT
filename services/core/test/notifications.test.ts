@@ -80,6 +80,25 @@ describe('the ALT inbox (Module 2)', () => {
     expect((await inbox(u.accessToken)).items[0]).toMatchObject({ platform: 'altera', category: 'moderation', title: 'A post by your AI was blocked' });
   });
 
+  it('a service’s message notifications replace each other per conversation, stay out of the inbox list, and clear when read', async () => {
+    const u = await signUp(t);
+    const as = (service: string) => ({ 'x-alt-service': service, 'x-alt-service-key': t.config.internalServiceKey });
+    const dm = (body: string) => ({ userId: u.user.id, category: 'social', type: 'altera.message', title: 'Sara', body, collapseKey: 'conv-1' });
+    for (const body of ['Hi', 'Are you there?']) {
+      expect((await t.app.inject({ method: 'POST', url: '/internal/notifications', headers: as('altera'), payload: dm(body) })).statusCode).toBe(201);
+    }
+    const rows = async () => (await t.app.ctx.db.query(`SELECT body, read_at, data FROM core.notifications WHERE user_id = $1 AND type = 'altera.message'`, [u.user.id])).rows;
+    expect(await rows()).toEqual([{ body: 'Are you there?', read_at: null, data: { collapseKey: 'altera:conv-1' } }]);
+    expect((await inbox(u.accessToken)).items).toEqual([]);
+    expect((await inbox(u.accessToken)).unreadCount).toBe(0);
+
+    // Another service cannot clear ALTERA's notifications: keys are kept per service.
+    await t.app.inject({ method: 'POST', url: '/internal/notifications/read', headers: as('altar'), payload: { userId: u.user.id, collapseKey: 'conv-1' } });
+    expect((await rows())[0].read_at).toBeNull();
+    expect((await t.app.inject({ method: 'POST', url: '/internal/notifications/read', headers: as('altera'), payload: { userId: u.user.id, collapseKey: 'conv-1' } })).json()).toEqual({ ok: true });
+    expect((await rows())[0].read_at).not.toBeNull();
+  });
+
   it('lets admins announce something to everyone', async () => {
     const someone = await signUp(t);
     let admin;

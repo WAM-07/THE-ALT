@@ -18,11 +18,26 @@ export function loadPushConfig(raw: string | undefined): PushConfig | null {
   return { projectId: j.project_id, clientEmail: j.client_email, privateKey: j.private_key };
 }
 
+/** AI training updates that reach the phone (training finished or failed, version ready, scored, verified, live). */
+const AI_UPDATES = new Set(['ai.training_completed', 'ai.version_built', 'ai.training_failed', 'ai.version_evaluated', 'ai.verified', 'ai.deploy_failed', 'ai.version_live']);
+
+/**
+ * What reaches the phone's notification tray (owner, 2026-12-05): messages and AI training updates, each only in the
+ * app it belongs to and on its Android channel ("Messages" rings like a messenger). Everything else (sign-ins,
+ * moderation, marketplace…) stays in the in-app ALT inbox.
+ */
+export function trayFor(type: string): { app: 'alter' | 'altera'; channel: 'messages' | 'ai_updates' } | null {
+  if (type.startsWith('chat.') || type === 'ai.message') return { app: 'alter', channel: 'messages' };
+  if (type === 'altera.message') return { app: 'altera', channel: 'messages' };
+  if (AI_UPDATES.has(type)) return { app: 'alter', channel: 'ai_updates' };
+  return null;
+}
+
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
 /**
- * Sends ALT inbox notifications to people's phones through Firebase Cloud Messaging (HTTP v1), so
+ * Sends ALT notifications to people's phones through Firebase Cloud Messaging (HTTP v1), so
  * they arrive while the app is closed. Off (does nothing) until a service account is configured.
  * Phones Firebase no longer knows are forgotten.
  */
@@ -43,18 +58,18 @@ export class PushSender {
   /** Pushes one committed notification to every phone of its person. Returns how many were sent. */
   async sendNotification(notificationId: string) {
     if (!this.config) return 0;
-    const { rows } = await this.db.query<{ user_id: string; title: string; body: string | null; category: string; platform: string; link: string | null }>(
-      'SELECT user_id, title, body, category, platform, link FROM core.notifications WHERE id = $1',
+    const { rows } = await this.db.query<{ user_id: string; type: string; title: string; body: string | null; category: string; platform: string; link: string | null; data: { collapseKey?: string } }>(
+      'SELECT user_id, type, title, body, category, platform, link, data FROM core.notifications WHERE id = $1',
       [notificationId],
     );
     const n = rows[0];
     if (!n) return 0;
-    // Module 2: push muted for this category (security notices always go out).
-    if (n.category !== 'security') {
-      const { rows: muted } = await this.db.query('SELECT 1 FROM core.notification_settings WHERE user_id = $1 AND $2 = ANY(push_muted)', [n.user_id, n.category]);
-      if (muted.length) return 0;
-    }
-    const { rows: devices } = await this.db.query<{ token: string }>('SELECT token FROM core.push_devices WHERE user_id = $1', [n.user_id]);
+    const tray = trayFor(n.type);
+    if (!tray) return 0;
+    // Module 2: push muted for this category.
+    const { rows: muted } = await this.db.query('SELECT 1 FROM core.notification_settings WHERE user_id = $1 AND $2 = ANY(push_muted)', [n.user_id, n.category]);
+    if (muted.length) return 0;
+    const { rows: devices } = await this.db.query<{ token: string }>('SELECT token FROM core.push_devices WHERE user_id = $1 AND platform = $2', [n.user_id, tray.app]);
     let sent = 0;
     for (const d of devices) {
       const res = await this.fetchImpl(`https://fcm.googleapis.com/v1/projects/${this.config.projectId}/messages:send`, {
@@ -65,7 +80,8 @@ export class PushSender {
             token: d.token,
             notification: { title: n.title, body: n.body ?? '' },
             data: { notificationId, category: n.category, platform: n.platform, link: n.link ?? '' },
-            android: { priority: 'HIGH' },
+            // One tray notification per chat: a newer message replaces the one before.
+            android: { priority: 'HIGH', notification: { channel_id: tray.channel, tag: n.data?.collapseKey ?? notificationId } },
           },
         }),
       });

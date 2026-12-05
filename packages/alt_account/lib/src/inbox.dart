@@ -23,12 +23,19 @@ class AltNotification {
   DateTime get createdAt => DateTime.parse(j['createdAt'] as String);
 
   AltNotification markedRead() => AltNotification({...j, 'read': true});
+
+  /// A new message in a chat (ALT Chat in ALTER, a DM in ALTERA). It rings the phone and keeps chat lists live, but
+  /// the chat list shows it, so it is not in the inbox list or its unread count.
+  bool get isMessage => AltInbox.messageTypes.contains(type);
 }
 
 /// Keeps the unread count live and delivers new notifications as they happen.
 /// Uses ALT Core's Server-Sent Events stream on mobile and desktop, and polling on the web
 /// (browsers' HTTP client buffers streamed responses).
 class AltInbox {
+  /// Notification types that are messages (see [AltNotification.isMessage]); the same list as ALT Core's.
+  static const messageTypes = {'chat.message', 'altera.message'};
+
   AltInbox(this.client, {http.Client? httpClient}) : _http = httpClient ?? http.Client() {
     client.currentUser.addListener(_onAccountChanged);
     if (client.isSignedIn) start();
@@ -156,7 +163,7 @@ class AltInbox {
     } else if (event == 'notification') {
       try {
         final n = AltNotification(Map<String, dynamic>.from(jsonDecode(data) as Map));
-        unread.value = unread.value + 1;
+        if (!n.isMessage) unread.value = unread.value + 1;
         _incoming.add(n);
       } catch (_) {}
     }

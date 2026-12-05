@@ -3,7 +3,7 @@ import type { Ctx } from '../../context.js';
 import { tx } from '../../db.js';
 import { audit } from '../../lib/audit.js';
 import { AppError, forbidden, notFound } from '../../lib/errors.js';
-import { notify } from '../../lib/notify.js';
+import { notify, readCollapsed } from '../../lib/notify.js';
 import { respond } from '../ai/engine.js';
 import { checkSafety } from '../ai/moderation.js';
 import { loadAi, type AiRow } from '../ai/repo.js';
@@ -207,18 +207,35 @@ async function aiWroteToday(q: Q, aiId: string) {
   return rows[0]!.n;
 }
 
-/** Tells the other person about a message, unless they already have unread ones from this chat (no flood). */
-async function tellAboutMessage(client: pg.PoolClient, chat: ChatRow, to: string, m: MessageRow, title: string, force = false) {
-  if (!force) {
-    const { rows } = await client.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM core.alt_chat_messages m
-        WHERE m.chat_id = $1 AND m.status = 'sent' AND m.author_user_id <> $2 AND m.id <> $3
-          AND m.created_at > COALESCE((SELECT last_read_at FROM core.alt_chat_reads WHERE chat_id = $1 AND user_id = $2), '-infinity')`,
-      [chat.id, to, m.id],
-    );
-    if (rows[0]!.n > 0) return;
-  }
-  await notify(client, { userId: to, category: 'social', type: 'chat.message', title, body: m.content.slice(0, 140), data: { chatId: chat.id, messageId: m.id }, platform: 'alter', link: `alter://chats/${chat.id}` });
+/**
+ * Tells someone about a new message in one of their chats, like a messenger: one notification per chat, titled with
+ * the chat's name, showing the newest message and how many are unread. It rings the phone (ALTER's tray) and keeps
+ * open apps live; it stays out of the ALT inbox list (MESSAGE_TYPES).
+ */
+async function tellAboutMessage(client: pg.PoolClient, chat: ChatRow, to: string, m: MessageRow) {
+  const { rows } = await client.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM core.alt_chat_messages m
+      WHERE m.chat_id = $1 AND m.status = 'sent' AND m.author_user_id <> $2
+        AND m.created_at > COALESCE((SELECT last_read_at FROM core.alt_chat_reads WHERE chat_id = $1 AND user_id = $2), '-infinity')`,
+    [chat.id, to],
+  );
+  const n = Math.max(1, rows[0]!.n);
+  const partner = otherOf(chat, to)!;
+  const [users, ais] = await Promise.all([people(client, [partner, m.author_user_id]), aiCards(client, m.author_ai_id ? [m.author_ai_id] : [])]);
+  const name = users.get(partner)?.name ?? 'ALT Chat';
+  const ai = m.author_ai_id ? ais.get(m.author_ai_id) : undefined;
+  const author = ai ? `✦ ${ai.name}` : m.author_user_id === partner ? '' : (users.get(m.author_user_id)?.name ?? '');
+  await notify(client, {
+    userId: to,
+    category: 'social',
+    type: 'chat.message',
+    title: n > 1 ? `${name} (${n} new messages)` : name,
+    body: `${author ? `${author}: ` : ''}${m.content}`.slice(0, 140),
+    data: { chatId: chat.id, messageId: m.id },
+    platform: 'alter',
+    link: `alter://chats/${chat.id}`,
+    collapseKey: `chat:${chat.id}`,
+  });
 }
 
 // ── Reading ────────────────────────────────────────────────────────────────
@@ -265,6 +282,7 @@ export async function chatDetail(ctx: Ctx, userId: string, chatId: string) {
     [chat.id, userId],
   );
   await markRead(ctx.db, chat.id, userId);
+  await readCollapsed(ctx.db, userId, `chat:${chat.id}`);
   await fetched(ctx.db, userId);
   const members = [chat.user_a, chat.user_b].filter((x): x is string => !!x);
   const users = await people(ctx.db, members);
@@ -414,13 +432,10 @@ async function postDirect(ctx: Ctx, userId: string, chat: ChatRow, content: stri
     mentions.push(...as.map((a) => ({ kind: 'ai' as const, id: a.id, handle: a.handle })));
     tagged.push(...as.slice(0, MAX_TAGS));
   }
-  const users = await people(ctx.db, [userId, other]);
-  const me = users.get(userId)!;
   const message = await tx(ctx.db, async (client) => {
     const m = await insertMessage(client, { chatId: chat.id, authorUserId: userId, content, mentions, origin: 'person' });
     await markRead(client, chat.id, userId);
-    const tagsThem = mentions.some((x) => x.id === other || tagged.some((a) => a.id === x.id && a.owner_id === other));
-    await tellAboutMessage(client, chat, other, m, tagsThem ? `${me.name} mentioned you in ALT Chat` : `${me.name} on ALT Chat`, tagsThem);
+    await tellAboutMessage(client, chat, other, m);
     return m;
   });
 
@@ -483,6 +498,9 @@ async function answerTag(ctx: Ctx, chat: ChatRow, ai: AiRow, trigger: MessageRow
     const m = await insertMessage(client, { chatId: chat.id, authorUserId: ai.owner_id, authorAiId: ai.id, content: reply.text, origin: 'tag', status, replyTo: trigger.id });
     if (status === 'sent') {
       await audit(client, { action: 'chat.ai_message', actorUserId: taggerId, entityType: 'ai', entityId: ai.id, ip, data: { chatId: chat.id, messageId: m.id, origin: 'tag', mode: 'auto' } });
+      // The other person in the chat hears about the answer like any message (the owner is told below).
+      const partner = chat.kind === 'direct' ? otherOf(chat, ai.owner_id) : null;
+      if (partner) await tellAboutMessage(client, chat, partner, m);
     }
     if (taggerId !== ai.owner_id) {
       await notify(client, {
@@ -494,6 +512,8 @@ async function answerTag(ctx: Ctx, chat: ChatRow, ai: AiRow, trigger: MessageRow
         data: { chatId: chat.id, messageId: m.id, aiId: ai.id },
         platform: 'alter',
         link: `alter://chats/${chat.id}`,
+        // An answer replaces the chat's message notification; a draft to review stays on its own.
+        ...(status === 'sent' ? { collapseKey: `chat:${chat.id}` } : {}),
       });
     }
     return m;
@@ -689,7 +709,7 @@ async function relay(ctx: Ctx, userId: string, chat: ChatRow, ai: AiRow, content
 async function afterAiSent(client: pg.PoolClient, chat: ChatRow, m: MessageRow, ai: AiRow, actorId: string, ip: string | null) {
   await audit(client, { action: 'chat.ai_message', actorUserId: actorId, entityType: 'ai', entityId: ai.id, ip, data: { chatId: chat.id, messageId: m.id, origin: m.origin } });
   const to = otherOf(chat, ai.owner_id);
-  if (to) await tellAboutMessage(client, chat, to, m, `${ai.name} (@${ai.handle}) messaged you for its owner`, true);
+  if (to) await tellAboutMessage(client, chat, to, m);
 }
 
 /** The owner sends their AI's draft, as written or edited (edits are checked again). */

@@ -15,7 +15,18 @@ export interface NewNotification {
   data?: Record<string, unknown>;
   platform?: 'core' | 'alter' | 'altera' | 'altar' | 'admin';
   link?: string | null;
+  /**
+   * Replaces this person's earlier unread notification with the same key, so a chat has one entry that always shows
+   * its newest message (like a messenger), and the phone's tray shows one notification per chat.
+   */
+  collapseKey?: string;
 }
+
+/**
+ * Message notifications: they make the phone ring and keep open apps' chat lists live, but they stay out of the ALT
+ * inbox list and its unread count (the chat list already shows them; owner, 2026-12-05).
+ */
+export const MESSAGE_TYPES = ['chat.message', 'altera.message'];
 
 /**
  * Adds a notification to a person's ALT inbox (Module 2). Call it inside the transaction that
@@ -30,13 +41,22 @@ export async function notify(q: Queryable, n: NewNotification) {
     const { rows: muted } = await q.query('SELECT 1 FROM core.notification_settings WHERE user_id = $1 AND $2 = ANY(muted)', [n.userId, n.category]);
     if (muted.length) return null;
   }
+  if (n.collapseKey) {
+    await q.query(`DELETE FROM core.notifications WHERE user_id = $1 AND read_at IS NULL AND data->>'collapseKey' = $2`, [n.userId, n.collapseKey]);
+  }
+  const data = n.collapseKey ? { ...(n.data ?? {}), collapseKey: n.collapseKey } : (n.data ?? {});
   const { rows } = await q.query<{ id: string }>(
     `INSERT INTO core.notifications (user_id, category, type, title, body, data, platform, link)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [n.userId, n.category, n.type, n.title.slice(0, 140), n.body?.slice(0, 1000) ?? null, n.data ?? {}, n.platform ?? 'core', n.link ?? null],
+    [n.userId, n.category, n.type, n.title.slice(0, 140), n.body?.slice(0, 1000) ?? null, data, n.platform ?? 'core', n.link ?? null],
   );
   await q.query('SELECT pg_notify($1, $2)', [NOTIFICATIONS_CHANNEL, JSON.stringify({ id: rows[0]!.id, userId: n.userId })]);
   return rows[0]!.id;
+}
+
+/** Marks a person's notifications with this key read (e.g. they opened the chat they were about). */
+export async function readCollapsed(q: Queryable, userId: string, collapseKey: string) {
+  await q.query(`UPDATE core.notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND data->>'collapseKey' = $2`, [userId, collapseKey]);
 }
 
 /**

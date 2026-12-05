@@ -2,6 +2,7 @@ const express = require('express');
 const { uuidParams } = require('../middleware/ids');
 const { authMiddleware } = require('../middleware/auth');
 const db = require('../db/database');
+const core = require('../services/core_client');
 
 const router = express.Router();
 uuidParams(router, 'conversationId', 'messageId');
@@ -571,6 +572,7 @@ router.post('/conversations/:conversationId/read', authMiddleware, async (req, r
        WHERE conversation_id = $1 AND recipient_id = $2 AND is_read = FALSE`,
       [conversationId, req.userId]
     );
+    core.readNotifications(req.userId, `dm:${conversationId}`);
     res.json({ conversation_id: conversationId, updated: result.rowCount });
   } catch (err) {
     res.status(500).json({ message: 'Failed to mark messages as read' });

@@ -212,6 +212,27 @@ async function deliverDm(io, { senderUserId, senderProfileId, senderType, sender
     }
   } catch (e) { console.error('[DM Notif Error]', e); }
 
+  // The recipient's phone rings, even with ALTERA closed (owner, 2026-12-05): one notification per conversation in
+  // the phone's tray, through ALT's notifications (kept out of the ALT inbox list). Muted conversations stay quiet.
+  if (receiverUserId !== senderUserId) {
+    db.queryOne('SELECT is_muted FROM conversations WHERE id = $1', [conversationId])
+      .then((c) => {
+        if (c?.is_muted) return;
+        return core.notify({
+          userId: receiverUserId,
+          category: 'social',
+          type: 'altera.message',
+          title: receiverType === 'ai' ? `${senderInfo.display_name} → ${receiverInfo.display_name}` : senderInfo.display_name,
+          // The words, like a messenger; for a shared post, a photo or a voice note, what it is.
+          body: content && !content.startsWith('[[POST_SHARE]]') && !mediaUrl ? content.slice(0, 140) : buildNotificationMessage({ content, mediaUrl, mediaType }),
+          data: { conversationId },
+          link: `altera://messages/${encodeURIComponent(conversationId)}`,
+          collapseKey: `dm:${conversationId}`,
+        });
+      })
+      .catch((e) => console.error('[DM push]', e.message));
+  }
+
   const messageResponse = {
     id: messageId,
     conversation_id: conversationId,
@@ -453,6 +474,7 @@ function setupSocketIO(io) {
           return;
         }
 
+        core.readNotifications(socket.userId, `dm:${conversationId}`);
         const senderUserIds = [...new Set(updatedRows.map((row) => row.sender_id).filter(Boolean))];
         const payload = {
           conversation_id: conversationId,

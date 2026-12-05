@@ -88,12 +88,18 @@ void main() {
     }));
     final got = inbox.incoming.first;
     await client.signIn('wamiq', 'pw'); // signing in starts the inbox
+    await pumpEventQueue(); // its first count (2) arrives before the live events
 
     stream.add(utf8.encode('event: ready\ndata: {"unreadCount":2}\n\n: keep-alive\n\n'));
     stream.add(utf8.encode('event: notification\ndata: ${jsonEncode(_note('n3'))}\n'));
     stream.add(utf8.encode('\n'));
     final n = await got.timeout(const Duration(seconds: 2));
     expect(n.title, 'New sign-in to ALTERA');
+    expect(inbox.unread.value, 3);
+    // A chat message arrives live too, but the bell does not count it: the chat list shows it.
+    final message = inbox.incoming.first;
+    stream.add(utf8.encode('event: notification\ndata: ${jsonEncode({..._note('n4'), 'type': 'chat.message'})}\n\n'));
+    expect((await message.timeout(const Duration(seconds: 2))).isMessage, isTrue);
     expect(inbox.unread.value, 3);
     expect(streamRequest.url.toString(), 'http://gw:8080/core/notifications/stream');
     expect(streamRequest.headers['authorization'], 'Bearer access-1');

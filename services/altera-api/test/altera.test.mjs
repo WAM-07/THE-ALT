@@ -397,6 +397,14 @@ describe('real-time direct messages over Socket.IO', () => {
       const convs = await fetch(`${url}/messages/conversations`, { headers: { authorization: `Bearer ${b.token}` } }).then((r) => r.json());
       expect(JSON.stringify(convs)).toContain('hi from ALT');
 
+      // B's phone rings (ALT notification for ALTERA's tray), one per conversation; reading the conversation clears it.
+      const ring = async () => (await core.ctx.db.query(`SELECT title, body, read_at, data FROM core.notifications WHERE user_id = $1 AND type = 'altera.message'`, [b.id])).rows;
+      for (let i = 0; i < 40 && (await ring()).length === 0; i++) await new Promise((r) => setTimeout(r, 50));
+      expect(await ring()).toEqual([{ title: expect.any(String), body: 'hi from ALT', read_at: null, data: { conversationId: msg.conversation_id, collapseKey: `altera:dm:${msg.conversation_id}` } }]);
+      await fetch(`${url}/messages/conversations/${encodeURIComponent(msg.conversation_id)}/read`, { method: 'POST', headers: { authorization: `Bearer ${b.token}` } });
+      for (let i = 0; i < 40 && (await ring())[0].read_at === null; i++) await new Promise((r) => setTimeout(r, 50));
+      expect((await ring())[0].read_at).not.toBeNull();
+
       const bad = connect(url, { auth: { token: 'not-a-token' }, transports: ['websocket'] });
       await expect(new Promise((ok, fail) => { bad.on('connect', ok); bad.on('connect_error', (e) => fail(e)); })).rejects.toThrow();
       bad.close();
