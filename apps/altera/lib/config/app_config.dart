@@ -1,3 +1,4 @@
+import 'package:alt_account/alt_account.dart';
 import 'package:flutter/foundation.dart';
 
 /// Where ALTERA finds ALT. Everything goes through the ALT gateway:
@@ -9,8 +10,14 @@ import 'package:flutter/foundation.dart';
 class AppConfig {
   static const String _configuredApiUrl = String.fromEnvironment('ALT_API_URL', defaultValue: '');
 
-  /// The ALT gateway. Android emulators reach the host PC at 10.0.2.2.
-  static String get apiUrl {
+  /// Tried when the first address does not answer at start-up (AltServer in alt_account); optional.
+  static const String fallbackUrl = String.fromEnvironment('ALT_API_URL_FALLBACK', defaultValue: '');
+
+  /// The ALT gateway in use: the one chosen at start-up, else the one the app was built for.
+  static String get apiUrl => AltServer.current.isNotEmpty ? AltServer.current : primaryUrl;
+
+  /// The ALT gateway the app was built for. Android emulators reach the host PC at 10.0.2.2.
+  static String get primaryUrl {
     if (_configuredApiUrl.isNotEmpty) return _normalizeBaseUrl(_configuredApiUrl);
     if (kIsWeb) return 'http://localhost:8080';
     return 'http://10.0.2.2:8080';

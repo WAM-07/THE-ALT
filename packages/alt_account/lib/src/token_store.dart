@@ -1,5 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'server.dart';
+
 /// Where the long-lived refresh token is kept. Access tokens stay in memory only.
 abstract class TokenStore {
   Future<String?> readRefreshToken();
@@ -7,10 +9,12 @@ abstract class TokenStore {
   Future<void> clear();
 }
 
-/// Keychain (iOS) / Keystore-backed encrypted storage (Android).
+/// Keychain (iOS) / Keystore-backed encrypted storage (Android). Each ALT server keeps its own sign-in
+/// ([AltServer.storageSuffix]), so the fallback never receives the primary's token or the other way round.
 class SecureTokenStore implements TokenStore {
-  SecureTokenStore({FlutterSecureStorage? storage, this.key = 'alt.refresh_token'})
-      : _storage = storage ?? const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
+  SecureTokenStore({FlutterSecureStorage? storage, String? key})
+      : key = key ?? 'alt.refresh_token${AltServer.storageSuffix}',
+        _storage = storage ?? const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
 
   final FlutterSecureStorage _storage;
   final String key;

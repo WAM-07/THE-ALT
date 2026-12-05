@@ -1,9 +1,11 @@
 # Builds the ALTER and ALTERA beta APKs against the beta server. Run from anywhere in PowerShell:
 #   powershell -ExecutionPolicy Bypass -File deploy\beta\build-apks.ps1 [-Url https://...]
 # The address is https://<BETA_SERVER_IP with dashes>.sslip.io (from .env.beta) unless -Url is given.
+# -Fallback (default http://localhost:8080, the laptop demo over USB with adb reverse) is used when the server does
+# not answer as the app starts (AltServer in alt_account); -Fallback '' builds without one.
 # The APKs land in deploy\beta\apk\ (git-ignored), ready to send.
 # A path with a space ("C:\THE ALT") breaks ALTERA's release build, so it is built through a temporary drive letter.
-param([string]$Url = '')
+param([string]$Url = '', [string]$Fallback = 'http://localhost:8080')
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $flutter = if ($env:FLUTTER) { $env:FLUTTER } else { 'C:\flutter\bin\flutter.bat' }
@@ -19,7 +21,7 @@ $drive = 'WVUTSRQP'.ToCharArray() | ForEach-Object { "$($_):" } | Where-Object {
 if (-not $drive) { throw 'no free drive letter' }
 subst $drive $repo
 try {
-  Write-Host "building the beta APKs for $Url (through $drive)"
+  Write-Host "building the beta APKs for $Url, fallback $(if ($Fallback) { $Fallback } else { none }) (through $drive)"
   $out = Join-Path $repo 'deploy\beta\apk'
   New-Item -ItemType Directory -Force $out | Out-Null
   foreach ($app in 'alter', 'altera') {
@@ -27,7 +29,7 @@ try {
     try {
       $log = Join-Path $out "build-$app.log"
       $ErrorActionPreference = 'Continue'   # Gradle writes warnings to stderr; only the exit code counts
-      & $flutter build apk --release "--dart-define=ALT_API_URL=$Url" "--dart-define=ALT_PLATFORM=$app" *> $log
+      & $flutter build apk --release "--dart-define=ALT_API_URL=$Url" "--dart-define=ALT_API_URL_FALLBACK=$Fallback" "--dart-define=ALT_PLATFORM=$app" *> $log
       $code = $LASTEXITCODE
       # A Gradle daemon left from one app can break the next app's release build: stop it between apps.
       & .\android\gradlew.bat -p android --stop *> $null

@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'client.dart';
 import 'models.dart';
+import 'server.dart';
 
 /// An ALT account used on this device before, shown in the sign-in card like Google's account
 /// chooser. Only what the card displays is kept: never a password or a token.
@@ -36,7 +37,8 @@ class AltKnownAccounts {
       : _storage = storage ?? const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
 
   static final AltKnownAccounts instance = AltKnownAccounts();
-  static const _key = 'alt.known_accounts';
+  // Per ALT server, like the sign-in itself (AltServer).
+  static String get _key => 'alt.known_accounts${AltServer.storageSuffix}';
   static const _max = 5;
 
   final FlutterSecureStorage _storage;

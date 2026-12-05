@@ -9,6 +9,8 @@ import 'core/storage/hive_setup.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The public server, or the laptop demo over USB if the server does not answer (both fixed at build time).
+  await AltServer.choose(primary: AltConfig.primaryUrl, fallback: AltConfig.fallbackUrl);
   await HiveSetup.init();
   // The theme chosen on this phone (Profile → Advanced → Theme), before the first frame.
   await AlterThemeController.load();

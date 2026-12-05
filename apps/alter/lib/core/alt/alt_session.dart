@@ -6,13 +6,19 @@ import 'ai_api.dart';
 
 /// Where ALTER finds ALT. Set with `flutter run --dart-define-from-file=env/dev.json`
 /// (written by `npm run dev`) or `--dart-define=ALT_API_URL=http://<pc-lan-ip>:8080` on a phone.
+/// `ALT_API_URL_FALLBACK` (optional) is tried when the first does not answer at start-up ([AltServer]).
 class AltConfig {
   static const String _configured = String.fromEnvironment('ALT_API_URL', defaultValue: '');
+  static const String fallbackUrl = String.fromEnvironment('ALT_API_URL_FALLBACK', defaultValue: '');
 
-  static String get apiUrl {
+  /// The address the app was built for.
+  static String get primaryUrl {
     if (_configured.isNotEmpty) return _configured.endsWith('/') ? _configured.substring(0, _configured.length - 1) : _configured;
     return kIsWeb ? 'http://localhost:8080' : 'http://10.0.2.2:8080';
   }
+
+  /// The address in use: the one chosen at start-up, else the primary.
+  static String get apiUrl => AltServer.current.isNotEmpty ? AltServer.current : primaryUrl;
 }
 
 /// The person's ALT account, shared with ALTERA and ALTAR. One instance for the whole app.

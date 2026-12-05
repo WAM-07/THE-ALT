@@ -15,6 +15,7 @@ export 'src/known_accounts.dart';
 export 'src/media.dart';
 export 'src/policies.dart';
 export 'src/push.dart';
+export 'src/server.dart';
 export 'src/support.dart';
 export 'src/models.dart';
 export 'src/token_store.dart';
