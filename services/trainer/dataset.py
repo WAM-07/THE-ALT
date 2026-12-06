@@ -10,6 +10,8 @@ What the adapter should learn:
                                line) or quoted lines in neighbouring paragraphs of prose; each line becomes
                                the prompt and the reply that follows it becomes the answer. This is what lets a
                                showcase AI trained on a writer's public-domain works talk in their voice.
+  - how they reply          -> a texting script the owner wrote ("THEM." / "ME." lines): each message and the
+                               owner's real reply to it; only the ME. side is learned (`texting_script`).
 Every example starts with a short system prompt naming the AI, as ALT Core's persona engine does.
 """
 from __future__ import annotations
@@ -130,6 +132,27 @@ def dialogue_pairs(text: str) -> list[tuple[str, str]]:
     return play if len(play) >= len(prose) else prose
 
 
+def texting_script(text: str) -> list[tuple[str, str]]:
+    """A conversation the owner wrote as a script (owner, 2026-12-06): "THEM." lines are what someone texted, "ME."
+    lines are the owner's real reply. Only the owner's replies are learned (never THEM's), short texts ("haan 😂")
+    and line breaks (a burst of messages) are kept, and a ME. left empty is skipped. Empty list: not a script."""
+    speeches: list[tuple[str, str]] = []
+    speaker: str | None = None
+    lines: list[str] = []
+    for raw in text.splitlines():
+        m = SPEAKER.match(raw.strip())
+        if m and raw == raw.lstrip() and m.group(1).strip() in ("ME", "THEM"):
+            if speaker:
+                speeches.append((speaker, "\n".join(lines).strip()))
+            speaker, lines = m.group(1).strip(), []
+        elif speaker is not None:
+            lines.append(raw.rstrip())
+    if speaker:
+        speeches.append((speaker, "\n".join(lines).strip()))
+    speeches = [(who, said) for who, said in speeches if said]
+    return [(a[1], b[1]) for a, b in zip(speeches, speeches[1:]) if a[0] == "THEM" and b[0] == "ME" and len(a[1]) <= DIALOGUE_MAX and len(b[1]) <= DIALOGUE_MAX]
+
+
 def build_examples(data: dict, seed: int = 7) -> list[list[dict]]:
     """Chat examples [{role, content}, ...] ending with the assistant turn the model learns."""
     rnd = random.Random(seed)
@@ -146,6 +169,11 @@ def build_examples(data: dict, seed: int = 7) -> list[list[dict]]:
             examples.append([system, {"role": "user", "content": rnd.choice(CHAT_PROMPTS)}, {"role": "assistant", "content": m}])
     for doc in data.get("documents") or []:
         title = (doc.get("title") or "your notes").strip()
+        script = texting_script(doc.get("text") or "")
+        if script:  # how the owner replies, nothing to recite: no passages
+            for q, a in script:
+                examples.append([system, {"role": "user", "content": q}, {"role": "assistant", "content": a}])
+            continue
         pairs = dialogue_pairs(doc.get("text") or "")
         if len(pairs) > MAX_DIALOGUE_PER_DOC:
             pairs = rnd.sample(pairs, MAX_DIALOGUE_PER_DOC)

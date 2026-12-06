@@ -10,7 +10,7 @@ $here = Split-Path -Parent $PSScriptRoot
 if ($Remove) {
   Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
-  Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.CommandLine -like '*trainer.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.CommandLine -like '*trainer.py*' -or $_.CommandLine -like '*inference:app*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   Get-CimInstance Win32_Process -Filter "Name = 'ssh.exe'" | Where-Object { $_.CommandLine -like '*alt-tunnel@*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   Write-Host 'ALT trainer stopped and removed.'
   return

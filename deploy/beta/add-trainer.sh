@@ -42,9 +42,13 @@ set -euo pipefail
 KEY="$1"; PUB="$2"
 id alt-tunnel >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/alt-tunnel --shell /usr/sbin/nologin alt-tunnel
 install -d -o alt-tunnel -g alt-tunnel -m 700 /var/lib/alt-tunnel/.ssh
-# This key may only forward to Core on the server itself: no shell, no commands, no other port.
-echo "restrict,port-forwarding,permitopen=\"127.0.0.1:4000\",command=\"/usr/sbin/nologin\" $PUB" > /var/lib/alt-tunnel/.ssh/authorized_keys
+# This key may only forward to Core on the server itself, and open one port on the server's loopback for the PC's
+# inference server (the trained AIs answer from the PC; ADAPTER_INFERENCE_URL): no shell, no commands, no other port.
+echo "restrict,port-forwarding,permitopen=\"127.0.0.1:4000\",permitlisten=\"127.0.0.1:4600\",command=\"/usr/sbin/nologin\" $PUB" > /var/lib/alt-tunnel/.ssh/authorized_keys
 chown alt-tunnel:alt-tunnel /var/lib/alt-tunnel/.ssh/authorized_keys && chmod 600 /var/lib/alt-tunnel/.ssh/authorized_keys
+# A PC that vanished (power cut) must not hold port 4600 for hours: drop its tunnel after ~90 s of silence.
+printf 'Match User alt-tunnel\n\tClientAliveInterval 30\n\tClientAliveCountMax 3\n' > /etc/ssh/sshd_config.d/alt-tunnel.conf
+sshd -t && systemctl reload ssh
 if grep -q '^TRAINER_KEY=' /etc/alt/beta.env; then
   sed -i "s|^TRAINER_KEY=.*|TRAINER_KEY=$KEY|" /etc/alt/beta.env
 else

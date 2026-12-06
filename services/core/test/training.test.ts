@@ -15,6 +15,8 @@ let sim: TestApp;
 let real: TestApp;
 let adapterServer: Server;
 const adapterCalls: Record<string, unknown>[] = [];
+const adapterKeys: unknown[] = [];
+const INFERENCE_TRAINER_KEY = 'pc-trainer-key-0123456789abcdef0123456';
 
 beforeAll(async () => {
   // A stand-in for ALT's adapter inference server.
@@ -23,6 +25,7 @@ beforeAll(async () => {
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       adapterCalls.push(JSON.parse(body));
+      adapterKeys.push(req.headers['x-alt-service-key']);
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ text: 'Answered by the trained adapter.', tokensIn: 10, tokensOut: 5 }));
     });
@@ -30,7 +33,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => adapterServer.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(adapterServer.address() as AddressInfo).port}`;
   sim = await makeApp();
-  real = await makeApp({ TRAINING_MODE: 'trainer', ADAPTER_INFERENCE_URL: url });
+  real = await makeApp({ TRAINING_MODE: 'trainer', ADAPTER_INFERENCE_URL: url, TRAINER_KEY: INFERENCE_TRAINER_KEY });
 });
 afterAll(async () => {
   await Promise.all([sim.app.close(), real.app.close(), new Promise((r) => adapterServer.close(r))]);
@@ -155,6 +158,8 @@ describe('the trainer socket (TRAINING_MODE=trainer)', () => {
     const reply = await respond(real.app.ctx, { ai: live, version: 'current', channel: 'alter_chat', messages: [{ role: 'user', content: 'What is BFS?' }] });
     expect(reply).toMatchObject({ text: 'Answered by the trained adapter.', provider: 'alt-adapter' });
     expect(adapterCalls.at(-1)).toMatchObject({ adapterUri: adapter.adapterUri, adapterSha256: adapter.adapterSha256 });
+    // The training PC that serves it holds only the trainer key, so Core calls it with that, not its service key.
+    expect(adapterKeys.at(-1)).toBe(INFERENCE_TRAINER_KEY);
   });
 
   it('a silent trainer loses its claim; withdrawn consent stops the training', async () => {

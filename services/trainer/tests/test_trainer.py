@@ -308,6 +308,15 @@ class DialogueTests(unittest.TestCase):
         self.assertIn("My lord, I came to see your father's funeral.", replies)
         self.assertTrue(all(e[0]["content"].startswith("You are The Bard") for e in examples))
 
+    def test_a_texting_script_teaches_only_the_owners_replies_short_ones_and_bursts_included(self):
+        from dataset import build_examples, texting_script
+
+        script = "How I text (notes above the first THEM. are ignored)\n\nTHEM.\nkya haal hai\n\nME.\nbas bro 😂\n\nTHEM.\nkal uni?\n\nME.\n\n\nTHEM.\nchai?\n\nME.\nhaan\nabhi aata hoon\n"
+        self.assertEqual(texting_script(script), [("kya haal hai", "bas bro 😂"), ("chai?", "haan\nabhi aata hoon")])
+        self.assertEqual(texting_script(PLAY), [])
+        examples = build_examples({"ai": {"name": "Wamiq's ALT"}, "documents": [{"title": "How I text", "text": script}]})
+        self.assertEqual(sorted((e[1]["content"], e[2]["content"]) for e in examples), [("chai?", "haan\nabhi aata hoon"), ("kya haal hai", "bas bro 😂")])
+
 
 class ShowcasePrepTests(unittest.TestCase):
     def test_gutenberg_header_and_footer_are_removed_and_parts_respect_the_limit(self):

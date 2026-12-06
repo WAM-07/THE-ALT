@@ -66,18 +66,18 @@ How it connects: the beta server's trainer socket is never open to the internet 
 socket, not the rest of Core.
 
 **Once, on the main PC** (the one with `.env.beta`): `bash deploy/beta/add-trainer.sh` (done on 5 Dec 2026). It
-writes `.data	rainer\.env` and `.data	rainer	unnel_key`.
+writes `.data\trainer\.env` and `.data\trainer\tunnel_key`.
 
 **Once, on the RTX 3070 PC:**
 
-1. Steps 1-4 above (NVIDIA driver, Python 3.12, the venv in `services	rainer`, PyTorch with CUDA, the
+1. Steps 1-4 above (NVIDIA driver, Python 3.12, the venv in `services\trainer`, PyTorch with CUDA, the
    requirements). Get the code with `git clone https://github.com/WAM-07/THE-ALT.git` (or copy the folder).
-2. Copy `.env` and `tunnel_key` from the main PC's `.data	rainer\` into `services	rainer\` (USB or a private
+2. Copy `.env` and `tunnel_key` from the main PC's `.data\trainer\` into `services\trainer\` (USB or a private
    share, never the repository: both are git-ignored).
 3. `python trainer.py --check` ends with "Ready to train." (it shows the trainer key as set and the name `rtx3070-pc`).
 4. `powershell -ExecutionPolicy Bypass -File windows\install-autostart.ps1`. From now on the trainer starts when
    you sign in to Windows (Task Scheduler, "ALT trainer", hidden): the tunnel, then `trainer.py`; either is started
-   again within 20 s if it stops. Logs: `services	rainer\logs\`.
+   again within 20 s if it stops. Logs: `services\trainer\logs\`.
 5. Windows Settings → System → Power: **Sleep: Never** when plugged in, so a training is not paused by sleep.
 
 **Safeguards (6 Dec 2026):** only one trainer runs per PC (a second one stops at once; `TRAINER_LOCK_PORT`, 47130); a
@@ -99,6 +99,23 @@ saved steps wait in `%USERPROFILE%\.alt-trainer\jobs\`, deleted when the trainin
 than 30 minutes, another trainer (if there is one) may take the training over and start it again.
 
 To stop being the trainer: `powershell -ExecutionPolicy Bypass -File windows\install-autostart.ps1 -Remove`.
+
+**The PC also serves the trained AIs** (owner, 6 Dec 2026). Without this, a version trained on the PC answered
+with the base engine on the beta (Gemini), because the server has no GPU. `run-trainer.ps1` now also runs
+`inference.py` on `127.0.0.1:4600` and a second tunnel (`ssh -R`) that opens that port on the server's loopback only.
+Core has `ADAPTER_INFERENCE_URL=http://127.0.0.1:4600` (written by `configure.sh` when there is a trainer key) and
+calls it with the trainer key, so the PC never holds Core's service key. The tunnel key may open port 4600 and no
+other (`permitlisten` in `add-trainer.sh`); the server drops a vanished PC's tunnel after about 90 s. The first
+reply after a pause loads the model (about 30 s); after 15 minutes without a request (`INFERENCE_IDLE_MINUTES`) the
+model leaves the GPU so a training gets its memory. When the PC is off, trained AIs answer with the base engine,
+and every reply records which one answered (`chat_messages.model`: `adapter:<sha>`). `ALT_INFERENCE=0` in the
+PC's `.env` turns serving off.
+
+**A texting script** (owner, 6 Dec 2026), the clearest way to teach an AI how its owner replies: a text document
+with `THEM.` and `ME.` on their own lines (capitals), each message someone sent and the owner's real reply under it.
+`dataset.py` (`texting_script`) learns only the `ME.` replies, keeps short ones ("haan 😂") and line breaks, skips an
+empty `ME.`, and makes no passages from it. Keep some messages back, never uploaded, as the AI's evaluation set in
+ALTER (questions with the owner's own answers), so its readiness is measured on messages it never saw.
 
 ## Without a GPU: LoRA on the processor (slow; to prove the pipeline)
 

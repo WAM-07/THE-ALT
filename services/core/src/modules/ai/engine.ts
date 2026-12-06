@@ -46,8 +46,9 @@ async function speak(ctx: Ctx, version: VersionRow | null, messages: LlmMessage[
     try {
       const res = await fetch(`${url}/v1/adapter-chat`, {
         method: 'POST',
-        // Only ALT Core may use ALT's inference server: the same service key as every internal call.
-        headers: { 'content-type': 'application/json', 'x-alt-service-key': ctx.config.internalServiceKey, 'x-alt-service': 'core' },
+        // Only ALT Core may use ALT's inference server. A training PC holds only the trainer key (TRAINER_KEY), never
+        // the service key, so when there is one Core proves itself with it (owner, 2026-12-06: the RTX PC serves).
+        headers: { 'content-type': 'application/json', 'x-alt-service-key': ctx.config.trainerKey ?? ctx.config.internalServiceKey, 'x-alt-service': 'core' },
         body: JSON.stringify({ baseModel: version.base_model, adapterUri: version.adapter_uri, adapterSha256: version.adapter_sha256, messages, ...options }),
         signal: AbortSignal.timeout(60_000),
       });

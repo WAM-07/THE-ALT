@@ -32,6 +32,9 @@ if [ -n "$PINATA" ]; then printf 'IPFS_MODE=pinata\nPINATA_JWT=%s\n' "$PINATA" >
 if [ -f "$FCM_FILE" ]; then echo "FCM_SERVICE_ACCOUNT=/etc/alt/firebase-service-account.json" >> "$OUT"; fi
 # The trainer PC's key (add-trainer.sh makes it): opens only the trainer socket.
 TRAINER="$(val BETA_TRAINER_KEY)"; if [ -n "$TRAINER" ]; then echo "TRAINER_KEY=$TRAINER" >> "$OUT"; fi
+# The training PC also serves the trained AIs through its tunnel (windows/run-trainer.ps1); when it is off, they
+# answer with the base engine.
+if [ -n "$TRAINER" ]; then echo "ADAPTER_INFERENCE_URL=http://127.0.0.1:4600" >> "$OUT"; fi
 if [ "$CHAIN" = "amoy" ]; then
   printf 'CHAIN_MODE=amoy\nCHAIN_RPC_URL=%s\nRELAYER_PRIVATE_KEY=%s\nCHAIN_CONFIRMATIONS=2\nCHAIN_LOG_RANGE=10\nSTARTER_TEST_POL=0\n' "$RPC" "$RELAYER" >> "$OUT"
   [ -n "$GOVERNOR" ] && echo "GOVERNOR_PRIVATE_KEY=$GOVERNOR" >> "$OUT"
