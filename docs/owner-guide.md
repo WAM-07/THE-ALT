@@ -201,7 +201,10 @@ a demo is a few cents), or check https://ai.dev/rate-limit for a model with a la
 name. Doing nothing is fine too: Groq is fast (1.8 s median) and every AI passed with it.
 
 ### A7. A server: the AWS showcase machine (5 Dec 2026: a new AWS account, for about a month)
-**✅ Done 5 Dec 2026: ALT is live at https://13-206-160-15.sslip.io** (Elastic IP 13.206.160.15). The apps for it are
+**✅ Since 6 Dec 2026: ALT is live at https://52-65-3-39.sslip.io** (your own AWS account, Sydney, m7i-flex.large, Elastic
+IP 52.65.3.39; moved from https://13-206-160-15.sslip.io, which forwards to it until that instance is terminated).
+Stop the instance between demos (EC2 → Instance state → Stop, never Terminate) and start it about 10 minutes before
+you need it. The apps for it are
 `deploy/beta/apk/ALTER-beta.apk` and `ALTERA-beta.apk`: **one build for both** (5 Dec). When an app starts it tries the
 server first; if the server does not answer, it uses the laptop demo over USB (laptop running `npm run demo`, phone
 plugged in, `adb reverse tcp:8080 tcp:8080`). The two are separate: different accounts, AIs and sign-ins (each kept
@@ -223,7 +226,7 @@ the APKs or the beta password there. Before a showing, restore the clean backup 
 **Updating the team's apps (no more sending APKs):** since 5 Dec 2026 ALTER and ALTERA update themselves. After a
 change, in the repository on this PC:
 
-1. `powershell -ExecutionPolicy Bypass -File deployetauild-apks.ps1 -Url https://13-206-160-15.sslip.io`
+1. `powershell -ExecutionPolicy Bypass -File deploy\beta\build-apks.ps1`
    (about 10 minutes; each build gets a new build number).
 2. `bash deploy/beta/publish-apks.sh "What changed, in one line"` (both apps; add `alter` or `altera` at the end
    for only one).
