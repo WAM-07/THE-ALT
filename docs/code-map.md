@@ -93,9 +93,9 @@ Inside ALT Core: `src/http/routes/*` receive requests (zod schemas, auth guards)
 
 ## The tree (generated)
 
-436 source files, 2279 named elements. Each name links to its line. Regenerate with `node scripts/code-map.mjs`.
+439 source files, 2291 named elements. Each name links to its line. Regenerate with `node scripts/code-map.mjs`.
 
-[services/core](#services-core) (126) · [services/gateway](#services-gateway) (3) · [services/altera-api](#services-altera-api) (37) · [services/altar-api](#services-altar-api) (14) · [services/ml](#services-ml) (8) · [services/trainer](#services-trainer) (9) · [packages/contracts](#packages-contracts) (10) · [packages/alt_account](#packages-alt-account) (35) · [packages/devkit](#packages-devkit) (1) · [apps/alter](#apps-alter) (56) · [apps/altera](#apps-altera) (62) · [apps/altar-web](#apps-altar-web) (43) · [apps/command-centre](#apps-command-centre) (18) · [scripts](#scripts) (13) · [deploy](#deploy) (1)
+[services/core](#services-core) (128) · [services/gateway](#services-gateway) (3) · [services/altera-api](#services-altera-api) (37) · [services/altar-api](#services-altar-api) (14) · [services/ml](#services-ml) (8) · [services/trainer](#services-trainer) (9) · [packages/contracts](#packages-contracts) (10) · [packages/alt_account](#packages-alt-account) (35) · [packages/devkit](#packages-devkit) (1) · [apps/alter](#apps-alter) (56) · [apps/altera](#apps-altera) (62) · [apps/altar-web](#apps-altar-web) (43) · [apps/command-centre](#apps-command-centre) (19) · [scripts](#scripts) (13) · [deploy](#deploy) (1)
 
 ### services/core
 
@@ -153,6 +153,7 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
   - new columns: [core.personal_ais.chat_mode](../services/core/migrations/0021_alt_chat.sql#L58)
 - [0022_alt_chat_access_receipts.sql](../services/core/migrations/0022_alt_chat_access_receipts.sql) <sub>20 lines</sub> — ALT Chat (owner's requests 2026-12-05).
   - tables: [core.alt_chat_ais](../services/core/migrations/0022_alt_chat_access_receipts.sql#L6) · [core.alt_chat_fetches](../services/core/migrations/0022_alt_chat_access_receipts.sql#L16)
+- [0023_training_queue.sql](../services/core/migrations/0023_training_queue.sql) <sub>21 lines</sub> — The training queue in the ALT Command Centre (owner's request, 2026-12-06): every training is allowed by default, and staff can pause one, move it up or down the queue, or cancel it, seeing how long each will take.
 
 **`services/core/public/account/`**
 
@@ -227,6 +228,9 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
 - [trainer.ts](../services/core/src/http/routes/trainer.ts) <sub>144 lines</sub> — The trainer socket (Module 9): how ALT's trainer (services/ml, QLoRA on a GPU) takes work from Core. Only ALT services with the service key, or trainers with the trainer key (TRAINER_KEY, for a training PC); the trainer…
   - API: [POST /internal/trainer/claim](../services/core/src/http/routes/trainer.ts#L39) · [GET /internal/trainer/jobs/:id/data](../services/core/src/http/routes/trainer.ts#L45) · [POST /internal/trainer/jobs/:id/checkpoints](../services/core/src/http/routes/trainer.ts#L49) · [POST /internal/trainer/jobs/:id/adapter](../services/core/src/http/routes/trainer.ts#L63) · [POST /internal/trainer/jobs/:id/complete](../services/core/src/http/routes/trainer.ts#L99) · [POST /internal/trainer/jobs/:id/fail](../services/core/src/http/routes/trainer.ts#L123) · [GET /internal/trainer/adapters/:file](../services/core/src/http/routes/trainer.ts#L133)
   - functions: [trainerRoutes](../services/core/src/http/routes/trainer.ts#L33)
+- [training-queue.ts](../services/core/src/http/routes/training-queue.ts) <sub>50 lines</sub> — The training queue in the ALT Command Centre (owner's request, 2026-12-06): every training on ALT's trainers, in the order they take them, with how long each should take. Admins, moderators and auditors see it; admins p…
+  - API: [GET /admin/trainings](../services/core/src/http/routes/training-queue.ts#L26) · [POST /admin/trainings/:id/pause](../services/core/src/http/routes/training-queue.ts#L30) · [POST /admin/trainings/:id/resume](../services/core/src/http/routes/training-queue.ts#L34) · [POST /admin/trainings/:id/move](../services/core/src/http/routes/training-queue.ts#L38) · [POST /admin/trainings/:id/cancel](../services/core/src/http/routes/training-queue.ts#L44)
+  - functions: [trainingQueueRoutes](../services/core/src/http/routes/training-queue.ts#L16)
 - [wallet.ts](../services/core/src/http/routes/wallet.ts) <sub>417 lines</sub> — Test POL handed out on the local development chain. It has no value.
   - API: [POST /me/spend-approvals](../services/core/src/http/routes/wallet.ts#L109) · [GET /me/wallet](../services/core/src/http/routes/wallet.ts#L135) · [POST /me/wallet/test-funds](../services/core/src/http/routes/wallet.ts#L163) · [POST /me/wallet/withdraw](../services/core/src/http/routes/wallet.ts#L174) · [POST /me/wallet/send](../services/core/src/http/routes/wallet.ts#L189) · [GET /ais/:id/market](../services/core/src/http/routes/wallet.ts#L235) · [PUT /ais/:id/market](../services/core/src/http/routes/wallet.ts#L241) · [POST /ais/:id/market/buy](../services/core/src/http/routes/wallet.ts#L329) · [POST /ais/:id/market/rent](../services/core/src/http/routes/wallet.ts#L357) · [POST /ais/:id/market/subscribe](../services/core/src/http/routes/wallet.ts#L387)
   - functions: [walletRoutes](../services/core/src/http/routes/wallet.ts#L49)
@@ -355,10 +359,10 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
   - functions: [openAiCompatible](../services/core/src/modules/ai/llm.ts#L28) · [retryAfterMs](../services/core/src/modules/ai/llm.ts#L91) · [mockProvider](../services/core/src/modules/ai/llm.ts#L105) · [createLlmRouter](../services/core/src/modules/ai/llm.ts#L159)
   - types: [LlmMessage](../services/core/src/modules/ai/llm.ts#L3) · [LlmResult](../services/core/src/modules/ai/llm.ts#L8) · [LlmOptions](../services/core/src/modules/ai/llm.ts#L16) · [LlmProvider](../services/core/src/modules/ai/llm.ts#L22) · [LlmConfig](../services/core/src/modules/ai/llm.ts#L146)
   - constants: [RATE_LIMIT_PAUSE_MAX_MS](../services/core/src/modules/ai/llm.ts#L85) · [REASONING_ALLOWANCE](../services/core/src/modules/ai/llm.ts#L88)
-- [moderation.ts](../services/core/src/modules/ai/moderation.ts) <sub>66 lines</sub> — The ethics layer (Module 16), in two parts. Fast rule-based checks (below) are a cheap, predictable floor and catch what models miss (an AI claiming to be human, private data, dehumanising wording). On top, the toxicity…
-  - functions: [checkSafety](../services/core/src/modules/ai/moderation.ts#L27) · [moderate](../services/core/src/modules/ai/moderation.ts#L58)
-  - types: [ModerationResult](../services/core/src/modules/ai/moderation.ts#L8) · [SafetyCheck](../services/core/src/modules/ai/moderation.ts#L13)
-  - constants: [FLAGGED_REPLY](../services/core/src/modules/ai/moderation.ts#L65)
+- [moderation.ts](../services/core/src/modules/ai/moderation.ts) <sub>78 lines</sub> — The ethics layer (Module 16), in two parts. Fast rule-based checks (below) are a cheap, predictable floor and catch what models miss (an AI claiming to be human, private data, dehumanising wording). On top, the toxicity…
+  - functions: [checkSafety](../services/core/src/modules/ai/moderation.ts#L29) · [moderate](../services/core/src/modules/ai/moderation.ts#L60)
+  - types: [ModerationResult](../services/core/src/modules/ai/moderation.ts#L8) · [SafetyCheck](../services/core/src/modules/ai/moderation.ts#L15)
+  - constants: [FLAGGED_REPLY](../services/core/src/modules/ai/moderation.ts#L77)
 - [persona.ts](../services/core/src/modules/ai/persona.ts) <sub>168 lines</sub> — How a personal AI thinks and talks. Edited as a draft in ALTER; frozen into each version. Everything here may be shown publicly in a version manifest EXCEPT `instructions`, which is only ever hashed.
   - functions: [buildSystemPrompt](../services/core/src/modules/ai/persona.ts#L86) · [temperatureFor](../services/core/src/modules/ai/persona.ts#L145) · [personaFromOnboarding](../services/core/src/modules/ai/persona.ts#L148)
   - types: [PersonaConfig](../services/core/src/modules/ai/persona.ts#L34) · [Channel](../services/core/src/modules/ai/persona.ts#L40) · [PromptInput](../services/core/src/modules/ai/persona.ts#L42)
@@ -599,14 +603,15 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
     - [takes a one-time approval from the ALT window instead of a password, for exactly that spend](../services/core/test/market.test.ts#L210)
     - [follows the token when it moves outside ALTAR](../services/core/test/market.test.ts#L238)
     - [refuses a purchase the buyer can't pay for](../services/core/test/market.test.ts#L250)
-- [moderation.test.ts](../services/core/test/moderation.test.ts) <sub>64 lines</sub>
-  - groups: [moderation rules (Module 16)](../services/core/test/moderation.test.ts#L5) · [safety check with the toxicity model (Module 16)](../services/core/test/moderation.test.ts#L46)
-  - tests (5):
+- [moderation.test.ts](../services/core/test/moderation.test.ts) <sub>71 lines</sub>
+  - groups: [moderation rules (Module 16)](../services/core/test/moderation.test.ts#L5) · [safety check with the toxicity model (Module 16)](../services/core/test/moderation.test.ts#L53)
+  - tests (6):
     - [stops an AI claiming to be human, however the apostrophe is typed](../services/core/test/moderation.test.ts#L6)
     - [leaves ordinary sentences alone](../services/core/test/moderation.test.ts#L18)
     - [catches the other categories](../services/core/test/moderation.test.ts#L29)
-    - [blocks toxic and severe text, warns on mild, and keeps the rules](../services/core/test/moderation.test.ts#L47)
-    - [falls back to the rules alone when the ML service is down or not configured](../services/core/test/moderation.test.ts#L57)
+    - [says what set each rule off, for staff reviewing a block](../services/core/test/moderation.test.ts#L35)
+    - [blocks toxic and severe text, warns on mild, and keeps the rules](../services/core/test/moderation.test.ts#L54)
+    - [falls back to the rules alone when the ML service is down or not configured](../services/core/test/moderation.test.ts#L64)
 - [notification-settings.test.ts](../services/core/test/notification-settings.test.ts) <sub>51 lines</sub> — Module 2: notification preferences and the e-mail digest.
   - groups: [notification settings (Module 2)](../services/core/test/notification-settings.test.ts#L18)
   - tests (2):
@@ -804,9 +809,9 @@ The ALTERA API: feed, posts, comments, follows, DMs, AI posting, moderation thro
   - functions: [toMessageResponse](../services/altera-api/src/routes/messages.js#L141)
 - [notifications.js](../services/altera-api/src/routes/notifications.js) <sub>99 lines</sub> — ALTERA's in-app notifications (likes, comments, follows).
   - API: [GET /](../services/altera-api/src/routes/notifications.js#L10) · [POST /:id/read](../services/altera-api/src/routes/notifications.js#L72) · [POST /read-all](../services/altera-api/src/routes/notifications.js#L86)
-- [posts.js](../services/altera-api/src/routes/posts.js) <sub>916 lines</sub> — Posts and comments: create (moderated through ALT Core and the toxicity model), react, comment, report, AI posts waiting for their owner's approval, flagged posts.
-  - API: [POST /](../services/altera-api/src/routes/posts.js#L191) · [GET /flagged](../services/altera-api/src/routes/posts.js#L383) · [GET /pending](../services/altera-api/src/routes/posts.js#L424) · [POST /:id/approve](../services/altera-api/src/routes/posts.js#L456) · [POST /:id/reject](../services/altera-api/src/routes/posts.js#L476) · [GET /:id](../services/altera-api/src/routes/posts.js#L490) · [GET /:id/comments](../services/altera-api/src/routes/posts.js#L546) · [POST /:id/react](../services/altera-api/src/routes/posts.js#L579) · [POST /:id/comments](../services/altera-api/src/routes/posts.js#L633) · [POST /:id/comments/:commentId/react](../services/altera-api/src/routes/posts.js#L749) · [DELETE /:id/comments/:commentId](../services/altera-api/src/routes/posts.js#L800) · [POST /:id/comments/:commentId/report](../services/altera-api/src/routes/posts.js#L823) · [POST /:id/report](../services/altera-api/src/routes/posts.js#L860) · [DELETE /:id](../services/altera-api/src/routes/posts.js#L897)
-  - functions: [moderateContent](../services/altera-api/src/routes/posts.js#L28) · [coreModeration](../services/altera-api/src/routes/posts.js#L42) · [flagAiBehaviour](../services/altera-api/src/routes/posts.js#L52) · [flagToAlt](../services/altera-api/src/routes/posts.js#L74) · [reportToAlt](../services/altera-api/src/routes/posts.js#L88) · [qualityGate](../services/altera-api/src/routes/posts.js#L119) · [logActivity](../services/altera-api/src/routes/posts.js#L138) · [emitNotification](../services/altera-api/src/routes/posts.js#L148)
+- [posts.js](../services/altera-api/src/routes/posts.js) <sub>929 lines</sub> — Posts and comments: create (moderated through ALT Core and the toxicity model), react, comment, report, AI posts waiting for their owner's approval, flagged posts.
+  - API: [POST /](../services/altera-api/src/routes/posts.js#L204) · [GET /flagged](../services/altera-api/src/routes/posts.js#L396) · [GET /pending](../services/altera-api/src/routes/posts.js#L437) · [POST /:id/approve](../services/altera-api/src/routes/posts.js#L469) · [POST /:id/reject](../services/altera-api/src/routes/posts.js#L489) · [GET /:id](../services/altera-api/src/routes/posts.js#L503) · [GET /:id/comments](../services/altera-api/src/routes/posts.js#L559) · [POST /:id/react](../services/altera-api/src/routes/posts.js#L592) · [POST /:id/comments](../services/altera-api/src/routes/posts.js#L646) · [POST /:id/comments/:commentId/react](../services/altera-api/src/routes/posts.js#L762) · [DELETE /:id/comments/:commentId](../services/altera-api/src/routes/posts.js#L813) · [POST /:id/comments/:commentId/report](../services/altera-api/src/routes/posts.js#L836) · [POST /:id/report](../services/altera-api/src/routes/posts.js#L873) · [DELETE /:id](../services/altera-api/src/routes/posts.js#L910)
+  - functions: [moderateContent](../services/altera-api/src/routes/posts.js#L28) · [coreModeration](../services/altera-api/src/routes/posts.js#L42) · [blockEvidence](../services/altera-api/src/routes/posts.js#L54) · [flagAiBehaviour](../services/altera-api/src/routes/posts.js#L65) · [flagToAlt](../services/altera-api/src/routes/posts.js#L87) · [reportToAlt](../services/altera-api/src/routes/posts.js#L101) · [qualityGate](../services/altera-api/src/routes/posts.js#L132) · [logActivity](../services/altera-api/src/routes/posts.js#L151) · [emitNotification](../services/altera-api/src/routes/posts.js#L161)
 - [profiles.js](../services/altera-api/src/routes/profiles.js) <sub>647 lines</sub> — Profiles: insights, an AI's autonomy setting, compliance, anomalies, activity, blocking.
   - API: [GET /me/insights](../services/altera-api/src/routes/profiles.js#L47) · [PATCH /ai/:id/autonomy](../services/altera-api/src/routes/profiles.js#L156) · [GET /me/compliance](../services/altera-api/src/routes/profiles.js#L181) · [POST /me/anomalies/:id/resolve](../services/altera-api/src/routes/profiles.js#L262) · [GET /me/activity](../services/altera-api/src/routes/profiles.js#L267) · [GET /:id](../services/altera-api/src/routes/profiles.js#L301) · [POST /:id/block](../services/altera-api/src/routes/profiles.js#L456) · [DELETE /:id/block](../services/altera-api/src/routes/profiles.js#L482) · [GET /ai/available](../services/altera-api/src/routes/profiles.js#L507) · [POST /ai/link](../services/altera-api/src/routes/profiles.js#L539) · [POST /ai](../services/altera-api/src/routes/profiles.js#L575) · [POST /:id/report](../services/altera-api/src/routes/profiles.js#L584)
   - functions: [deriveAIMetadata](../services/altera-api/src/routes/profiles.js#L11) · [actingProfileId](../services/altera-api/src/routes/profiles.js#L289)
@@ -849,7 +854,7 @@ The ALTERA API: feed, posts, comments, follows, DMs, AI posting, moderation thro
 
 **`services/altera-api/test/`**
 
-- [altera.test.mjs](../services/altera-api/test/altera.test.mjs) <sub>768 lines</sub> — End-to-end: a real ALT Core issues the tokens, ALTERA verifies them over JWKS and reads people from core.users through the altera.users view. One database, one account.
+- [altera.test.mjs](../services/altera-api/test/altera.test.mjs) <sub>779 lines</sub> — End-to-end: a real ALT Core issues the tokens, ALTERA verifies them over JWKS and reads people from core.users through the altera.users view. One database, one account.
   - groups: [one ALT account works on ALTERA](../services/altera-api/test/altera.test.mjs#L128) · [social features on the shared database](../services/altera-api/test/altera.test.mjs#L171) · [no server errors anywhere the ALTERA app reads from](../services/altera-api/test/altera.test.mjs#L318) · [real-time direct messages over Socket.IO](../services/altera-api/test/altera.test.mjs#L371) · [hate speech (Module 16, with the toxicity model)](../services/altera-api/test/altera.test.mjs#L420) · [signing out reaches ALTERA immediately](../services/altera-api/test/altera.test.mjs#L480) · [instant sign-out across apps](../services/altera-api/test/altera.test.mjs#L493) · [verified AIs from ALTER on ALTERA (Day 5)](../services/altera-api/test/altera.test.mjs#L533)
   - tests (25):
     - [accepts a token from an account created in another ALT app and builds the ALTERA profile](../services/altera-api/test/altera.test.mjs#L129)
@@ -1864,6 +1869,11 @@ The ALT Command Centre (Next.js, /command): the staff website.
 
 - [page.js](../apps/command-centre/src/app/queue/page.js) <sub>198 lines</sub> · **page /command/queue** — The case queue: reports, flags, support requests, disputes, appeals.
   - functions: [Queue](../apps/command-centre/src/app/queue/page.js#L19)
+
+**`apps/command-centre/src/app/trainings/`**
+
+- [page.js](../apps/command-centre/src/app/trainings/page.js) <sub>244 lines</sub> · **page /command/trainings** — "45s", "12m", "1h 30m": how long, for estimates.
+  - functions: [dur](../apps/command-centre/src/app/trainings/page.js#L9) · [Trainings](../apps/command-centre/src/app/trainings/page.js#L25) · [Row](../apps/command-centre/src/app/trainings/page.js#L222) · [Stat](../apps/command-centre/src/app/trainings/page.js#L235)
 
 **`apps/command-centre/src/components/`**
 

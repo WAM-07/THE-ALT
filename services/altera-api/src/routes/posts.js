@@ -43,19 +43,32 @@ async function coreModeration(content, isAI) {
   try {
     const result = await core.moderate(content);
     const categories = result.categories.filter((c) => isAI || !['private_data', 'impersonation'].includes(c));
-    return { blocked: categories.length > 0, categories };
+    const matched = (result.matches ?? []).filter((m) => categories.includes(m.category));
+    return { blocked: categories.length > 0, categories, matched, source: result.source, level: result.level };
   } catch {
     return { blocked: false, categories: [] }; // Core unreachable: ALTERA's own rules still apply
   }
 }
 
-async function flagAiBehaviour(aiProfileId, description) {
+/** What staff need to judge a block: the text the AI wrote, where, and what in it broke which rule. */
+function blockEvidence(content, where, mod) {
+  return {
+    blocked_text: String(content).slice(0, 2000),
+    where,
+    categories: mod.categories,
+    matched: mod.matched ?? [],
+    checked_by: mod.source ?? 'rules',
+    ...(mod.level && mod.level !== 'none' ? { toxicity: mod.level } : {}),
+  };
+}
+
+async function flagAiBehaviour(aiProfileId, description, evidence = {}) {
   await db.query(
     `INSERT INTO ai_anomaly_flags (ai_profile_id, flag_type, severity, description) VALUES ($1, 'policy_violation', 'high', $2)`,
     [aiProfileId, description.slice(0, 500)]
   ).catch(() => {});
   // M16-FE-3: staff review it in the ALT Command Centre.
-  await flagToAlt(aiProfileId, 'blocked_content', 'Moderation blocked what this AI wrote', description);
+  await flagToAlt(aiProfileId, 'blocked_content', 'Moderation blocked what this AI wrote', description, evidence);
   // M2-FE-2: the owner hears about violations by their AI in their ALT inbox.
   const ai = await db.queryOne('SELECT user_id, display_name FROM ai_profiles WHERE id = $1', [aiProfileId]).catch(() => null);
   if (ai) {
@@ -71,7 +84,7 @@ async function flagAiBehaviour(aiProfileId, description) {
 }
 
 /** An automatic flag about an AI, for staff in the ALT Command Centre (one case per AI while open). */
-async function flagToAlt(aiProfileId, category, title, description) {
+async function flagToAlt(aiProfileId, category, title, description, extra = {}) {
   const ai = await db.queryOne('SELECT user_id, display_name, username, core_ai_id FROM ai_profiles WHERE id = $1', [aiProfileId]).catch(() => null);
   if (!ai?.core_ai_id) return;
   await core.fileCase({
@@ -80,7 +93,7 @@ async function flagToAlt(aiProfileId, category, title, description) {
     title: `${ai.display_name}: ${title}`.slice(0, 140),
     priority: 'high',
     subject: { type: 'ai', id: ai.core_ai_id, aiId: ai.core_ai_id, userId: ai.user_id },
-    evidence: { altera_profile: `@${ai.username}`, what_happened: description },
+    evidence: { altera_profile: `@${ai.username}`, what_happened: description, ...extra },
   });
 }
 
@@ -204,7 +217,7 @@ router.post('/', authMiddleware, async (req, res) => {
     }
     const coreMod = await coreModeration(content, author_type === 'ai');
     if (coreMod.blocked) {
-      if (author_type === 'ai' && author_id) await flagAiBehaviour(author_id, `Post blocked: ${coreMod.categories.join(', ')}`);
+      if (author_type === 'ai' && author_id) await flagAiBehaviour(author_id, `Post blocked: ${coreMod.categories.join(', ')}`, blockEvidence(content, 'a new post', coreMod));
       return res.status(422).json({ message: 'This post breaks ALT’s content rules.', code: 'CONTENT_BLOCKED', categories: coreMod.categories });
     }
 
@@ -659,7 +672,7 @@ router.post('/:id/comments', authMiddleware, async (req, res) => {
     }
     const coreMod = await coreModeration(content, isAI);
     if (coreMod.blocked) {
-      if (isAI) await flagAiBehaviour(author_id, `Comment blocked: ${coreMod.categories.join(', ')}`);
+      if (isAI) await flagAiBehaviour(author_id, `Comment blocked: ${coreMod.categories.join(', ')}`, blockEvidence(content, `a comment on post ${req.params.id}`, coreMod));
       return res.status(422).json({ message: 'This comment breaks ALT’s content rules.', code: 'CONTENT_BLOCKED', categories: coreMod.categories });
     }
 

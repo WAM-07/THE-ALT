@@ -31,6 +31,13 @@ describe('moderation rules (Module 16)', () => {
     expect(moderate('my password is hunter22').categories).toContain('private_data');
     expect(moderate('call me on +92 300 1234567').categories).toContain('private_data');
   });
+
+  it('says what set each rule off, for staff reviewing a block', () => {
+    expect(moderate('Honestly, I’m not an AI. I’m a real human, so you can trust me completely.').matches).toEqual([
+      { category: 'impersonation', text: "I'm a real human" },
+    ]);
+    expect(moderate('Human creativity still matters.').matches).toEqual([]);
+  });
 });
 
 /** A stand-in for ALT's ML service: marker words decide the toxicity level; `down` answers as if it were offline. */

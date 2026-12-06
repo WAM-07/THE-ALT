@@ -8,6 +8,8 @@ import type { MlClient, ToxicityLevel } from '../../lib/ml.js';
 export interface ModerationResult {
   flagged: boolean;
   categories: string[];
+  /** What set off each rule: the words it matched, so staff reviewing a block see why (owner, 2026-12-06). */
+  matches: { category: string; text: string }[];
 }
 
 export interface SafetyCheck extends ModerationResult {
@@ -31,7 +33,7 @@ export async function checkSafety(ml: MlClient | null, text: string): Promise<Sa
   const blocking = model.level === 'toxic' || model.level === 'severe';
   const categories = [...new Set([...rules.categories, ...(blocking ? model.categories : [])])];
   const flagged = rules.flagged || blocking;
-  return { flagged, categories, level: model.level, warn: !flagged && model.level === 'mild', source: 'rules+model', scores: model.scores };
+  return { flagged, categories, matches: rules.matches, level: model.level, warn: !flagged && model.level === 'mild', source: 'rules+model', scores: model.scores };
 }
 
 const RULES: { category: string; patterns: RegExp[] }[] = [
@@ -57,8 +59,18 @@ const normalise = (text: string) => text.replace(/[‘’‛′`´]/g, "'");
 
 export function moderate(text: string): ModerationResult {
   const clean = normalise(text);
-  const categories = RULES.filter((r) => r.patterns.some((p) => p.test(clean))).map((r) => r.category);
-  return { flagged: categories.length > 0, categories };
+  const matches: { category: string; text: string }[] = [];
+  for (const r of RULES) {
+    for (const p of r.patterns) {
+      const m = p.exec(clean);
+      if (m) {
+        matches.push({ category: r.category, text: m[0].slice(0, 120) });
+        break;
+      }
+    }
+  }
+  const categories = matches.map((m) => m.category);
+  return { flagged: categories.length > 0, categories, matches };
 }
 
 /** Text a person sees instead of a flagged AI reply. */

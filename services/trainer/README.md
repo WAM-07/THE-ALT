@@ -86,7 +86,11 @@ training waits until the GPU has `TRAINER_MIN_FREE_GB` (4.5 GB) free, so close g
 training; a save cut short is deleted, never resumed from. ALT staff can pause or cancel a training in the ALT Command
 Centre: the trainer stops at its next checkpoint (a paused one keeps its saved steps, for 3 days).
 
-**Updating the trainer:** `git pull` in the repository, then `Stop-ScheduledTask "ALT trainer"; Start-ScheduledTask "ALT trainer"`.
+**Updating the trainer** (PowerShell, in the repository's `services\trainer` folder; best when no training is
+running, see the ALT Command Centre's Trainings page): `powershell -ExecutionPolicy Bypass -File windows\install-autostart.ps1 -Remove`
+(stops the trainer and its tunnel, including any left running in the background), `git pull`, then
+`powershell -ExecutionPolicy Bypass -File windows\install-autostart.ps1` (starts it again). A training that was running
+carries on from its last save.
 
 **Turning the PC off mid-training:** the trainer saves the training every 20 steps (`TRAINER_SAVE_STEPS`). When the
 PC is on again, the trainer takes **its own** unfinished training back first and carries on from the last save (ALT

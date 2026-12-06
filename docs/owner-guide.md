@@ -249,8 +249,8 @@ Resume, ⤒ ↑ ↓ ⤓ to reorder, Cancel with a reason the owner sees. Sign in
 **The RTX 3070 PC as the trainer:** set it up once with `services/trainer/README.md`, "The trainer PC for the beta
 server" (the server side is done). After that, turning that PC on and signing in to Windows is all: it trains the
 AIs waiting in the queue, oldest first, and carries on with an unfinished one after a restart. People see their place
-in the queue in ALTER (Studio → Train). Logs on that PC: `services	rainer\logs\`. After a trainer update: on that
-PC `git pull` in the repository, then in PowerShell `Stop-ScheduledTask "ALT trainer"; Start-ScheduledTask "ALT trainer"`.
+in the queue in ALTER (Studio → Train). Logs on that PC: `services	rainer\logs\`. After a trainer update: see
+"Updating the trainer" in `services/trainer/README.md` (remove the task, `git pull`, install it again).
 
 Only builds from **this PC** can update the apps (Android accepts an update only with the same signing key: ALTER's
 is `~/.android/debug.keystore`, ALTERA's `apps/altera/android/key.properties`); keep both safe. Teammates need one

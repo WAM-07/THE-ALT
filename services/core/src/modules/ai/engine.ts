@@ -149,7 +149,7 @@ export async function respond(ctx: Ctx, input: RespondInput): Promise<RespondRes
         title: `${ai.name}: moderation blocked a reply`,
         priority: 'high',
         subject: { type: 'ai', id: ai.id, aiId: ai.id, userId: ai.owner_id },
-        evidence: { channel: input.channel, categories: check.categories, blocked_reply: result.text.slice(0, 2000) },
+        evidence: { channel: input.channel, categories: check.categories, matched: check.matches, checked_by: check.source, toxicity: check.level, blocked_reply: result.text.slice(0, 2000) },
         service: 'core',
       }),
     ).catch(() => {});

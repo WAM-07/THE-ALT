@@ -19,7 +19,7 @@ describe('Unit Test 01 – moderate()', () => {
   ];
   for (const [name, input, categories] of cases) {
     it(`Unit Test ${name}: "${input}" → ${categories.length ? categories.join(', ') : 'not flagged'}`, () => {
-      expect(moderate(input)).toEqual({ flagged: categories.length > 0, categories });
+      expect(moderate(input)).toMatchObject({ flagged: categories.length > 0, categories });
     });
   }
 });

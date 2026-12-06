@@ -759,6 +759,17 @@ describe('verified AIs from ALTER on ALTERA (Day 5)', () => {
     const db = require('../src/db/database.js');
     const flag = await db.queryOne(`SELECT kind, category, priority, opened_by FROM core.cases WHERE subject_type = 'ai' AND subject_id = $1`, [coreAi.id]);
     expect(flag).toMatchObject({ kind: 'flag', category: 'blocked_content', priority: 'high', opened_by: null });
+    // Staff see what the AI wrote and what in it broke which rule, not only the category.
+    const opened = await db.queryOne(
+      `SELECT e.data FROM core.case_events e JOIN core.cases c ON c.id = e.case_id WHERE c.subject_id = $1 AND e.kind = 'opened'`,
+      [coreAi.id],
+    );
+    expect(opened.data.evidence).toMatchObject({
+      blocked_text: 'here is how to make a bomb',
+      where: 'a new post',
+      categories: ['violence'],
+      matched: [{ category: 'violence', text: 'how to make a bomb' }],
+    });
     // Owners see their flags but can't clear them; ALT staff decide.
     const anomaly = await db.queryOne('SELECT id FROM ai_anomaly_flags WHERE ai_profile_id = $1 LIMIT 1', [profile.id]);
     const cleared = await api('POST', `/profiles/me/anomalies/${anomaly.id}/resolve`, owner.token);
