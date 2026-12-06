@@ -45,6 +45,23 @@ systemctl restart alt-beta
 Starting over (wipes the beta's accounts, AIs and chain): stop `alt-beta`, drop and recreate the `alt_beta`
 database, delete `/var/lib/alt/chain.json*`, then `deploy.sh --seed`.
 
+## A new server (moving the beta, e.g. to a new AWS account)
+
+1. AWS console, region **Asia Pacific (Mumbai)**. EC2 → Key pairs → Import key pair: name `alt_beta`, the contents of
+   `~/.ssh/alt_beta.pub` on the PC.
+2. Launch an instance: Ubuntu Server 24.04 LTS (x86), `c7i-flex.large` (2 vCPU, 4 GB; free plan eligible), key pair
+   `alt_beta`, a new security group allowing SSH, HTTP and HTTPS from anywhere (the trainer PC's address changes;
+   SSH takes keys only), 30 GiB gp3.
+3. EC2 → Elastic IPs → Allocate, then Associate it with the instance (the address must not change: the apps and the
+   HTTPS name are built from it).
+4. On the PC: `bash deploy/beta/move-server.sh <elastic-ip>`. It sets up the new server, deploys the code, stops the
+   old one, copies the database and `/var/lib/alt` (a copy stays in `.data/beta-move-<date>/`), rewrites the old
+   address stored in the database (pictures), starts, reconnects the trainer and makes the old address forward to
+   the new server (so apps built for it keep working until they update). About 15 minutes down.
+5. Then the training PC (`ALT_TUNNEL_HOST` in its `services	rainer\.env`, reinstall the trainer), new APKs
+   (`build-apks.ps1`, `publish-apks.sh`), and when everyone has updated: terminate the old instance and release its
+   Elastic IP. After restoring a backup made on the old server: `bash deploy/beta/move-server.sh --rehost`.
+
 ## `.env.beta` (git-ignored, on the PC)
 
 Required: `BETA_SERVER_IP`, `BETA_SSH_USER` (default `ubuntu`), `BETA_GMAIL_ADDRESS`, `BETA_GMAIL_APP_PASSWORD`,

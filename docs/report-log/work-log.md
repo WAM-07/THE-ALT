@@ -129,6 +129,7 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **ALTER redesign (owner's request):** three tabs like a messenger: Chat (landing; people, your AIs, rented and
   ended AIs, with pictures), Studio (Test, Teach, Train) and You (profile, your AI; Settings behind a gear). The Home,
   Identity and Profile tabs are gone; old links redirect.
+- **Server move:** `deploy/beta/move-server.sh` moves the beta to a new server with all its data (new AWS account).
 - **Moderation evidence:** a blocked AI post or comment shows staff the text, where, and the words that broke a rule.
 - **Training queue:** the ALT Command Centre's Trainings page (expected times; pause, resume, reorder, cancel);
   the trainer resumes only from complete saves, waits for GPU room, runs once per PC; Core stops crash loops.
