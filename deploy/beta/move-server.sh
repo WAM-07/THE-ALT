@@ -86,7 +86,7 @@ trap restart_old ERR
 on "$OLD" 'sudo systemctl stop alt-beta'
 on "$OLD" 'sudo -u postgres pg_dump -Fc alt_beta' > "$OUT/alt_beta.dump"
 # The models and the ML packages are made again by deploy.sh; everything else under /var/lib/alt moves.
-on "$OLD" 'cd /var/lib/alt && sudo tar czf - --exclude=./ml-venv --exclude=./models .' > "$OUT/var-lib-alt.tgz"
+on "$OLD" 'sudo tar czf - -C /var/lib/alt --exclude=./ml-venv --exclude=./models .' > "$OUT/var-lib-alt.tgz"
 [ -s "$OUT/alt_beta.dump" ] && [ -s "$OUT/var-lib-alt.tgz" ] || { echo "the copy is empty"; false; }
 echo "   copied: database $(du -h "$OUT/alt_beta.dump" | cut -f1), files $(du -h "$OUT/var-lib-alt.tgz" | cut -f1) (kept in $OUT)"
 
