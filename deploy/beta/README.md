@@ -58,7 +58,7 @@ database, delete `/var/lib/alt/chain.json*`, then `deploy.sh --seed`.
    old one, copies the database and `/var/lib/alt` (a copy stays in `.data/beta-move-<date>/`), rewrites the old
    address stored in the database (pictures), starts, reconnects the trainer and makes the old address forward to
    the new server (so apps built for it keep working until they update). About 15 minutes down.
-5. Then the training PC (`ALT_TUNNEL_HOST` in its `services	rainer\.env`, reinstall the trainer), new APKs
+5. Then the training PC (`ALT_TUNNEL_HOST` in its `services\trainer\.env`, reinstall the trainer), new APKs
    (`build-apks.ps1`, `publish-apks.sh`), and when everyone has updated: terminate the old instance and release its
    Elastic IP. After restoring a backup made on the old server: `bash deploy/beta/move-server.sh --rehost`.
 
