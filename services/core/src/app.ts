@@ -36,6 +36,7 @@ import { directoryRoutes } from './http/routes/directory.js';
 import { meRoutes } from './http/routes/me.js';
 import { chainRoutes } from './http/routes/chain.js';
 import { trainerRoutes } from './http/routes/trainer.js';
+import { trainingQueueRoutes } from './http/routes/training-queue.js';
 import { chatRoutes } from './http/routes/chats.js';
 
 export interface BuildOptions {
@@ -183,6 +184,7 @@ export async function buildApp(opts: BuildOptions) {
   await app.register(async (i) => chainRoutes(i, ctx));
   await app.register(async (i) => aiRoutes(i, ctx));
   await app.register(async (i) => trainerRoutes(i, ctx));
+  await app.register(async (i) => trainingQueueRoutes(i, ctx));
   await app.register(async (i) => notificationRoutes(i, ctx));
   await app.register(async (i) => chatRoutes(i, ctx));
   await app.register(async (i) => accountPageRoutes(i));

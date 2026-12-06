@@ -242,10 +242,15 @@ token with that version's manifest) → later trained versions: **Publish**. "Bu
 untrained snapshot to test: its manifest (fingerprints of the data, never the data) is pinned to IPFS, nothing goes
 on-chain, and it cannot be deployed or published.
 
+**Managing trainings (ALT Command Centre → Trainings):** the queue in the order the trainers take it, with how long
+each training takes and when it starts. Pause (a running one stops at its next checkpoint and carries on later),
+Resume, ⤒ ↑ ↓ ⤓ to reorder, Cancel with a reason the owner sees. Sign in as `admin@demo.alt` (2FA needed, see above).
+
 **The RTX 3070 PC as the trainer:** set it up once with `services/trainer/README.md`, "The trainer PC for the beta
 server" (the server side is done). After that, turning that PC on and signing in to Windows is all: it trains the
 AIs waiting in the queue, oldest first, and carries on with an unfinished one after a restart. People see their place
-in the queue in ALTER (Studio → Train). Logs on that PC: `services	rainer\logs\`.
+in the queue in ALTER (Studio → Train). Logs on that PC: `services	rainer\logs\`. After a trainer update: on that
+PC `git pull` in the repository, then in PowerShell `Stop-ScheduledTask "ALT trainer"; Start-ScheduledTask "ALT trainer"`.
 
 Only builds from **this PC** can update the apps (Android accepts an update only with the same signing key: ALTER's
 is `~/.android/debug.keystore`, ALTERA's `apps/altera/android/key.properties`); keep both safe. Teammates need one

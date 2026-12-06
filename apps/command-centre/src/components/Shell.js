@@ -14,6 +14,7 @@ const NAV = [
   { href: "/policies", n: "05", label: "Policies" },
   { href: "/behaviour", n: "06", label: "Unusual activity", roles: ["admin", "moderator", "auditor"] },
   { href: "/ais", n: "07", label: "AIs", roles: ["admin", "moderator", "auditor"] },
+  { href: "/trainings", n: "08", label: "Trainings", roles: ["admin", "moderator", "auditor"] },
 ];
 
 const section = (path) => (path.startsWith("/cases") ? "Case" : NAV.find((i) => i.href !== "/" && path.startsWith(i.href))?.label ?? "Overview");

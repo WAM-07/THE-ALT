@@ -9,7 +9,8 @@ http://127.0.0.1:4000), TRAINER_KEY (Core's trainer-only key; or INTERNAL_SERVIC
 TRAINER_NAME (keep it the same on one machine: after a restart it takes its unfinished training back), TRAINER_WORK_DIR
 (where a training keeps its saved steps, default ~/.alt-trainer/jobs), TRAINER_SAVE_STEPS (default 20), TRAINER_BASE_MODEL,
 TRAINER_EPOCHS, TRAINER_MAX_LENGTH (tokens per example, default 1024), TRAINER_MAX_EXAMPLES (default 2000),
-TRAINER_DEVICE (cuda, or cpu for plain LoRA without a GPU), TRAINER_MAX_STEPS (cap, default none), POLL_SECONDS. ALT Core must run with TRAINING_MODE=trainer, or it simulates trainings itself.
+TRAINER_DEVICE (cuda, or cpu for plain LoRA without a GPU), TRAINER_MAX_STEPS (cap, default none), POLL_SECONDS,
+TRAINER_MIN_FREE_GB (free GPU memory to wait for, default 4.5), TRAINER_LOCK_PORT (one trainer per PC, default 47130). ALT Core must run with TRAINING_MODE=trainer, or it simulates trainings itself.
 
 The owner's data lives only in memory while one training runs (it is fetched again after a restart); the
 training's folder holds the adapter and its saved steps, so a training interrupted (PC turned off, connection lost)
@@ -21,6 +22,7 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import socket
 import sys
 import time
 import traceback
@@ -30,7 +32,7 @@ from typing import Callable
 from adapter_file import pack
 from alt_client import AltError, AltTrainerClient, Claim
 from dataset import build_examples
-from qlora import TrainConfig, train_adapter
+from qlora import GpuBusy, TrainConfig, train_adapter, wait_for_gpu
 
 TrainFn = Callable[[list, str, TrainConfig, Callable[[int, int, float | None], None]], dict]
 
@@ -62,7 +64,26 @@ def _unreachable(err: BaseException) -> bool:
     return isinstance(err, (urllib.error.URLError, ConnectionError, TimeoutError)) and not isinstance(err, urllib.error.HTTPError)
 
 
-def run_once(client: AltTrainerClient, cfg: TrainConfig, train: TrainFn = train_adapter, log=print, root: str | None = None) -> str | None:
+class Stopped(Exception):
+    """ALT staff paused or cancelled the training in the ALT Command Centre (Core said so on a checkpoint)."""
+
+    def __init__(self, kind: str):
+        super().__init__(f"{kind} by ALT")
+        self.kind = kind
+
+
+# Saved steps of another training are kept this long (it may have been paused and come back), then deleted.
+STALE_DAYS = 3
+
+
+def run_once(
+    client: AltTrainerClient,
+    cfg: TrainConfig,
+    train: TrainFn = train_adapter,
+    log=print,
+    root: str | None = None,
+    wait_gpu: Callable = wait_for_gpu,
+) -> str | None:
     """Takes one training (first its own unfinished one) and sees it through. Returns its id, or None when nothing
     was waiting. Raises Interrupted, keeping the training's folder, when Core cannot be reached during it."""
     claim: Claim | None = client.claim()
@@ -70,20 +91,28 @@ def run_once(client: AltTrainerClient, cfg: TrainConfig, train: TrainFn = train_
         return None
     root = root or work_root()
     os.makedirs(root, exist_ok=True)
-    # Folders of other trainings are left over from one that went to another trainer or was stopped: gone.
+    # Folders of other trainings (one paused, or taken over by another trainer) go once they are a few days old.
     for name in os.listdir(root):
-        if name != claim.id:
-            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+        path = os.path.join(root, name)
+        if name != claim.id and time.time() - os.path.getmtime(path) > STALE_DAYS * 86400:
+            shutil.rmtree(path, ignore_errors=True)
     work = os.path.join(root, claim.id)
     resuming = os.path.isdir(work)
     os.makedirs(work, exist_ok=True)
     log(f"{'resuming' if resuming else 'training'} {claim.id} (AI {claim.ai_id})")
     finished = False
+
+    def report(stage: str, pct: int, step: int | None = None, loss: float | None = None):
+        stop = client.checkpoint(claim, stage, pct, step, loss)
+        if stop in ("pause", "cancel"):
+            raise Stopped(stop)
+
     try:
-        client.checkpoint(claim, "preparing your data", 2)
+        report("preparing your data", 2)
         examples = build_examples(client.data(claim))
         log(f"  {len(examples)} examples, base model {cfg.base_model}")
-        client.checkpoint(claim, f"loading {cfg.base_model}", 5)
+        wait_gpu(cfg, lambda stage: report(stage, 4))
+        report(f"loading {cfg.base_model}", 5)
 
         last = {"t": 0.0}
 
@@ -91,10 +120,10 @@ def run_once(client: AltTrainerClient, cfg: TrainConfig, train: TrainFn = train_
             # At most one checkpoint every 10 s (each also renews the claim).
             if time.time() - last["t"] >= 10 or step >= total:
                 last["t"] = time.time()
-                client.checkpoint(claim, f"training: step {step} of {total}", 5 + int(85 * step / max(total, 1)), step, loss)
+                report(f"training: step {step} of {total}", 5 + int(85 * step / max(total, 1)), step, loss)
 
         scores = train(examples, os.path.join(work, "adapter"), cfg, progress)
-        client.checkpoint(claim, "saving the adapter", 92)
+        report("saving the adapter", 92)
         file_path = os.path.join(work, "adapter.safetensors")
         pack(os.path.join(work, "adapter"), file_path)
         stored = client.upload_adapter(claim, file_path)
@@ -109,6 +138,14 @@ def run_once(client: AltTrainerClient, cfg: TrainConfig, train: TrainFn = train_
         finished = True
         log(f"  done: adapter {stored['adapterSha256'][:12]}…, loss {scores.get('loss')}, {scores.get('method', 'qlora')}")
         return claim.id
+    except Stopped as stop:
+        # Paused: the saved steps stay for when it comes back. Cancelled: Core already closed it; the data goes.
+        finished = stop.kind == "cancel"
+        log(f"  {'cancelled' if finished else 'paused'} by ALT")
+        return claim.id
+    except GpuBusy as err:
+        log(f"  {err}")
+        raise Interrupted(str(err)) from err
     except Exception as err:  # noqa: BLE001 - report every failure to Core
         if _unreachable(err):
             log(f"  ALT Core unreachable ({err}); the saved steps are kept and the training carries on later")
@@ -184,11 +221,18 @@ def main() -> int:
         save_steps=int(os.environ.get("TRAINER_SAVE_STEPS", TrainConfig.save_steps)),
     )
     poll = float(os.environ.get("POLL_SECONDS", "15"))
+    # One trainer per PC: two would train the same training in the same folder and spoil each other's saves.
+    lock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        lock.bind(("127.0.0.1", int(os.environ.get("TRAINER_LOCK_PORT", "47130"))))
+    except OSError:
+        print("Another ALT trainer is already running on this PC; this one stops.")
+        return 0
     while True:
         try:
             done = run_once(client, cfg)
         except (AltError, OSError, Interrupted) as err:
-            print(f"ALT Core not reachable or refused: {err}")
+            print(f"ALT Core not reachable or refused, or the GPU is busy: {err}")
             done = None
         if args.once:
             return 0

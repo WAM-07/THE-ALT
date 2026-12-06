@@ -80,6 +80,14 @@ writes `.data	rainer\.env` and `.data	rainer	unnel_key`.
    again within 20 s if it stops. Logs: `services	rainer\logs\`.
 5. Windows Settings → System → Power: **Sleep: Never** when plugged in, so a training is not paused by sleep.
 
+**Safeguards (6 Dec 2026):** only one trainer runs per PC (a second one stops at once; `TRAINER_LOCK_PORT`, 47130); a
+training waits until the GPU has `TRAINER_MIN_FREE_GB` (4.5 GB) free, so close games and other AI apps (it says
+"waiting for the GPU" meanwhile), and the model is never split onto the processor; GPU memory is freed after each
+training; a save cut short is deleted, never resumed from. ALT staff can pause or cancel a training in the ALT Command
+Centre: the trainer stops at its next checkpoint (a paused one keeps its saved steps, for 3 days).
+
+**Updating the trainer:** `git pull` in the repository, then `Stop-ScheduledTask "ALT trainer"; Start-ScheduledTask "ALT trainer"`.
+
 **Turning the PC off mid-training:** the trainer saves the training every 20 steps (`TRAINER_SAVE_STEPS`). When the
 PC is on again, the trainer takes **its own** unfinished training back first and carries on from the last save (ALT
 shows "resuming"). The owner's data is fetched again from Core (it is never kept on the PC); only the adapter's

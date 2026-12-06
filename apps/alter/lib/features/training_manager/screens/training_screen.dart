@@ -142,20 +142,27 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
     final p = t.queuePosition;
     final String title;
     final String body;
-    if (t.waiting) {
+    final starts = t.startsInSeconds;
+    final left = t.remainingSeconds;
+    if (t.paused) {
+      title = 'Paused by ALT';
+      body = 'Your training is on hold. It carries on from where it was when ALT resumes it; you will be told.';
+    } else if (t.waiting) {
       title = p == null || p <= 1 ? 'You are next in the training queue' : 'You are number $p in the training queue';
       body = t.trainersOnline == 0
           ? 'No trainer is online right now. Your AI is trained as soon as one is.'
-          : (t.trainingNow > 0 ? 'The trainer is busy with ${t.trainingNow == 1 ? 'another AI' : '${t.trainingNow} other AIs'}; yours starts when it is free.' : 'A trainer is online; yours starts in a moment.');
+          : (t.trainingNow > 0
+              ? 'The trainer is busy with ${t.trainingNow == 1 ? 'another AI' : '${t.trainingNow} other AIs'}; yours starts in ${starts == null ? 'a while' : aboutDuration(starts)}.'
+              : 'A trainer is online; yours starts in a moment.');
     } else {
       title = t.simulated ? 'Training (simulated)' : 'Training on ALT’s trainer';
-      body = '${t.stage ?? 'Starting'} · ${t.progress}%';
+      body = '${t.stage ?? 'Starting'} · ${t.progress}%${left == null || t.simulated ? '' : ' · ${aboutDuration(left)} left'}';
     }
     return Glass(
       tint: Ds.iris,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          IconBadge(t.waiting ? Icons.hourglass_top_rounded : Icons.model_training_rounded),
+          IconBadge(t.paused ? Icons.pause_rounded : (t.waiting ? Icons.hourglass_top_rounded : Icons.model_training_rounded)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

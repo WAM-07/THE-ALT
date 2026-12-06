@@ -12,9 +12,62 @@ ML libraries are imported inside the function, so the rest of the trainer runs w
 """
 from __future__ import annotations
 
+import gc
 import os
+import re
+import shutil
+import time
 from dataclasses import dataclass
 from typing import Callable
+
+# Free GPU memory a training needs (GB): a 3B model in 4-bit with LoRA, 1,024 tokens. Less, and the model would be
+# split onto the processor, which fails or crawls (seen on 5 Dec 2026: 80 s a step instead of 7).
+MIN_FREE_GB = float(os.environ.get("TRAINER_MIN_FREE_GB", "4.5"))
+
+
+class GpuBusy(Exception):
+    """The GPU stayed too full to train (another program is using it)."""
+
+
+def last_good_checkpoint(work_dir: str) -> str | None:
+    """The newest complete save in the Trainer's folder. A save cut short (the PC turned off or the trainer stopped
+    while saving) has no trainer_state.json, the last file the Trainer writes: it is deleted, never resumed from."""
+    if not os.path.isdir(work_dir):
+        return None
+    saves = sorted(
+        (d for d in os.listdir(work_dir) if re.fullmatch(r"checkpoint-\d+", d) and os.path.isdir(os.path.join(work_dir, d))),
+        key=lambda d: int(d.split("-")[1]),
+        reverse=True,
+    )
+    good = None
+    for d in saves:
+        path = os.path.join(work_dir, d)
+        if good is None and os.path.isfile(os.path.join(path, "trainer_state.json")):
+            good = path
+        elif good is None:
+            shutil.rmtree(path, ignore_errors=True)
+    return good
+
+
+def wait_for_gpu(cfg: "TrainConfig", report: Callable[[str], None], wait_minutes: float = 60, pause_s: float = 60) -> None:
+    """Waits (reporting to Core, which keeps the claim) until the GPU has room for the training."""
+    if cfg.device == "cpu":
+        return
+    try:
+        import torch
+    except ImportError:
+        return
+    if not torch.cuda.is_available():
+        return
+    deadline = time.time() + wait_minutes * 60
+    while True:
+        free = torch.cuda.mem_get_info()[0] / 1e9
+        if free >= MIN_FREE_GB:
+            return
+        if time.time() >= deadline:
+            raise GpuBusy(f"The GPU has {free:.1f} GB free; a training needs {MIN_FREE_GB:.1f} GB. Close other programs using it.")
+        report(f"waiting for the GPU ({free:.1f} GB free, {MIN_FREE_GB:.1f} GB needed)")
+        time.sleep(pause_s)
 
 
 @dataclass
@@ -35,7 +88,6 @@ def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on
     import torch
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainerCallback, TrainingArguments
-    from transformers.trainer_utils import get_last_checkpoint
 
     gpu = torch.cuda.is_available()
     if not gpu and cfg.device != "cpu":
@@ -73,7 +125,8 @@ def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on
 
     if gpu:
         quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16, bnb_4bit_use_double_quant=True)
-        model = AutoModelForCausalLM.from_pretrained(cfg.base_model, quantization_config=quant, device_map="auto")
+        # All on the GPU: never split onto the processor (wait_for_gpu made sure there is room).
+        model = AutoModelForCausalLM.from_pretrained(cfg.base_model, quantization_config=quant, device_map={"": 0})
         model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
     else:
         model = AutoModelForCausalLM.from_pretrained(cfg.base_model, torch_dtype=torch.float32)
@@ -115,9 +168,15 @@ def train_adapter(examples: list[list[dict]], out_dir: str, cfg: TrainConfig, on
         report_to=[],
     )
     trainer = Trainer(model=model, args=args, train_dataset=Rows(), data_collator=collate, callbacks=[Progress()])
-    last = get_last_checkpoint(args.output_dir) if os.path.isdir(args.output_dir) else None
-    result = trainer.train(resume_from_checkpoint=last)
-    model.save_pretrained(out_dir, safe_serialization=True)
+    try:
+        result = trainer.train(resume_from_checkpoint=last_good_checkpoint(args.output_dir))
+        model.save_pretrained(out_dir, safe_serialization=True)
+    finally:
+        # The next training in this process needs the GPU memory back (it once found the card still full).
+        del trainer, model
+        gc.collect()
+        if gpu:
+            torch.cuda.empty_cache()
     return {
         "loss": float(result.training_loss),
         "examples": len(rows),

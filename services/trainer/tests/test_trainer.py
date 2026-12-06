@@ -7,6 +7,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -15,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from adapter_file import pack, sha256_file, unpack  # noqa: E402
 from alt_client import AltTrainerClient  # noqa: E402
 from dataset import build_examples, passages, system_prompt  # noqa: E402
-from qlora import TrainConfig  # noqa: E402
+from qlora import TrainConfig, last_good_checkpoint  # noqa: E402
 import urllib.error  # noqa: E402
 
 from trainer import Interrupted, run_once  # noqa: E402
@@ -91,6 +92,7 @@ class FakeCore(BaseHTTPRequestHandler):
 
     calls: list = []
     waiting = True
+    stop = None  # what Core answers on a checkpoint: None, "pause" or "cancel"
 
     def log_message(self, *args):
         pass
@@ -116,7 +118,7 @@ class FakeCore(BaseHTTPRequestHandler):
         if self.path.endswith("/data"):
             return self._reply(200, DATA)
         if self.path.endswith("/checkpoints"):
-            return self._reply(200, {"ok": True})
+            return self._reply(200, {"ok": True, "stop": FakeCore.stop})
         if self.path.endswith("/adapter"):
             return self._reply(201, {"adapterSha256": "f" * 64, "adapterUri": f"alt://adapters/{'f' * 64}.safetensors", "sizeBytes": len(body)})
         if self.path.endswith("/complete"):
@@ -128,7 +130,7 @@ class FakeCore(BaseHTTPRequestHandler):
 
 class LoopTests(unittest.TestCase):
     def setUp(self):
-        FakeCore.calls, FakeCore.waiting = [], True
+        FakeCore.calls, FakeCore.waiting, FakeCore.stop = [], True, None
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeCore)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.client = AltTrainerClient(f"http://127.0.0.1:{self.server.server_address[1]}", KEY, "test-trainer")
@@ -143,8 +145,11 @@ class LoopTests(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_an_interrupted_training_carries_on_from_its_saved_steps(self):
-        # A training of another job left behind (it went to another trainer): cleared when a claim comes.
+        # Saved steps of other trainings: kept for a few days (one may be paused), then cleared when a claim comes.
         os.makedirs(os.path.join(self.root, "job-old"))
+        os.makedirs(os.path.join(self.root, "job-paused"))
+        week_ago = time.time() - 7 * 86400
+        os.utime(os.path.join(self.root, "job-old"), (week_ago, week_ago))
         runs = []
 
         def lost_connection(examples, out_dir, cfg, progress):
@@ -154,6 +159,7 @@ class LoopTests(unittest.TestCase):
         with self.assertRaises(Interrupted):
             run_once(self.client, TrainConfig(), lost_connection, log=lambda *_: None)
         self.assertFalse(os.path.exists(os.path.join(self.root, "job-old")))
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "job-paused")))
         self.assertTrue(os.path.isdir(os.path.join(self.root, "job-1", "adapter", "_work", "checkpoint-20")))  # kept
         self.assertFalse([c for c in FakeCore.calls if c[1].endswith("/fail")])  # not failed: it carries on
 
@@ -167,7 +173,36 @@ class LoopTests(unittest.TestCase):
 
         self.assertEqual(run_once(self.client, TrainConfig(), resumed, log=lambda *_: None), "job-1")
         self.assertEqual(runs, [True])
-        self.assertEqual(os.listdir(self.root), [])  # done: the folder (and its saved steps) are gone
+        self.assertEqual(os.listdir(self.root), ["job-paused"])  # done: its folder (and its saved steps) are gone
+
+    def test_paused_by_alt_keeps_the_saved_steps_and_cancelled_deletes_them(self):
+        asked = {}
+
+        def until_stopped(examples, out_dir, cfg, progress):
+            os.makedirs(os.path.join(out_dir, "_work", "checkpoint-20"), exist_ok=True)
+            FakeCore.stop = asked["stop"]  # staff acted while it trained: Core says so on the next checkpoint
+            progress(21, 741, 1.2)
+            raise AssertionError("the training should have stopped")
+
+        asked["stop"] = "pause"
+        self.assertEqual(run_once(self.client, TrainConfig(), until_stopped, log=lambda *_: None), "job-1")
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "job-1", "adapter", "_work", "checkpoint-20")))
+        self.assertFalse([c for c in FakeCore.calls if c[1].endswith("/fail")])
+
+        FakeCore.waiting, FakeCore.stop, asked["stop"] = True, None, "cancel"
+        self.assertEqual(run_once(self.client, TrainConfig(), until_stopped, log=lambda *_: None), "job-1")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "job-1")))
+        self.assertFalse([c for c in FakeCore.calls if c[1].endswith("/fail")])  # Core closed it already
+
+    def test_a_save_cut_short_is_never_resumed_from(self):
+        work = os.path.join(self.root, "_work")
+        for n, complete in ((20, True), (40, False)):
+            os.makedirs(os.path.join(work, f"checkpoint-{n}"))
+            if complete:
+                open(os.path.join(work, f"checkpoint-{n}", "trainer_state.json"), "w").close()
+        self.assertEqual(last_good_checkpoint(work), os.path.join(work, "checkpoint-20"))
+        self.assertFalse(os.path.exists(os.path.join(work, "checkpoint-40")))  # deleted
+        self.assertIsNone(last_good_checkpoint(os.path.join(self.root, "nothing")))
 
     def test_claims_trains_uploads_and_completes_then_deletes_the_data(self):
         seen = {}

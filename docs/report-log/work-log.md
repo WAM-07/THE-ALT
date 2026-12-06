@@ -129,6 +129,8 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **ALTER redesign (owner's request):** three tabs like a messenger: Chat (landing; people, your AIs, rented and
   ended AIs, with pictures), Studio (Test, Teach, Train) and You (profile, your AI; Settings behind a gear). The Home,
   Identity and Profile tabs are gone; old links redirect.
+- **Training queue:** the ALT Command Centre's Trainings page (expected times; pause, resume, reorder, cancel);
+  the trainer resumes only from complete saves, waits for GPU room, runs once per PC; Core stops crash loops.
 - **WhatsApp chats:** an exported chat is read on the phone; only the owner's messages (as replies, emojis kept)
   reach ALT, train the adapter and give the reply engine their voice and favourite emojis.
 - **Trainer PC and queue:** the RTX 3070 PC becomes the beta's trainer (SSH tunnel with a tunnel-only key, a
@@ -151,3 +153,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-12-04 (night) | 246 | 35 | 10 + 8 (ML) | 299 |
 | 2026-12-05 | 256 | 45 | 11 + 8 (ML) | 320 |
 | 2026-12-06 | 262 | 49 | 12 + 8 (ML) | 331 |
+| 2026-12-06 (later) | 265 | 49 | 14 + 8 (ML) | 336 |

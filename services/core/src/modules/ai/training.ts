@@ -9,7 +9,7 @@ import { countEvalItems, requestEvaluation } from './evaluation.js';
 import { currentSnapshot, writeVersion, type VersionSnapshot } from './lifecycle.js';
 import { parsePersona } from './persona.js';
 import { chatMessages } from './chat-export.js';
-import { approvedMemories, assertMutable, consentState, datasetTexts, loadAi, requireConsent } from './repo.js';
+import { approvedMemories, assertMutable, consentState, datasetTexts, loadAi, requireConsent, type AiRow } from './repo.js';
 import { writingSamples } from './style.js';
 
 /**
@@ -43,6 +43,11 @@ export interface TrainingRow {
   adapter_sha256: string | null;
   scores: Record<string, unknown> | null;
   data_deleted_at: Date | null;
+  queue_order: number;
+  paused_at: Date | null;
+  paused_by: string | null;
+  claims: number;
+  est_examples: number | null;
   created_at: Date;
   started_at: Date | null;
   completed_at: Date | null;
@@ -59,11 +64,33 @@ export interface Checkpoint {
 /** How long a trainer may stay silent before its claim lapses and another trainer may take the job. */
 const LEASE_MINUTES = 30;
 
-/** Where a waiting training stands: its place among the waiting ones, how many are training now, and the trainers online. */
+/** Where a waiting training stands: its place among the waiting ones, how many are training now, the trainers online,
+ * whether ALT staff paused it, and when it should start (seconds, an estimate; null when unknown). */
 export interface QueueInfo {
-  position: number;
+  position: number | null;
   training: number;
   trainersOnline: number;
+  paused: boolean;
+  startsInSeconds: number | null;
+}
+
+/** A trainer that keeps stopping on one training (it took it back this many times) gives it up. */
+const MAX_CLAIMS = 6;
+
+/**
+ * What the owner is told when a training did not finish. The trainer's own error (paths on its PC, Python
+ * exceptions) is for ALT staff, in the ALT Command Centre.
+ */
+function ownerError(j: TrainingRow) {
+  if (j.status !== 'failed') return null;
+  switch (j.error_code) {
+    case 'CANCELLED_BY_ALT':
+    case 'CONSENT_WITHDRAWN':
+    case 'TRAINER_RESTARTS':
+      return j.error_message;
+    default:
+      return 'ALT’s trainer ran into a problem. Nothing changed; you can start the training again.';
+  }
 }
 
 export function trainingOut(j: TrainingRow, queue: QueueInfo | null = null) {
@@ -76,7 +103,8 @@ export function trainingOut(j: TrainingRow, queue: QueueInfo | null = null) {
     progress: j.progress,
     checkpoints: j.checkpoints,
     versionId: j.version_id,
-    error: j.error_message,
+    error: ownerError(j),
+    paused: Boolean(j.paused_at),
     dataDeleted: Boolean(j.data_deleted_at),
     queue,
     createdAt: j.created_at.toISOString(),
@@ -99,13 +127,14 @@ export async function startTraining(ctx: Ctx, aiId: string, userId: string, ip: 
   await requireConsent(ctx.db, ai.id, 'persona_training');
   const snap = await currentSnapshot(ctx.db, ai);
   const mode = ctx.config.training.mode === 'simulated' ? 'simulated' : 'cloud';
+  const examples = mode === 'cloud' ? await estimateExamples(ctx, ai, snap) : null;
 
   try {
     return await tx(ctx.db, async (client) => {
       const { rows } = await client.query<TrainingRow>(
-        `INSERT INTO core.training_jobs (ai_id, initiated_by, status, stage, mode, persona_config, dataset_ids, memory_ids, base_model)
-         VALUES ($1, $2, 'queued', $3, $4, $5, $6, $7, $8) RETURNING *`,
-        [ai.id, userId, mode === 'simulated' ? 'starting' : 'waiting for a trainer', mode, snap.persona, snap.datasetIds, snap.memoryIds, ctx.llm.names[0] ?? null],
+        `INSERT INTO core.training_jobs (ai_id, initiated_by, status, stage, mode, persona_config, dataset_ids, memory_ids, base_model, est_examples)
+         VALUES ($1, $2, 'queued', $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+        [ai.id, userId, mode === 'simulated' ? 'starting' : 'waiting for a trainer', mode, snap.persona, snap.datasetIds, snap.memoryIds, ctx.llm.names[0] ?? null, examples],
       );
       const job = rows[0]!;
       if (ai.status === 'draft') await client.query(`UPDATE core.personal_ais SET status = 'training' WHERE id = $1`, [ai.id]);
@@ -223,16 +252,109 @@ export function trainersOnline(now = Date.now()) {
   return n;
 }
 
-/** A waiting training's place in the queue (first come, first served), or null if it is not waiting for a trainer. */
+// ---------------------------------------------------------------- the queue and how long things take
+
+/**
+ * How the trainer turns data into steps, with its defaults (services/trainer: dataset.py keeps at most 2,000
+ * examples and 1,200 messages per chat; qlora.py learns 8 examples a step for 3 epochs). Tayyab's chat on 5 Dec 2026:
+ * about 1,975 examples, 741 steps.
+ */
+const MAX_EXAMPLES = 2000;
+const MAX_CHAT_MESSAGES = 1200;
+const EXAMPLES_PER_STEP = 8;
+const EPOCHS = 3;
+/** Loading the base model and preparing the data, before the first step. */
+const LOAD_SECONDS = 90;
+/** Seconds a step takes on the RTX 3070 (measured 6 Dec 2026), until finished trainings give a better figure. */
+const DEFAULT_SECONDS_PER_STEP = 7.5;
+
+export const estimatedSteps = (examples: number) => Math.ceil(Math.min(examples, MAX_EXAMPLES) / EXAMPLES_PER_STEP) * EPOCHS;
+
+/** About how many examples the trainer will make from this data (dataset.py, roughly). */
+async function estimateExamples(ctx: Ctx, ai: AiRow, snap: VersionSnapshot) {
+  const [items, samples] = await Promise.all([datasetTexts(ctx, ctx.db, ai.id, snap.datasetIds), writingSamples(ctx, ai)]);
+  let n = samples.length + snap.memoryIds.length;
+  for (const d of items) n += d.kind === 'chat_export' ? Math.min(MAX_CHAT_MESSAGES, chatMessages(d.text).length) : Math.max(1, Math.ceil(d.text.length / 800));
+  return Math.min(n, MAX_EXAMPLES);
+}
+
+/** The steps a training reported since its trainer last (re)started it: the latest step, the total, and its pace. */
+export function stepsOf(j: Pick<TrainingRow, 'checkpoints'>) {
+  const cps = j.checkpoints ?? [];
+  let from = 0;
+  cps.forEach((c, i) => {
+    if (c.stage.startsWith('preparing')) from = i;
+  });
+  const points = cps.slice(from).filter((c) => typeof c.step === 'number' && /step \d+ of \d+/.test(c.stage));
+  const last = points[points.length - 1];
+  if (!last) return null;
+  const total = Number(/of (\d+)/.exec(last.stage)![1]);
+  const first = points[Math.max(0, points.length - 40)]!;
+  const steps = last.step! - first.step!;
+  const secondsPerStep = steps > 0 ? (Date.parse(last.at) - Date.parse(first.at)) / 1000 / steps : null;
+  return { step: last.step!, total, secondsPerStep };
+}
+
+/** Seconds per step on ALT's trainers: the median pace of the last finished trainings. */
+async function secondsPerStep(q: pg.Pool | pg.PoolClient) {
+  const { rows } = await q.query<Pick<TrainingRow, 'checkpoints'>>(
+    `SELECT checkpoints FROM core.training_jobs WHERE mode = 'cloud' AND status = 'completed' ORDER BY completed_at DESC LIMIT 5`,
+  );
+  const paces = rows
+    .map((r) => stepsOf(r)?.secondsPerStep)
+    .filter((p): p is number => typeof p === 'number' && p > 0)
+    .sort((a, b) => a - b);
+  return paces.length ? paces[Math.floor(paces.length / 2)]! : DEFAULT_SECONDS_PER_STEP;
+}
+
+/** How long a training will take from now (seconds), or null when there is nothing to go on. */
+function remainingSeconds(j: TrainingRow, pace: number) {
+  const s = stepsOf(j);
+  if (j.status === 'running' && s) return Math.round((s.total - s.step) * (s.secondsPerStep ?? pace));
+  if (j.est_examples == null) return null;
+  return Math.round(estimatedSteps(j.est_examples) * pace + LOAD_SECONDS);
+}
+
+/** The cloud trainings in the queue, in the order the trainers take them: running first, then waiting (paused last). */
+async function activeTrainings(q: pg.Pool | pg.PoolClient) {
+  const { rows } = await q.query<TrainingRow>(
+    `SELECT * FROM core.training_jobs WHERE mode = 'cloud' AND data_deleted_at IS NULL AND status IN ('queued', 'running')
+      ORDER BY (status = 'running') DESC, (paused_at IS NOT NULL), queue_order, created_at, id`,
+  );
+  return rows;
+}
+
+/** Every active training with its place and expected times (one pass, so the waits add up along the queue). */
+async function queueWithTimes(q: pg.Pool | pg.PoolClient) {
+  const [jobs, pace] = await Promise.all([activeTrainings(q), secondsPerStep(q)]);
+  const trainers = Math.max(1, trainersOnline());
+  let ahead = jobs.filter((j) => j.status === 'running').reduce((n, j) => n + (remainingSeconds(j, pace) ?? 0), 0);
+  let position = 0;
+  const out = jobs.map((j) => {
+    const remaining = remainingSeconds(j, pace);
+    const waiting = j.status === 'queued' && !j.paused_at;
+    const startsIn = waiting ? Math.round(ahead / trainers) : null;
+    if (waiting) {
+      position++;
+      ahead += remaining ?? 0;
+    }
+    return { job: j, position: waiting ? position : null, remainingSeconds: remaining, startsInSeconds: startsIn };
+  });
+  return { jobs: out, secondsPerStep: pace, running: jobs.filter((j) => j.status === 'running').length };
+}
+
+/** A training's place in the queue and when it should start, or null if it is not waiting for a trainer. */
 export async function queueInfo(q: pg.Pool | pg.PoolClient, job: TrainingRow): Promise<QueueInfo | null> {
   if (job.status !== 'queued' || job.mode !== 'cloud') return null;
-  const { rows } = await q.query<{ ahead: string; running: string }>(
-    `SELECT count(*) FILTER (WHERE status = 'queued' AND (created_at, id) < ($1, $2)) AS ahead,
-            count(*) FILTER (WHERE status = 'running') AS running
-       FROM core.training_jobs WHERE mode = 'cloud' AND data_deleted_at IS NULL AND status IN ('queued', 'running')`,
-    [job.created_at, job.id],
-  );
-  return { position: Number(rows[0]?.ahead ?? 0) + 1, training: Number(rows[0]?.running ?? 0), trainersOnline: trainersOnline() };
+  const queue = await queueWithTimes(q);
+  const mine = queue.jobs.find((x) => x.job.id === job.id);
+  return { position: mine?.position ?? null, training: queue.running, trainersOnline: trainersOnline(), paused: Boolean(job.paused_at), startsInSeconds: mine?.startsInSeconds ?? null };
+}
+
+/** How long a running training still needs (seconds, an estimate), for the owner. */
+export async function trainingEta(q: pg.Pool | pg.PoolClient, job: TrainingRow) {
+  if (job.status !== 'running' || job.mode !== 'cloud') return null;
+  return remainingSeconds(job, await secondsPerStep(q));
 }
 
 /**
@@ -246,11 +368,11 @@ export async function claimTraining(ctx: Ctx, trainer: string) {
       `WITH next AS (
          SELECT id, status AS was FROM core.training_jobs
           WHERE mode = 'cloud' AND data_deleted_at IS NULL
-            AND (status = 'queued' OR (status = 'running' AND (lease_expires_at < now() OR claimed_by = $1)))
-          ORDER BY (status = 'running' AND claimed_by = $1) DESC, created_at
+            AND ((status = 'queued' AND paused_at IS NULL) OR (status = 'running' AND (lease_expires_at < now() OR claimed_by = $1)))
+          ORDER BY (status = 'running' AND claimed_by = $1) DESC, queue_order, created_at
           FOR UPDATE SKIP LOCKED LIMIT 1)
        UPDATE core.training_jobs t
-          SET status = 'running', claimed_by = $1, claimed_at = now(), started_at = COALESCE(t.started_at, now()),
+          SET status = 'running', claimed_by = $1, claimed_at = now(), started_at = COALESCE(t.started_at, now()), claims = t.claims + 1,
               lease_expires_at = now() + make_interval(mins => $2),
               stage = CASE WHEN next.was = 'running' THEN 'resuming' ELSE 'claimed by a trainer' END
          FROM next WHERE t.id = next.id
@@ -258,7 +380,7 @@ export async function claimTraining(ctx: Ctx, trainer: string) {
       [trainer, LEASE_MINUTES],
     );
     const job = rows[0];
-    if (!job) return null;
+    if (!job || job.claims > MAX_CLAIMS) return job ?? null;
     await audit(client, { action: 'training.claimed', actorService: trainer, entityType: 'ai', entityId: job.ai_id, data: { trainingJobId: job.id, resumed: job.was === 'running' } });
     if (job.was === 'queued') {
       // Its turn came: the owner hears that training started (it may have waited in the queue).
@@ -277,13 +399,22 @@ export async function claimTraining(ctx: Ctx, trainer: string) {
       }
     }
     return job;
+  }).then(async (job) => {
+    // Its trainer took it back time after time (it crashed each time): given up, with a word to the owner.
+    if (job && job.claims > MAX_CLAIMS) {
+      await failTrainingJob(ctx, job, 'TRAINER_RESTARTS', `ALT’s trainer stopped ${job.claims - 1} times on this training. Nothing changed; you can start it again.`, trainer);
+      return null;
+    }
+    return job;
   });
 }
 
-async function requireClaim(ctx: Ctx, jobId: string, trainer: string) {
+/** The training as its trainer holds it; `paused` also accepts one ALT staff paused while it ran (it finishes or stops). */
+async function requireClaim(ctx: Ctx, jobId: string, trainer: string, opts: { paused?: boolean } = {}) {
   const job = await loadTraining(ctx.db, jobId);
   if (!job || job.mode !== 'cloud') throw new AppError(404, 'NOT_FOUND', 'Training not found.');
-  if (job.status !== 'running' || job.claimed_by !== trainer) throw forbidden('NOT_YOUR_TRAINING', 'This training is not claimed by this trainer.');
+  const pausedHere = opts.paused && job.status === 'queued' && job.paused_at && job.claimed_by === trainer;
+  if ((job.status !== 'running' && !pausedHere) || job.claimed_by !== trainer) throw forbidden('NOT_YOUR_TRAINING', 'This training is not claimed by this trainer.');
   return job;
 }
 
@@ -341,15 +472,24 @@ export async function requireTrainerClaim(ctx: Ctx, jobId: string, trainer: stri
   return requireClaim(ctx, jobId, trainer);
 }
 
+/**
+ * Progress from the trainer (it also renews the claim). The answer tells the trainer to stop when ALT staff paused
+ * the training (`stop: 'pause'`: it keeps its saved steps and the training waits in the queue) or cancelled it.
+ */
 export async function reportCheckpoint(ctx: Ctx, jobId: string, trainer: string, point: Omit<Checkpoint, 'at'>) {
-  const job = await requireClaim(ctx, jobId, trainer);
   sawTrainer(trainer);
+  const now = await loadTraining(ctx.db, jobId);
+  if (now?.mode === 'cloud' && now.claimed_by === trainer) {
+    if (now.status === 'queued' && now.paused_at) return { stop: 'pause' as const };
+    if (now.status === 'failed' && now.error_code === 'CANCELLED_BY_ALT') return { stop: 'cancel' as const };
+  }
+  const job = await requireClaim(ctx, jobId, trainer);
   const entry: Checkpoint = { ...point, at: new Date().toISOString() };
   await ctx.db.query(
     `UPDATE core.training_jobs SET stage = $2, progress = $3, checkpoints = checkpoints || $4::jsonb, lease_expires_at = now() + make_interval(mins => $5) WHERE id = $1`,
     [job.id, point.stage, point.progress, JSON.stringify([entry]), LEASE_MINUTES],
   );
-  return entry;
+  return { ...entry, stop: null };
 }
 
 /** The trainer returns the adapter (its hash and where it is kept) and states that it deleted the data. */
@@ -359,9 +499,10 @@ export async function completeTraining(
   trainer: string,
   result: { adapterSha256: string; adapterUri: string; baseModel?: string; scores?: Record<string, number>; dataDeleted: true },
 ) {
-  const job = await requireClaim(ctx, jobId, trainer);
+  // Finished just as staff paused it: the work is done, so it counts.
+  const job = await requireClaim(ctx, jobId, trainer, { paused: true });
   await tx(ctx.db, async (client) => {
-    await client.query(`UPDATE core.training_jobs SET adapter_sha256 = $2, adapter_uri = $3, scores = $4, data_deleted_at = now(), claimed_by = $5 WHERE id = $1`, [
+    await client.query(`UPDATE core.training_jobs SET status = 'running', paused_at = NULL, adapter_sha256 = $2, adapter_uri = $3, scores = $4, data_deleted_at = now(), claimed_by = $5 WHERE id = $1`, [
       job.id, result.adapterSha256, result.adapterUri, result.scores ?? null, trainer,
     ]);
     await audit(client, { action: 'training.adapter_returned', actorService: trainer, entityType: 'ai', entityId: job.ai_id, data: { trainingJobId: job.id, adapterSha256: result.adapterSha256, dataDeleted: true } });
@@ -431,4 +572,136 @@ export async function importLocalAdapter(
     return rows[0]!;
   });
   return { job, version: await finishTraining(ctx, job, { sha256: adapter.sha256, uri, readiness: null, baseModel: adapter.baseModel }) };
+}
+
+// ---------------------------------------------------------------- the queue in the ALT Command Centre (staff)
+
+/**
+ * Every training is allowed by default; ALT staff can pause one, move it up or down, or cancel it (owner's request,
+ * 2026-12-06), seeing what it trains on and how long it should take. Each action is audited and the owner is told.
+ */
+export async function trainingQueue(ctx: Ctx) {
+  const queue = await queueWithTimes(ctx.db);
+  const { rows: recent } = await ctx.db.query<TrainingRow>(
+    `SELECT * FROM core.training_jobs WHERE mode = 'cloud' AND status IN ('completed', 'failed') ORDER BY completed_at DESC NULLS LAST LIMIT 15`,
+  );
+  const ids = [...new Set([...queue.jobs.map((x) => x.job.ai_id), ...recent.map((j) => j.ai_id)])];
+  const { rows: ais } = await ctx.db.query<{ id: string; name: string; handle: string; owner: string }>(
+    `SELECT a.id, a.name, a.handle, u.handle AS owner FROM core.personal_ais a JOIN core.users u ON u.id = a.owner_id WHERE a.id = ANY($1::uuid[])`,
+    [ids],
+  );
+  const aiOf = new Map(ais.map((a) => [a.id, { id: a.id, name: a.name, handle: a.handle, owner: a.owner }]));
+  const row = (j: TrainingRow, extra: { position: number | null; remainingSeconds: number | null; startsInSeconds: number | null }) => {
+    const s = stepsOf(j);
+    return {
+      id: j.id,
+      ai: aiOf.get(j.ai_id) ?? null,
+      status: j.status,
+      paused: Boolean(j.paused_at),
+      stage: j.stage,
+      progress: j.progress,
+      step: s?.step ?? null,
+      totalSteps: s?.total ?? (j.est_examples == null ? null : estimatedSteps(j.est_examples)),
+      examples: j.est_examples,
+      secondsPerStep: s?.secondsPerStep ?? null,
+      ...extra,
+      trainer: j.claimed_by,
+      claims: j.claims,
+      error: j.error_code ? { code: j.error_code, message: j.error_message } : null,
+      createdAt: j.created_at.toISOString(),
+      startedAt: j.started_at?.toISOString() ?? null,
+      completedAt: j.completed_at?.toISOString() ?? null,
+    };
+  };
+  const seen = [...trainersSeen.entries()].map(([name, at]) => ({ name, lastSeen: new Date(at).toISOString(), online: Date.now() - at < ONLINE_MS }));
+  return {
+    trainers: seen,
+    secondsPerStep: Math.round(queue.secondsPerStep * 10) / 10,
+    queue: queue.jobs.map((x) => row(x.job, x)),
+    recent: recent.map((j) => row(j, { position: null, remainingSeconds: null, startsInSeconds: null })),
+  };
+}
+
+async function activeCloudTraining(client: pg.PoolClient, id: string) {
+  const { rows } = await client.query<TrainingRow>(`SELECT * FROM core.training_jobs WHERE id = $1 AND mode = 'cloud' FOR UPDATE`, [id]);
+  const job = rows[0];
+  if (!job) throw new AppError(404, 'NOT_FOUND', 'Training not found.');
+  if (job.status !== 'queued' && job.status !== 'running') throw new AppError(409, 'TRAINING_FINISHED', 'That training has already finished.');
+  return job;
+}
+
+async function tellOwner(client: pg.PoolClient, job: TrainingRow, type: string, title: (name: string) => string, body: string) {
+  const { rows } = await client.query<{ owner_id: string; name: string }>('SELECT owner_id, name FROM core.personal_ais WHERE id = $1', [job.ai_id]);
+  if (!rows[0]) return;
+  await notify(client, { userId: rows[0].owner_id, category: 'ai', type, title: title(rows[0].name), body, data: { aiId: job.ai_id, trainingJobId: job.id }, platform: 'alter', link: 'alter://training' });
+}
+
+/** Pauses a training: a waiting one is skipped; a running one stops at its next checkpoint, keeping its saved steps. */
+export async function pauseTraining(ctx: Ctx, id: string, staffId: string, ip: string | null) {
+  return tx(ctx.db, async (client) => {
+    const job = await activeCloudTraining(client, id);
+    if (job.paused_at) return job;
+    const { rows } = await client.query<TrainingRow>(
+      `UPDATE core.training_jobs SET status = 'queued', paused_at = now(), paused_by = $2, stage = 'paused by ALT' WHERE id = $1 RETURNING *`,
+      [id, staffId],
+    );
+    await audit(client, { action: 'training.paused', actorUserId: staffId, entityType: 'ai', entityId: job.ai_id, ip, data: { trainingJobId: id, wasRunning: job.status === 'running' } });
+    await tellOwner(client, job, 'ai.training_paused', (n) => `Training ${n} is paused`, 'ALT paused it for now; it carries on from where it was when it is resumed.');
+    return rows[0]!;
+  });
+}
+
+/** Lets a paused training go again, at its place in the queue (its trainer carries on from its saved steps). */
+export async function resumeTraining(ctx: Ctx, id: string, staffId: string, ip: string | null) {
+  return tx(ctx.db, async (client) => {
+    const job = await activeCloudTraining(client, id);
+    if (!job.paused_at) return job;
+    const { rows } = await client.query<TrainingRow>(
+      `UPDATE core.training_jobs SET paused_at = NULL, paused_by = NULL, stage = 'waiting for a trainer' WHERE id = $1 RETURNING *`,
+      [id],
+    );
+    await audit(client, { action: 'training.resumed', actorUserId: staffId, entityType: 'ai', entityId: job.ai_id, ip, data: { trainingJobId: id } });
+    await tellOwner(client, job, 'ai.training_resumed', (n) => `Training ${n} is back in the queue`, 'ALT resumed it. You will be told when it is training.');
+    return rows[0]!;
+  });
+}
+
+/** Cancels a training with a reason the owner sees. A running one stops at its next checkpoint and its data is deleted. */
+export async function cancelTraining(ctx: Ctx, id: string, staffId: string, reason: string, ip: string | null) {
+  return tx(ctx.db, async (client) => {
+    const job = await activeCloudTraining(client, id);
+    const message = `ALT cancelled this training: ${reason}`;
+    const { rows } = await client.query<TrainingRow>(
+      `UPDATE core.training_jobs SET status = 'failed', error_code = 'CANCELLED_BY_ALT', error_message = $2, stage = 'cancelled by ALT', completed_at = now() WHERE id = $1 RETURNING *`,
+      [id, message.slice(0, 500)],
+    );
+    await client.query(`UPDATE core.personal_ais SET status = 'draft' WHERE id = $1 AND status = 'training'`, [job.ai_id]);
+    await audit(client, { action: 'training.cancelled', actorUserId: staffId, entityType: 'ai', entityId: job.ai_id, ip, data: { trainingJobId: id, reason, wasRunning: job.status === 'running' } });
+    await tellOwner(client, job, 'ai.training_failed', (n) => `ALT cancelled training ${n}`, `${reason} Nothing changed; you can start it again.`);
+    return rows[0]!;
+  });
+}
+
+/** Moves a waiting training: to the top or bottom of the queue, or one place up or down. */
+export async function moveTraining(ctx: Ctx, id: string, to: 'top' | 'up' | 'down' | 'bottom', staffId: string, ip: string | null) {
+  return tx(ctx.db, async (client) => {
+    const job = await activeCloudTraining(client, id);
+    if (job.status !== 'queued' || job.paused_at) throw new AppError(409, 'NOT_WAITING', 'Only a waiting training can be moved.');
+    // The waiting ones in order, locked so two moves at once cannot interleave.
+    const { rows: waiting } = await client.query<{ id: string; queue_order: number }>(
+      `SELECT id, queue_order FROM core.training_jobs WHERE mode = 'cloud' AND status = 'queued' AND paused_at IS NULL AND data_deleted_at IS NULL
+        ORDER BY queue_order, created_at, id FOR UPDATE`,
+    );
+    const i = waiting.findIndex((w) => w.id === id);
+    const at = (k: number) => waiting[k]!.queue_order;
+    let order = job.queue_order;
+    if (to === 'top' && i > 0) order = at(0) - 1;
+    else if (to === 'bottom' && i < waiting.length - 1) order = at(waiting.length - 1) + 1;
+    else if (to === 'up' && i > 0) order = i > 1 ? (at(i - 2) + at(i - 1)) / 2 : at(0) - 1;
+    else if (to === 'down' && i < waiting.length - 1) order = i < waiting.length - 2 ? (at(i + 1) + at(i + 2)) / 2 : at(waiting.length - 1) + 1;
+    if (order === job.queue_order) return job;
+    const { rows } = await client.query<TrainingRow>(`UPDATE core.training_jobs SET queue_order = $2 WHERE id = $1 RETURNING *`, [id, order]);
+    await audit(client, { action: 'training.moved', actorUserId: staffId, entityType: 'ai', entityId: job.ai_id, ip, data: { trainingJobId: id, to } });
+    return rows[0]!;
+  });
 }

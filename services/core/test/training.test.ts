@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { respond } from '../src/modules/ai/engine.js';
 import { loadAi } from '../src/modules/ai/repo.js';
 import { auth, makeApp, signUp, trainAi, uniq, type TestApp } from './helpers.js';
@@ -269,5 +269,112 @@ describe('bringing an adapter trained on the owner’s own GPU (E4)', () => {
     expect((await sim.app.inject({ method: 'GET', url: `/internal/trainer/adapters/${file}` })).statusCode).toBe(401);
     const got = await sim.app.inject({ method: 'GET', url: `/internal/trainer/adapters/${file}`, headers: SERVICE });
     expect(Buffer.compare(got.rawPayload, safetensors)).toBe(0);
+  });
+});
+
+describe('the training queue in the ALT Command Centre (owner, 2026-12-06)', () => {
+  const TRAINER_KEY = 'trainer-only-key-0123456789abcdef0123';
+  const PC = { 'x-alt-service-key': TRAINER_KEY, 'x-alt-service': 'queue-pc' };
+  const BOSS = `boss_${uniq()}@alt.test`;
+  let q: TestApp;
+  let boss: string;
+  beforeAll(async () => {
+    q = await makeApp({ TRAINING_MODE: 'trainer', TRAINER_KEY, ADMIN_EMAILS: BOSS });
+    await q.app.ctx.db.query(`UPDATE core.training_jobs SET status = 'failed' WHERE status IN ('queued', 'running')`);
+    boss = (await signUp(q, { email: BOSS, platform: 'admin' })).accessToken;
+  });
+  afterAll(async () => {
+    await q.app.close();
+  });
+  const staff = (method: 'GET' | 'POST', url: string, payload?: object, token = boss) => q.app.inject({ method, url, headers: auth(token), payload });
+  const claim = async () => (await q.app.inject({ method: 'POST', url: '/internal/trainer/claim', headers: PC })).json()?.id;
+  const checkpoint = (id: string, step = 3) =>
+    q.app.inject({ method: 'POST', url: `/internal/trainer/jobs/${id}/checkpoints`, headers: PC, payload: { stage: `training: step ${step} of 30`, progress: 10, step, loss: 1.2 } });
+  async function waiting(n: number) {
+    const out: { id: string; ai: string; token: string }[] = [];
+    for (let i = 0; i < n; i++) {
+      const u = await signUp(q);
+      const ai = await newAi(q, u.accessToken);
+      const job = (await q.app.inject({ method: 'POST', url: `/ais/${ai.id}/trainings`, headers: auth(u.accessToken) })).json();
+      out.push({ id: job.id, ai: ai.id, token: u.accessToken });
+    }
+    return out;
+  }
+  const order = async () => (await staff('GET', '/admin/trainings')).json().queue.map((x: { id: string }) => x.id);
+  // Each test starts with an empty queue.
+  beforeEach(async () => {
+    await q.app.ctx.db.query(`UPDATE core.training_jobs SET status = 'failed' WHERE status IN ('queued', 'running')`);
+  });
+
+  it('staff see every training with its expected time; only admins change the queue, only from the Command Centre', async () => {
+    const [a, b, c] = await waiting(3);
+    const view = (await staff('GET', '/admin/trainings')).json();
+    const mine = view.queue.filter((x: { id: string }) => [a!.id, b!.id, c!.id].includes(x.id));
+    expect(mine.map((x: { position: number }) => x.position)).toEqual([1, 2, 3]);
+    expect(mine[0]).toMatchObject({ status: 'queued', examples: expect.any(Number), totalSteps: expect.any(Number), ai: { owner: expect.any(String) } });
+    expect(mine[1].startsInSeconds).toBeGreaterThan(mine[0].startsInSeconds);
+    expect(mine[0].remainingSeconds).toBeGreaterThan(0);
+
+    // Someone without a staff role, and an admin signed in on a phone app, are refused.
+    const user = await signUp(q);
+    expect((await staff('GET', '/admin/trainings', undefined, user.accessToken)).statusCode).toBe(403);
+    const phone = (await q.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: BOSS, password: 'correct horse 1', platform: 'alter', client: 'app' } })).json().accessToken;
+    expect(phone).toEqual(expect.any(String));
+    expect((await staff('POST', `/admin/trainings/${c!.id}/move`, { to: 'top' }, phone)).statusCode).toBe(403);
+
+    // Reorder: the last to the top, then the first one place down.
+    expect((await staff('POST', `/admin/trainings/${c!.id}/move`, { to: 'top' })).statusCode).toBe(200);
+    expect(await order()).toEqual([c!.id, a!.id, b!.id]);
+    await staff('POST', `/admin/trainings/${c!.id}/move`, { to: 'down' });
+    expect(await order()).toEqual([a!.id, c!.id, b!.id]);
+    // The owner sees the new place.
+    const [theirs] = (await q.app.inject({ method: 'GET', url: `/ais/${c!.ai}/trainings`, headers: auth(c!.token) })).json();
+    expect(theirs.queue.position).toBe(2);
+
+    // A paused training is skipped by the trainers; resumed, it takes its place again.
+    await staff('POST', `/admin/trainings/${a!.id}/pause`);
+    expect(await claim()).toBe(c!.id);
+    await staff('POST', `/admin/trainings/${a!.id}/resume`);
+    const { rows: audit } = await q.app.ctx.db.query(`SELECT action FROM core.audit_log WHERE data->>'trainingJobId' = $1 ORDER BY id`, [a!.id]);
+    expect(audit.map((r) => r.action)).toEqual(expect.arrayContaining(['training.paused', 'training.resumed']));
+    const notes = (await q.app.inject({ method: 'GET', url: '/notifications', headers: auth(a!.token) })).json().items.map((n: { type: string }) => n.type);
+    expect(notes).toEqual(expect.arrayContaining(['ai.training_paused', 'ai.training_resumed']));
+    // Clean up for the next test.
+    for (const j of [a, b, c]) await staff('POST', `/admin/trainings/${j!.id}/cancel`, { reason: 'Test over.' });
+  });
+
+  it('a running training paused or cancelled stops at its next checkpoint; the owner is told why', async () => {
+    const [a, b] = await waiting(2);
+    expect(await claim()).toBe(a!.id);
+    expect((await checkpoint(a!.id)).json().stop).toBeNull();
+
+    await staff('POST', `/admin/trainings/${a!.id}/pause`);
+    expect((await checkpoint(a!.id, 4)).json()).toEqual({ stop: 'pause' });
+    const paused = (await q.app.inject({ method: 'GET', url: `/ais/${a!.ai}/trainings`, headers: auth(a!.token) })).json()[0];
+    expect(paused).toMatchObject({ status: 'queued', paused: true, queue: { paused: true, position: null } });
+    // The trainer moves on to the next one; resumed, the paused one comes back to it.
+    expect(await claim()).toBe(b!.id);
+    await staff('POST', `/admin/trainings/${a!.id}/resume`);
+    await staff('POST', `/admin/trainings/${b!.id}/cancel`, { reason: 'This training is too large for now.' });
+    expect((await checkpoint(b!.id)).json()).toEqual({ stop: 'cancel' });
+    const cancelled = (await q.app.inject({ method: 'GET', url: `/ais/${b!.ai}/trainings`, headers: auth(b!.token) })).json()[0];
+    expect(cancelled).toMatchObject({ status: 'failed', error: 'ALT cancelled this training: This training is too large for now.' });
+    expect(await claim()).toBe(a!.id);
+
+    // A trainer's own error (a path on its PC) is for staff; the owner gets a plain message.
+    await q.app.inject({ method: 'POST', url: `/internal/trainer/jobs/${a!.id}/fail`, headers: PC, payload: { code: 'FILENOTFOUNDERROR', message: "[Errno 2] No such file or directory: 'C:\\\\Users\\\\USER\\\\x'" } });
+    const failed = (await q.app.inject({ method: 'GET', url: `/ais/${a!.ai}/trainings`, headers: auth(a!.token) })).json()[0];
+    expect(failed.error).not.toContain('Errno');
+    const recent = (await staff('GET', '/admin/trainings')).json().recent.find((x: { id: string }) => x.id === a!.id);
+    expect(recent.error).toMatchObject({ code: 'FILENOTFOUNDERROR', message: expect.stringContaining('Errno 2') });
+  });
+
+  it('a training whose trainer keeps stopping is given up instead of retried forever', async () => {
+    const [a] = await waiting(1);
+    for (let i = 0; i < 6; i++) expect(await claim()).toBe(a!.id); // the trainer crashed and took it back each time
+    expect((await q.app.inject({ method: 'POST', url: '/internal/trainer/claim', headers: PC })).statusCode).toBe(204);
+    const [job] = (await q.app.inject({ method: 'GET', url: `/ais/${a!.ai}/trainings`, headers: auth(a!.token) })).json();
+    expect(job.status).toBe('failed');
+    expect(job.error).toContain('stopped 6 times');
   });
 });

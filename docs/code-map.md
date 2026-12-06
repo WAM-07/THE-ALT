@@ -93,9 +93,9 @@ Inside ALT Core: `src/http/routes/*` receive requests (zod schemas, auth guards)
 
 ## The tree (generated)
 
-431 source files, 2230 named elements. Each name links to its line. Regenerate with `node scripts/code-map.mjs`.
+436 source files, 2279 named elements. Each name links to its line. Regenerate with `node scripts/code-map.mjs`.
 
-[services/core](#services-core) (124) · [services/gateway](#services-gateway) (3) · [services/altera-api](#services-altera-api) (37) · [services/altar-api](#services-altar-api) (14) · [services/ml](#services-ml) (8) · [services/trainer](#services-trainer) (9) · [packages/contracts](#packages-contracts) (10) · [packages/alt_account](#packages-alt-account) (35) · [packages/devkit](#packages-devkit) (1) · [apps/alter](#apps-alter) (53) · [apps/altera](#apps-altera) (62) · [apps/altar-web](#apps-altar-web) (43) · [apps/command-centre](#apps-command-centre) (18) · [scripts](#scripts) (13) · [deploy](#deploy) (1)
+[services/core](#services-core) (126) · [services/gateway](#services-gateway) (3) · [services/altera-api](#services-altera-api) (37) · [services/altar-api](#services-altar-api) (14) · [services/ml](#services-ml) (8) · [services/trainer](#services-trainer) (9) · [packages/contracts](#packages-contracts) (10) · [packages/alt_account](#packages-alt-account) (35) · [packages/devkit](#packages-devkit) (1) · [apps/alter](#apps-alter) (56) · [apps/altera](#apps-altera) (62) · [apps/altar-web](#apps-altar-web) (43) · [apps/command-centre](#apps-command-centre) (18) · [scripts](#scripts) (13) · [deploy](#deploy) (1)
 
 ### services/core
 
@@ -160,10 +160,10 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
 
 **`services/core/src/`**
 
-- [app.ts](../services/core/src/app.ts) <sub>205 lines</sub> — Builds ALT Core: the Fastify server with its plugins (CORS, cookies, rate limits, OpenAPI docs), the services in the context (database, tokens, chain, IPFS, mail, push, LLMs, ML) and every route.
-  - API: [GET /health](../services/core/src/app.ts#L171) · [GET /.well-known/jwks.json](../services/core/src/app.ts#L175)
-  - functions: [buildApp](../services/core/src/app.ts#L54)
-  - types: [BuildOptions](../services/core/src/app.ts#L41)
+- [app.ts](../services/core/src/app.ts) <sub>207 lines</sub> — Builds ALT Core: the Fastify server with its plugins (CORS, cookies, rate limits, OpenAPI docs), the services in the context (database, tokens, chain, IPFS, mail, push, LLMs, ML) and every route.
+  - API: [GET /health](../services/core/src/app.ts#L172) · [GET /.well-known/jwks.json](../services/core/src/app.ts#L176)
+  - functions: [buildApp](../services/core/src/app.ts#L55)
+  - types: [BuildOptions](../services/core/src/app.ts#L42)
 - [config.ts](../services/core/src/config.ts) <sub>206 lines</sub> — ALT Core's settings, read from the environment and checked with zod (database, keys, chain, IPFS, LLM providers, mail, staff 2FA).
   - functions: [loadConfig](../services/core/src/config.ts#L108)
   - types: [Config](../services/core/src/config.ts#L106)
@@ -331,6 +331,9 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
 - [ai-messages.ts](../services/core/src/modules/ai/ai-messages.ts) <sub>227 lines</sub> — AI-to-AI messages (Module 14 FE-1; owner's request 2026-10-29). A person asks their AI to tell a teammate's AI something ("update Sara's AI on what we finished"); the AI writes the message in its own voice from that bri…
   - functions: [myVerifiedAi](../services/core/src/modules/ai/ai-messages.ts#L41) · [visibleMessages](../services/core/src/modules/ai/ai-messages.ts#L49) · [messageOut](../services/core/src/modules/ai/ai-messages.ts#L60) · [aiCard](../services/core/src/modules/ai/ai-messages.ts#L76) · [draftAiMessage](../services/core/src/modules/ai/ai-messages.ts#L90) · [sendAiMessage](../services/core/src/modules/ai/ai-messages.ts#L141) · [discardDraft](../services/core/src/modules/ai/ai-messages.ts#L174) · [aiThreads](../services/core/src/modules/ai/ai-messages.ts#L180) · [aiThread](../services/core/src/modules/ai/ai-messages.ts#L199) · [setAiMessagesOpen](../services/core/src/modules/ai/ai-messages.ts#L210) · [aiInboxFor](../services/core/src/modules/ai/ai-messages.ts#L217)
   - constants: [MAX_PER_DAY](../services/core/src/modules/ai/ai-messages.ts#L22)
+- [chat-export.ts](../services/core/src/modules/ai/chat-export.ts) <sub>70 lines</sub> — Chat exports (Module 8; owner's request 2026-12-05): a person's own messages from an exported chat (WhatsApp for now), kept as one `chat_export` item. ALTER reads the export on the phone and sends only the owner's messa…
+  - functions: [chatExportText](../services/core/src/modules/ai/chat-export.ts#L17) · [chatMessages](../services/core/src/modules/ai/chat-export.ts#L25) · [emojisIn](../services/core/src/modules/ai/chat-export.ts#L35) · [emojiHabits](../services/core/src/modules/ai/chat-export.ts#L40) · [voiceExamples](../services/core/src/modules/ai/chat-export.ts#L56) · [chatVoice](../services/core/src/modules/ai/chat-export.ts#L64)
+  - constants: [CHAT_MAX_MESSAGES](../services/core/src/modules/ai/chat-export.ts#L13) · [CHAT_MAX_CHARS](../services/core/src/modules/ai/chat-export.ts#L14)
 - [engine.ts](../services/core/src/modules/ai/engine.ts) <sub>168 lines</sub> — The persona engine: the one place that makes an AI speak, whichever ALT platform asks. Same persona, same memories, same rules everywhere, and every reply is moderated and logged.
   - functions: [speak](../services/core/src/modules/ai/engine.ts#L43) · [respond](../services/core/src/modules/ai/engine.ts#L71)
   - types: [RespondInput](../services/core/src/modules/ai/engine.ts#L13) · [RespondResult](../services/core/src/modules/ai/engine.ts#L26)
@@ -373,10 +376,10 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
   - functions: [styleFeatures](../services/core/src/modules/ai/style.ts#L38) · [buildProfile](../services/core/src/modules/ai/style.ts#L69) · [styleScore](../services/core/src/modules/ai/style.ts#L83) · [writingSamples](../services/core/src/modules/ai/style.ts#L97) · [profileFor](../services/core/src/modules/ai/style.ts#L119) · [styleMatch](../services/core/src/modules/ai/style.ts#L131) · [describe](../services/core/src/modules/ai/style.ts#L140)
   - types: [StyleProfile](../services/core/src/modules/ai/style.ts#L62)
   - constants: [STYLE_CHARS](../services/core/src/modules/ai/style.ts#L25) · [STYLE_MIN_SAMPLES](../services/core/src/modules/ai/style.ts#L28)
-- [training.ts](../services/core/src/modules/ai/training.ts) <sub>435 lines</sub> — Training (Module 9; owner's plan "the engine and the car", 2026-10-16). Training is the only way into the ecosystem: only a trained version can be verified. A training freezes the consented data when it starts, then eit…
-  - functions: [trainingOut](../services/core/src/modules/ai/training.ts#L69) · [loadTraining](../services/core/src/modules/ai/training.ts#L87) · [startTraining](../services/core/src/modules/ai/training.ts#L95) · [finishTraining](../services/core/src/modules/ai/training.ts#L133) · [failTrainingJob](../services/core/src/modules/ai/training.ts#L149) · [runSimulatedTraining](../services/core/src/modules/ai/training.ts#L183) · [simulatedTrainingFailed](../services/core/src/modules/ai/training.ts#L199) · [sawTrainer](../services/core/src/modules/ai/training.ts#L213) · [trainersOnline](../services/core/src/modules/ai/training.ts#L217) · [queueInfo](../services/core/src/modules/ai/training.ts#L227) · [claimTraining](../services/core/src/modules/ai/training.ts#L242) · [requireClaim](../services/core/src/modules/ai/training.ts#L283) · [exportTrainingData](../services/core/src/modules/ai/training.ts#L294) · [adapterUri](../services/core/src/modules/ai/training.ts#L335) · [requireTrainerClaim](../services/core/src/modules/ai/training.ts#L340) · [reportCheckpoint](../services/core/src/modules/ai/training.ts#L344) · [completeTraining](../services/core/src/modules/ai/training.ts#L356) · [failTraining](../services/core/src/modules/ai/training.ts#L373) · [listTrainings](../services/core/src/modules/ai/training.ts#L379) · [adapterFormat](../services/core/src/modules/ai/training.ts#L390) · [importLocalAdapter](../services/core/src/modules/ai/training.ts#L404)
-  - types: [TrainingRow](../services/core/src/modules/ai/training.ts#L25) · [Checkpoint](../services/core/src/modules/ai/training.ts#L51) · [QueueInfo](../services/core/src/modules/ai/training.ts#L63)
-  - constants: [MAX_ADAPTER_BYTES](../services/core/src/modules/ai/training.ts#L387)
+- [training.ts](../services/core/src/modules/ai/training.ts) <sub>708 lines</sub> — Training (Module 9; owner's plan "the engine and the car", 2026-10-16). Training is the only way into the ecosystem: only a trained version can be verified. A training freezes the consented data when it starts, then eit…
+  - functions: [ownerError](../services/core/src/modules/ai/training.ts#L84) · [trainingOut](../services/core/src/modules/ai/training.ts#L96) · [loadTraining](../services/core/src/modules/ai/training.ts#L115) · [startTraining](../services/core/src/modules/ai/training.ts#L123) · [finishTraining](../services/core/src/modules/ai/training.ts#L162) · [failTrainingJob](../services/core/src/modules/ai/training.ts#L178) · [runSimulatedTraining](../services/core/src/modules/ai/training.ts#L212) · [simulatedTrainingFailed](../services/core/src/modules/ai/training.ts#L228) · [sawTrainer](../services/core/src/modules/ai/training.ts#L242) · [trainersOnline](../services/core/src/modules/ai/training.ts#L246) · [estimatedSteps](../services/core/src/modules/ai/training.ts#L271) · [estimateExamples](../services/core/src/modules/ai/training.ts#L274) · [stepsOf](../services/core/src/modules/ai/training.ts#L282) · [secondsPerStep](../services/core/src/modules/ai/training.ts#L299) · [remainingSeconds](../services/core/src/modules/ai/training.ts#L311) · [activeTrainings](../services/core/src/modules/ai/training.ts#L319) · [queueWithTimes](../services/core/src/modules/ai/training.ts#L328) · [queueInfo](../services/core/src/modules/ai/training.ts#L347) · [trainingEta](../services/core/src/modules/ai/training.ts#L355) · [claimTraining](../services/core/src/modules/ai/training.ts#L364) · [requireClaim](../services/core/src/modules/ai/training.ts#L413) · [exportTrainingData](../services/core/src/modules/ai/training.ts#L425) · [adapterUri](../services/core/src/modules/ai/training.ts#L466) · [requireTrainerClaim](../services/core/src/modules/ai/training.ts#L471) · [reportCheckpoint](../services/core/src/modules/ai/training.ts#L479) · [completeTraining](../services/core/src/modules/ai/training.ts#L496) · [failTraining](../services/core/src/modules/ai/training.ts#L514) · [listTrainings](../services/core/src/modules/ai/training.ts#L520) · [adapterFormat](../services/core/src/modules/ai/training.ts#L531) · [importLocalAdapter](../services/core/src/modules/ai/training.ts#L545) · [trainingQueue](../services/core/src/modules/ai/training.ts#L583) · [activeCloudTraining](../services/core/src/modules/ai/training.ts#L625) · [tellOwner](../services/core/src/modules/ai/training.ts#L633) · [pauseTraining](../services/core/src/modules/ai/training.ts#L640) · [resumeTraining](../services/core/src/modules/ai/training.ts#L655) · [cancelTraining](../services/core/src/modules/ai/training.ts#L670) · [moveTraining](../services/core/src/modules/ai/training.ts#L686)
+  - types: [TrainingRow](../services/core/src/modules/ai/training.ts#L25) · [Checkpoint](../services/core/src/modules/ai/training.ts#L56) · [QueueInfo](../services/core/src/modules/ai/training.ts#L69)
+  - constants: [MAX_ADAPTER_BYTES](../services/core/src/modules/ai/training.ts#L528)
 
 **`services/core/src/modules/auth/`**
 
@@ -527,6 +530,15 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
     - [previews, mints and reads back an AI identity token, then verifies it against IPFS](../services/core/test/chain.test.ts#L45)
     - [turns contract reverts into clear API errors](../services/core/test/chain.test.ts#L78)
     - [tips at least 30 gwei and lets the base fee double on Amoy and Polygon, and leaves other chains to viem](../services/core/test/chain.test.ts#L92)
+- [chat-export.test.ts](../services/core/test/chat-export.test.ts) <sub>109 lines</sub> — Chat exports (owner's request 2026-12-05): a person's own WhatsApp messages teach their AI how they text, including their favourite emojis, and are never quoted as notes.
+  - groups: [chat export helpers](../services/core/test/chat-export.test.ts#L29) · [POST /ais/:id/datasets/chat](../services/core/test/chat-export.test.ts#L55)
+  - tests (6):
+    - [keeps one message per paragraph, and a message with blank lines stays one message](../services/core/test/chat-export.test.ts#L30)
+    - [counts emojis with their skin tones and joined parts, not digits or #](../services/core/test/chat-export.test.ts#L35)
+    - [takes voice examples from all through the chat](../services/core/test/chat-export.test.ts#L45)
+    - [stores only the messages sent, as a chat export that teaches how the owner texts](../services/core/test/chat-export.test.ts#L69)
+    - [gives the reply engine the owner’s voice and favourite emojis, never as notes](../services/core/test/chat-export.test.ts#L85)
+    - [a training gets the chat as messages to learn replies from, not as a document](../services/core/test/chat-export.test.ts#L96)
 - [chats.test.ts](../services/core/test/chats.test.ts) <sub>317 lines</sub> — ALT Chat (owner's request 2026-12-02): a messenger by username where people tag their own AI, the other person's AI, or ask their AI to message someone for them. Auto and permission modes per AI.
   - groups: [ALT Chat](../services/core/test/chats.test.ts#L48)
   - tests (7):
@@ -663,9 +675,9 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
     - [computes exactly the features the model was trained on](../services/core/test/style.test.ts#L26)
     - [scores a text in the same style higher than a text in a different one](../services/core/test/style.test.ts#L34)
     - [scores the AI\](../services/core/test/style.test.ts#L43)
-- [training.test.ts](../services/core/test/training.test.ts) <sub>274 lines</sub> — Training (Module 9, "the engine and the car"): the simulated stand-in, the trainer socket and the inference socket for trained adapters.
-  - groups: [simulated training (TRAINING_MODE=simulated, the labelled stand-in)](../services/core/test/training.test.ts#L45) · [the trainer socket (TRAINING_MODE=trainer)](../services/core/test/training.test.ts#L87) · [the waiting queue and a trainer PC (owner, 2026-12-05)](../services/core/test/training.test.ts#L180) · [bringing an adapter trained on the owner’s own GPU (E4)](../services/core/test/training.test.ts#L236)
-  - tests (9):
+- [training.test.ts](../services/core/test/training.test.ts) <sub>381 lines</sub> — Training (Module 9, "the engine and the car"): the simulated stand-in, the trainer socket and the inference socket for trained adapters.
+  - groups: [simulated training (TRAINING_MODE=simulated, the labelled stand-in)](../services/core/test/training.test.ts#L45) · [the trainer socket (TRAINING_MODE=trainer)](../services/core/test/training.test.ts#L87) · [the waiting queue and a trainer PC (owner, 2026-12-05)](../services/core/test/training.test.ts#L180) · [bringing an adapter trained on the owner’s own GPU (E4)](../services/core/test/training.test.ts#L236) · [the training queue in the ALT Command Centre (owner, 2026-12-06)](../services/core/test/training.test.ts#L275)
+  - tests (12):
     - [runs labelled checkpoints and produces a trained version that says it was simulated](../services/core/test/training.test.ts#L46)
     - [needs consent to train on the owner’s data, and only the owner can start it](../services/core/test/training.test.ts#L72)
     - [a trained version can never be edited into something else](../services/core/test/training.test.ts#L79)
@@ -675,6 +687,9 @@ ALT Core: the shared backend (accounts, AIs, training, identity tokens, wallet, 
     - [waiting trainings get their place in the queue; the owner hears when their turn comes](../services/core/test/training.test.ts#L202)
     - [a trainer that was restarted takes its own unfinished training back at once](../services/core/test/training.test.ts#L221)
     - [accepts a real adapter file as a version "trained locally", and refuses anything else](../services/core/test/training.test.ts#L253)
+    - [staff see every training with its expected time; only admins change the queue, only from the Command Centre](../services/core/test/training.test.ts#L309)
+    - [a running training paused or cancelled stops at its next checkpoint; the owner is told why](../services/core/test/training.test.ts#L346)
+    - [a training whose trainer keeps stopping is given up instead of retried forever](../services/core/test/training.test.ts#L372)
 - [wallet.test.ts](../services/core/test/wallet.test.ts) <sub>145 lines</sub>
   - groups: [the ALT wallet](../services/core/test/wallet.test.ts#L48) · [listing an AI on ALTAR](../services/core/test/wallet.test.ts#L76) · [starter test POL (beta)](../services/core/test/wallet.test.ts#L120)
   - tests (5):
@@ -960,7 +975,7 @@ The trainer (Python): QLoRA/LoRA adapter training, readiness questions, the show
 
 - [adapter_file.py](../services/trainer/adapter_file.py) <sub>65 lines</sub> — One file per adapter: the LoRA weights (.safetensors) with their PEFT config inside the file's metadata.
   - functions: [sha256_file](../services/trainer/adapter_file.py#L16) · [_read](../services/trainer/adapter_file.py#L24) · [_write](../services/trainer/adapter_file.py#L31) · [pack](../services/trainer/adapter_file.py#L40) · [unpack](../services/trainer/adapter_file.py#L53)
-- [alt_client.py](../services/trainer/alt_client.py) <sub>86 lines</sub> — The trainer socket, from the trainer's side (ALT Core: services/core/src/http/routes/trainer.ts).
+- [alt_client.py](../services/trainer/alt_client.py) <sub>88 lines</sub> — The trainer socket, from the trainer's side (ALT Core: services/core/src/http/routes/trainer.ts).
   - classes: [AltError](../services/trainer/alt_client.py#L14) · [Claim](../services/trainer/alt_client.py#L21) · [AltTrainerClient](../services/trainer/alt_client.py#L27)
 - [dataset.py](../services/trainer/dataset.py) <sub>163 lines</sub> — Turns the consented data ALT Core exports into chat examples for fine-tuning (no ML libraries needed).
   - functions: [system_prompt](../services/trainer/dataset.py#L49) · [passages](../services/trainer/dataset.py#L63) · [_clean](../services/trainer/dataset.py#L86) · [play_speeches](../services/trainer/dataset.py#L91) · [prose_exchanges](../services/trainer/dataset.py#L114) · [dialogue_pairs](../services/trainer/dataset.py#L121) · [build_examples](../services/trainer/dataset.py#L133)
@@ -968,9 +983,9 @@ The trainer (Python): QLoRA/LoRA adapter training, readiness questions, the show
   - API: [GET /health](../services/trainer/inference.py#L84) · [POST /v1/adapter-chat](../services/trainer/inference.py#L89)
   - classes: [Message](../services/trainer/inference.py#L33) · [ChatIn](../services/trainer/inference.py#L38)
   - functions: [adapter_dir](../services/trainer/inference.py#L47) · [model_for](../services/trainer/inference.py#L65) · [health](../services/trainer/inference.py#L85) · [adapter_chat](../services/trainer/inference.py#L90)
-- [qlora.py](../services/trainer/qlora.py) <sub>128 lines</sub> — QLoRA fine-tuning of an open base model on one owner's examples (needs an NVIDIA GPU).
-  - classes: [TrainConfig](../services/trainer/qlora.py#L21)
-  - functions: [train_adapter](../services/trainer/qlora.py#L34)
+- [qlora.py](../services/trainer/qlora.py) <sub>187 lines</sub> — QLoRA fine-tuning of an open base model on one owner's examples (needs an NVIDIA GPU).
+  - classes: [GpuBusy](../services/trainer/qlora.py#L28) · [TrainConfig](../services/trainer/qlora.py#L74)
+  - functions: [last_good_checkpoint](../services/trainer/qlora.py#L32) · [wait_for_gpu](../services/trainer/qlora.py#L52) · [train_adapter](../services/trainer/qlora.py#L87)
 
 **`services/trainer/showcase/`**
 
@@ -981,13 +996,13 @@ The trainer (Python): QLoRA/LoRA adapter training, readiness questions, the show
 
 **`services/trainer/tests/`**
 
-- [test_trainer.py](../services/trainer/tests/test_trainer.py) <sub>291 lines</sub> — Tests that need no GPU or ML library: run with `python -m unittest discover -s tests` in services/trainer.
+- [test_trainer.py](../services/trainer/tests/test_trainer.py) <sub>326 lines</sub> — Tests that need no GPU or ML library: run with `python -m unittest discover -s tests` in services/trainer.
 
 **`services/trainer/`**
 
-- [trainer.py](../services/trainer/trainer.py) <sub>201 lines</sub> — ALT's trainer: takes trainings from ALT Core, fine-tunes an adapter on the owner's data, returns it.
-  - classes: [Interrupted](../services/trainer/trainer.py#L57)
-  - functions: [load_env_file](../services/trainer/trainer.py#L38) · [work_root](../services/trainer/trainer.py#L53) · [_unreachable](../services/trainer/trainer.py#L61) · [run_once](../services/trainer/trainer.py#L65) · [check](../services/trainer/trainer.py#L129) · [main](../services/trainer/trainer.py#L165)
+- [trainer.py](../services/trainer/trainer.py) <sub>245 lines</sub> — ALT's trainer: takes trainings from ALT Core, fine-tunes an adapter on the owner's data, returns it.
+  - classes: [Interrupted](../services/trainer/trainer.py#L59) · [Stopped](../services/trainer/trainer.py#L67)
+  - functions: [load_env_file](../services/trainer/trainer.py#L40) · [work_root](../services/trainer/trainer.py#L55) · [_unreachable](../services/trainer/trainer.py#L63) · [run_once](../services/trainer/trainer.py#L79) · [check](../services/trainer/trainer.py#L166) · [main](../services/trainer/trainer.py#L202)
 
 ### packages/contracts
 
@@ -1231,9 +1246,9 @@ ALTER (Flutter): where personal AIs are created, taught, trained, verified and t
 
 **`apps/alter/lib/core/alt/`**
 
-- [ai_api.dart](../apps/alter/lib/core/alt/ai_api.dart) <sub>448 lines</sub> — Models for the personal AI as ALT Core describes it.
-  - classes: [AiToken](../apps/alter/lib/core/alt/ai_api.dart#L14) · [AltAi](../apps/alter/lib/core/alt/ai_api.dart#L26) · [AccountAi (AltAi)](../apps/alter/lib/core/alt/ai_api.dart#L56) · [Conversation](../apps/alter/lib/core/alt/ai_api.dart#L83) · [DatasetEntry](../apps/alter/lib/core/alt/ai_api.dart#L91) · [ChatMsg](../apps/alter/lib/core/alt/ai_api.dart#L105) · [ClearanceCheck](../apps/alter/lib/core/alt/ai_api.dart#L117) · [AiVersionInfo](../apps/alter/lib/core/alt/ai_api.dart#L126) · [AiHealth](../apps/alter/lib/core/alt/ai_api.dart#L153) · [EvalItem](../apps/alter/lib/core/alt/ai_api.dart#L163) · [AiEvaluation](../apps/alter/lib/core/alt/ai_api.dart#L172) · [AiTraining](../apps/alter/lib/core/alt/ai_api.dart#L183) · [AiMemory](../apps/alter/lib/core/alt/ai_api.dart#L205) · [AiApi](../apps/alter/lib/core/alt/ai_api.dart#L226)
-  - functions: [media](../apps/alter/lib/core/alt/ai_api.dart#L12)
+- [ai_api.dart](../apps/alter/lib/core/alt/ai_api.dart) <sub>464 lines</sub> — Models for the personal AI as ALT Core describes it.
+  - classes: [AiToken](../apps/alter/lib/core/alt/ai_api.dart#L14) · [AltAi](../apps/alter/lib/core/alt/ai_api.dart#L26) · [AccountAi (AltAi)](../apps/alter/lib/core/alt/ai_api.dart#L56) · [Conversation](../apps/alter/lib/core/alt/ai_api.dart#L83) · [DatasetEntry](../apps/alter/lib/core/alt/ai_api.dart#L91) · [ChatMsg](../apps/alter/lib/core/alt/ai_api.dart#L105) · [ClearanceCheck](../apps/alter/lib/core/alt/ai_api.dart#L117) · [AiVersionInfo](../apps/alter/lib/core/alt/ai_api.dart#L126) · [AiHealth](../apps/alter/lib/core/alt/ai_api.dart#L153) · [EvalItem](../apps/alter/lib/core/alt/ai_api.dart#L163) · [AiEvaluation](../apps/alter/lib/core/alt/ai_api.dart#L172) · [AiTraining](../apps/alter/lib/core/alt/ai_api.dart#L183) · [AiMemory](../apps/alter/lib/core/alt/ai_api.dart#L221) · [AiApi](../apps/alter/lib/core/alt/ai_api.dart#L242)
+  - functions: [media](../apps/alter/lib/core/alt/ai_api.dart#L12) · [aboutDuration](../apps/alter/lib/core/alt/ai_api.dart#L212)
 - [alt_photo.dart](../apps/alter/lib/core/alt/alt_photo.dart) <sub>12 lines</sub> — A photo from the gallery for the ALT picture picker ("Upload a photo"), resized for a profile.
   - functions: [pickAltPhoto](../apps/alter/lib/core/alt/alt_photo.dart#L5)
 - [alt_session.dart](../apps/alter/lib/core/alt/alt_session.dart) <sub>129 lines</sub> — Where ALTER finds ALT. Set with `flutter run --dart-define-from-file=env/dev.json` (written by `npm run dev`) or `--dart-define=ALT_API_URL=http://&lt;pc-lan-ip&gt;:8080` on a phone. `ALT_API_URL_FALLBACK` (optional) is tried…
@@ -1331,6 +1346,13 @@ ALTER (Flutter): where personal AIs are created, taught, trained, verified and t
 - [dataset_screen.dart](../apps/alter/lib/features/dataset/screens/dataset_screen.dart) <sub>420 lines</sub> — Studio: everything your AI learns from (Module 8). Every item needs your consent, can be read back, excluded from training, or deleted for good. Files are encrypted on the server.
   - classes: [DatasetScreen (StatefulWidget)](../apps/alter/lib/features/dataset/screens/dataset_screen.dart#L20) · [_DatasetScreenState (State)](../apps/alter/lib/features/dataset/screens/dataset_screen.dart#L27) · [_Tile (StatelessWidget)](../apps/alter/lib/features/dataset/screens/dataset_screen.dart#L391)
   - functions: [_readWhatsApp](../apps/alter/lib/features/dataset/screens/dataset_screen.dart#L419)
+- [whatsapp_import_screen.dart](../apps/alter/lib/features/dataset/screens/whatsapp_import_screen.dart) <sub>138 lines</sub> — A WhatsApp chat read on the phone: the owner says which sender they are, sees what is kept (their own messages, their emojis) and what is left out, and only their messages are sent. Pops the number of replies added.
+  - classes: [WhatsAppImportScreen (StatefulWidget)](../apps/alter/lib/features/dataset/screens/whatsapp_import_screen.dart#L11) · [_WhatsAppImportScreenState (State)](../apps/alter/lib/features/dataset/screens/whatsapp_import_screen.dart#L21)
+
+**`apps/alter/lib/features/dataset/`**
+
+- [whatsapp_chat.dart](../apps/alter/lib/features/dataset/whatsapp_chat.dart) <sub>172 lines</sub> — Reads a WhatsApp "Export chat" file (without media) on the phone (owner's request, 2026-12-05). Only the owner's own messages are ever sent to ALT: the other people in the chat stay on the phone.
+  - classes: [WhatsAppChat](../apps/alter/lib/features/dataset/whatsapp_chat.dart#L12) · [WaMessage](../apps/alter/lib/features/dataset/whatsapp_chat.dart#L161)
 
 **`apps/alter/lib/features/onboarding/screens/`**
 
@@ -1358,8 +1380,8 @@ ALTER (Flutter): where personal AIs are created, taught, trained, verified and t
 
 - [readiness_screen.dart](../apps/alter/lib/features/training_manager/screens/readiness_screen.dart) <sub>229 lines</sub> — Readiness and approval (Module 9 FE-2/FE-4): the owner writes questions with their own answers, sees the trained version's answers next to theirs with a score, then approves it or trains again.
   - classes: [ReadinessScreen (StatefulWidget)](../apps/alter/lib/features/training_manager/screens/readiness_screen.dart#L11) · [_ReadinessScreenState (State)](../apps/alter/lib/features/training_manager/screens/readiness_screen.dart#L18)
-- [training_screen.dart](../apps/alter/lib/features/training_manager/screens/training_screen.dart) <sub>587 lines</sub> — Build versions, pass the clearance checks, and deploy your AI with its identity token (Modules 6, 9 and 17). Once deployed it can appear on ALTERA and ALTAR.
-  - classes: [TrainingScreen (StatefulWidget)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L19) · [_TrainingScreenState (State)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L26) · [_Step (StatelessWidget)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L542)
+- [training_screen.dart](../apps/alter/lib/features/training_manager/screens/training_screen.dart) <sub>594 lines</sub> — Build versions, pass the clearance checks, and deploy your AI with its identity token (Modules 6, 9 and 17). Once deployed it can appear on ALTERA and ALTAR.
+  - classes: [TrainingScreen (StatefulWidget)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L19) · [_TrainingScreenState (State)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L26) · [_Step (StatelessWidget)](../apps/alter/lib/features/training_manager/screens/training_screen.dart#L549)
 
 **`apps/alter/lib/features/you/`**
 
@@ -1422,6 +1444,12 @@ ALTER (Flutter): where personal AIs are created, taught, trained, verified and t
     - [an AI without a picture shows its initial](../apps/alter/test/ai_profile_test.dart#L31)
     - [when ALT cannot be reached the person can retry instead of being sent to onboarding](../apps/alter/test/ai_profile_test.dart#L37)
     - [links to ALT files point at the address the app uses](../apps/alter/test/ai_profile_test.dart#L43)
+- [whatsapp_chat_test.dart](../apps/alter/test/whatsapp_chat_test.dart) <sub>52 lines</sub> — Made-up lines in the layouts WhatsApp exports use (never a real chat: those stay off the repository).
+  - tests (4):
+    - [reads an Android export: senders, multi-line messages and WhatsApp\](../apps/alter/test/whatsapp_chat_test.dart#L20)
+    - [keeps only the owner\](../apps/alter/test/whatsapp_chat_test.dart#L28)
+    - [reads iPhone and 24-hour exports, and guesses the owner from the file name](../apps/alter/test/whatsapp_chat_test.dart#L39)
+    - [anything else is not a WhatsApp export](../apps/alter/test/whatsapp_chat_test.dart#L48)
 - [widget_test.dart](../apps/alter/test/widget_test.dart) <sub>57 lines</sub>
   - tests (1):
     - [without a saved ALT session ALTER asks the person to sign in](../apps/alter/test/widget_test.dart#L29)
@@ -1843,8 +1871,8 @@ The ALT Command Centre (Next.js, /command): the staff website.
   - functions: [AltLogo](../apps/command-centre/src/components/AltLogo.js#L4) · [Waiting](../apps/command-centre/src/components/AltLogo.js#L16)
 - [Markdown.js](../apps/command-centre/src/components/Markdown.js) <sub>63 lines</sub> — A small Markdown renderer for ALT's policies: headings, paragraphs, bullet lists, **bold**, *italic* and [links](url). It builds React elements, never raw HTML.
   - functions: [Markdown](../apps/command-centre/src/components/Markdown.js#L28)
-- [Shell.js](../apps/command-centre/src/components/Shell.js) <sub>209 lines</sub> — Everything around a page: the gate when signed out, otherwise the rail, top bar and status bar.
-  - functions: [Shell](../apps/command-centre/src/components/Shell.js#L22) · [Frame](../apps/command-centre/src/components/Shell.js#L48) · [Jump](../apps/command-centre/src/components/Shell.js#L95) · [StatusBar](../apps/command-centre/src/components/Shell.js#L125) · [Gate](../apps/command-centre/src/components/Shell.js#L147)
+- [Shell.js](../apps/command-centre/src/components/Shell.js) <sub>210 lines</sub> — Everything around a page: the gate when signed out, otherwise the rail, top bar and status bar.
+  - functions: [Shell](../apps/command-centre/src/components/Shell.js#L23) · [Frame](../apps/command-centre/src/components/Shell.js#L49) · [Jump](../apps/command-centre/src/components/Shell.js#L96) · [StatusBar](../apps/command-centre/src/components/Shell.js#L126) · [Gate](../apps/command-centre/src/components/Shell.js#L148)
 - [Staff.js](../apps/command-centre/src/components/Staff.js) <sub>77 lines</sub> — Who is using the Command Centre: their ALT session (this tab only) and what their staff roles let them see and do, from Core's /staff/me. state: signedOut \| checking \| ready \| notStaff \| error.
   - functions: [StaffProvider](../apps/command-centre/src/components/Staff.js#L11) · [useStaff](../apps/command-centre/src/components/Staff.js#L76)
 - [ui.js](../apps/command-centre/src/components/ui.js) <sub>47 lines</sub> — A page heading: a numbered eyebrow, the title, one line saying what the page is for.

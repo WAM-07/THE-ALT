@@ -64,7 +64,9 @@ class AltTrainerClient:
             payload["step"] = int(step)
         if loss is not None:
             payload["loss"] = float(loss)
-        self._json("POST", f"/internal/trainer/jobs/{claim.id}/checkpoints", payload)
+        # Core answers with "stop": "pause" or "cancel" when ALT staff paused or cancelled the training.
+        body = self._json("POST", f"/internal/trainer/jobs/{claim.id}/checkpoints", payload)[1]
+        return (body or {}).get("stop")
 
     def upload_adapter(self, claim: Claim, path: str) -> dict:
         with open(path, "rb") as f:

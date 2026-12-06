@@ -199,6 +199,22 @@ class AiTraining {
   int get trainersOnline => (_queue?['trainersOnline'] as num?)?.toInt() ?? 0;
   /// Trainings running right now (on the trainers that are busy).
   int get trainingNow => (_queue?['training'] as num?)?.toInt() ?? 0;
+
+  /// ALT staff paused it in the ALT Command Centre; it carries on when they resume it.
+  bool get paused => j['paused'] == true;
+
+  /// Estimates, in seconds: until a waiting training starts, and until a running one is done.
+  int? get startsInSeconds => (_queue?['startsInSeconds'] as num?)?.toInt();
+  int? get remainingSeconds => (j['remainingSeconds'] as num?)?.toInt();
+}
+
+/// "about 25 min", "about 1 h 30 min": a rough duration for estimates.
+String aboutDuration(int seconds) {
+  final m = (seconds / 60).ceil();
+  if (m < 2) return 'about a minute';
+  if (m < 60) return 'about $m min';
+  final h = m ~/ 60, rest = (m % 60) ~/ 5 * 5;
+  return rest == 0 ? 'about $h h' : 'about $h h $rest min';
 }
 
 /// Something the AI remembers about its owner, or a suggestion waiting for approval.
