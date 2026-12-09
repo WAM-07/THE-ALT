@@ -72,6 +72,31 @@ describe('simulated training (TRAINING_MODE=simulated, the labelled stand-in)', 
     expect(rows.map((r) => r.action)).toEqual(expect.arrayContaining(['ai.training_started', 'ai.training_completed']));
   });
 
+  it('the owner can cancel a training before it finishes; nothing changes', async () => {
+    const [u, other] = [await signUp(sim), await signUp(sim)];
+    const ai = await newAi(sim, u.accessToken);
+    const start = (await sim.app.inject({ method: 'POST', url: `/ais/${ai.id}/trainings`, headers: auth(u.accessToken) })).json();
+    const cancel = (token: string) => sim.app.inject({ method: 'POST', url: `/ais/${ai.id}/trainings/${start.id}/cancel`, headers: auth(token) });
+    expect((await cancel(other.accessToken)).statusCode).toBe(404);
+    const res = await cancel(u.accessToken);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'failed', error: 'You cancelled this training. Nothing changed.', staysOn: null });
+    await sim.app.jobs.drain(); // the simulated run sees it was cancelled and makes no version
+    expect((await sim.app.inject({ method: 'GET', url: `/ais/${ai.id}/versions`, headers: auth(u.accessToken) })).json()).toEqual([]);
+    expect((await sim.app.inject({ method: 'GET', url: `/ais/${ai.id}`, headers: auth(u.accessToken) })).json().status).toBe('draft');
+    expect((await cancel(u.accessToken)).json().error.code).toBe('TRAINING_FINISHED');
+    const { rows } = await sim.app.ctx.db.query(`SELECT action FROM core.audit_log WHERE entity_id = $1 ORDER BY id`, [ai.id]);
+    expect(rows.map((r) => r.action)).toContain('ai.training_cancelled');
+    // A new training can start straight away, and a trained AI keeps its version when the next one is cancelled.
+    const first = await trainAi(sim, ai.id, u.accessToken);
+    const again = (await sim.app.inject({ method: 'POST', url: `/ais/${ai.id}/trainings`, headers: auth(u.accessToken) })).json();
+    const stopped = (await sim.app.inject({ method: 'POST', url: `/ais/${ai.id}/trainings/${again.id}/cancel`, headers: auth(u.accessToken) })).json();
+    expect(stopped.staysOn).toBe(1);
+    await sim.app.jobs.drain();
+    const versions = (await sim.app.inject({ method: 'GET', url: `/ais/${ai.id}/versions`, headers: auth(u.accessToken) })).json();
+    expect(versions.map((v: { id: string }) => v.id)).toEqual([first.versionId]);
+  });
+
   it('needs consent to train on the owner’s data, and only the owner can start it', async () => {
     const [owner, other] = [await signUp(sim), await signUp(sim)];
     const ai = await newAi(sim, owner.accessToken, { persona_training: false });
@@ -372,6 +397,29 @@ describe('the training queue in the ALT Command Centre (owner, 2026-12-06)', () 
     expect(failed.error).not.toContain('Errno');
     const recent = (await staff('GET', '/admin/trainings')).json().recent.find((x: { id: string }) => x.id === a!.id);
     expect(recent.error).toMatchObject({ code: 'FILENOTFOUNDERROR', message: expect.stringContaining('Errno 2') });
+  });
+
+  it('the owner cancels a training while it waits or while it trains; a late adapter is refused', async () => {
+    const [a, b] = await waiting(2);
+    const cancel = (j: { id: string; ai: string; token: string }) => q.app.inject({ method: 'POST', url: `/ais/${j.ai}/trainings/${j.id}/cancel`, headers: auth(j.token) });
+    // Waiting: it leaves the queue, so the trainer takes the other one.
+    expect((await cancel(b!)).json()).toMatchObject({ status: 'failed', staysOn: null });
+    expect(await claim()).toBe(a!.id);
+    // Training: the trainer is told to stop at its next checkpoint, as when ALT cancels.
+    expect((await checkpoint(a!.id)).json().stop).toBeNull();
+    expect((await cancel(a!)).statusCode).toBe(200);
+    expect((await checkpoint(a!.id, 4)).json()).toEqual({ stop: 'cancel' });
+    const sha = 'a'.repeat(64);
+    const late = await q.app.inject({
+      method: 'POST',
+      url: `/internal/trainer/jobs/${a!.id}/complete`,
+      headers: PC,
+      payload: { adapterSha256: sha, adapterUri: `alt://adapters/${sha}.safetensors`, dataDeleted: true },
+    });
+    expect(late.statusCode).toBe(403);
+    expect((await q.app.inject({ method: 'GET', url: `/ais/${a!.ai}/versions`, headers: auth(a!.token) })).json()).toEqual([]);
+    const [job] = (await q.app.inject({ method: 'GET', url: `/ais/${a!.ai}/trainings`, headers: auth(a!.token) })).json();
+    expect(job).toMatchObject({ status: 'failed', error: 'You cancelled this training. Nothing changed.' });
   });
 
   it('a training whose trainer keeps stopping is given up instead of retried forever', async () => {

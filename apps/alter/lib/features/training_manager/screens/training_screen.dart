@@ -181,8 +181,40 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
         ],
         const SizedBox(height: 10),
         Text('You can leave this screen: ALTER tells you when it starts and when it is done.', style: Ds.caption.copyWith(color: Ds.textTertiary)),
+        const SizedBox(height: 12),
+        Btn(t.waiting ? 'Leave the queue' : 'Cancel training', icon: Icons.close_rounded, kind: BtnKind.secondary, compact: true, expand: true, onTap: _busy ? null : () => _cancelTraining(t)),
       ]),
     );
+  }
+
+  /// The owner stops their own training, waiting or running (owner's request, 2026-12-09). Nothing changes: the AI
+  /// stays on the version it had; a running training's saved steps and data are deleted on the trainer.
+  Future<void> _cancelTraining(AiTraining t) async {
+    final ai = _ai;
+    if (ai == null) return;
+    final latest = _versions.isEmpty ? null : _versions.first.version;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t.waiting ? 'Leave the training queue?' : 'Cancel this training?'),
+        content: Text([
+          if (!t.waiting) 'What it has learned so far is thrown away.',
+          latest == null ? '${ai.name} stays as it is.' : '${ai.name} stays on version $latest.',
+          'You can train again at any time.',
+        ].join(' ')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep training')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(t.waiting ? 'Leave the queue' : 'Cancel training')),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    _follow?.cancel();
+    await _run('Cancelling the training…', () async {
+      final staysOn = await aiApi.cancelTraining(ai.id, t.id);
+      if (mounted) setState(() => _training = null);
+      _toast(staysOn == null ? 'Training cancelled. Nothing changed.' : 'Training cancelled. ${ai.name} stays on version $staysOn.');
+    });
   }
 
   /// E4: an adapter trained on the owner's own GPU becomes a version "trained locally", then ALT checks it.

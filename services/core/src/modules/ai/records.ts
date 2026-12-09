@@ -55,19 +55,50 @@ export async function versionDiff(ctx: Ctx, ai: AiRow, fromId: string, toId: str
       persona.push({ field: key, from: x, to: y });
     }
   }
-  const files = (v: typeof a) => ((v.manifest as { data?: { datasets?: { sha256: string; kind: string; category: string }[] } }).data?.datasets ?? []);
+  // Owner's request (2026-12-09): name what changed, not only how many. Titles and memories are the owner's own and this
+  // route is theirs only; the public manifest keeps holding fingerprints only.
+  type ManifestFile = { sha256: string; kind: string; category: string; sizeBytes?: number };
+  const files = (v: typeof a) => ((v.manifest as { data?: { datasets?: ManifestFile[] } }).data?.datasets ?? []);
   const [fa, fb] = [files(a), files(b)];
+  const { rows: items } = await ctx.db.query<{ sha256: string; title: string; file_name: string | null; deleted_at: Date | null }>(
+    'SELECT sha256, title, file_name, deleted_at FROM core.datasets WHERE id = ANY($1::uuid[]) ORDER BY created_at',
+    [[...a.dataset_ids, ...b.dataset_ids]],
+  );
+  const named = (d: ManifestFile) => {
+    const item = items.find((i) => i.sha256 === d.sha256);
+    return { ...d, title: item?.title ?? null, fileName: item?.file_name ?? null, deletedSince: Boolean(item?.deleted_at) };
+  };
+  const { rows: mems } = await ctx.db.query<{ id: string; content: string }>('SELECT id, content FROM core.ai_memories WHERE id = ANY($1::uuid[])', [
+    [...a.memory_ids, ...b.memory_ids],
+  ]);
+  const memo = (ids: string[]) => ids.map((id) => mems.find((m) => m.id === id)?.content).filter((c): c is string => Boolean(c));
   const memories = (v: typeof a) => (v.manifest as { data?: { memories?: { count: number } } }).data?.memories?.count ?? v.memory_ids.length;
+  const restored = (v: typeof a) => (v.manifest as { restoredFrom?: { version: number } }).restoredFrom?.version ?? null;
+  const side = (v: typeof a) => ({
+    id: v.id,
+    version: v.version_no,
+    engine: v.engine,
+    training: v.training_mode,
+    readiness: v.readiness === null ? null : Number(v.readiness),
+    baseModel: v.base_model,
+    restoredFrom: restored(v),
+  });
   return {
-    from: { id: a.id, version: a.version_no, engine: a.engine, training: a.training_mode, readiness: a.readiness === null ? null : Number(a.readiness) },
-    to: { id: b.id, version: b.version_no, engine: b.engine, training: b.training_mode, readiness: b.readiness === null ? null : Number(b.readiness) },
+    from: side(a),
+    to: side(b),
     persona,
     data: {
-      added: fb.filter((d) => !fa.some((x) => x.sha256 === d.sha256)),
-      removed: fa.filter((d) => !fb.some((x) => x.sha256 === d.sha256)),
+      added: fb.filter((d) => !fa.some((x) => x.sha256 === d.sha256)).map(named),
+      removed: fa.filter((d) => !fb.some((x) => x.sha256 === d.sha256)).map(named),
       unchanged: fb.filter((d) => fa.some((x) => x.sha256 === d.sha256)).length,
     },
-    memories: { from: memories(a), to: memories(b) },
+    memories: {
+      from: memories(a),
+      to: memories(b),
+      added: memo(b.memory_ids.filter((id) => !a.memory_ids.includes(id))),
+      removed: memo(a.memory_ids.filter((id) => !b.memory_ids.includes(id))),
+    },
+    adapterChanged: a.adapter_sha256 !== b.adapter_sha256,
     engineChanged: a.engine !== b.engine || a.training_mode !== b.training_mode || a.adapter_sha256 !== b.adapter_sha256,
   };
 }

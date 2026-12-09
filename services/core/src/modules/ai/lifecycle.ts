@@ -5,11 +5,11 @@ import { audit, canonical } from '../../lib/audit.js';
 import { sha256 } from '../../lib/crypto.js';
 import { AppError } from '../../lib/errors.js';
 import { notify } from '../../lib/notify.js';
-import { countEvalItems, latestEvaluation } from './evaluation.js';
+import { countEvalItems, latestEvaluation, requestEvaluation } from './evaluation.js';
 import { fileCase } from '../cases/cases.js';
 import { checkSafety } from './moderation.js';
 import { parsePersona } from './persona.js';
-import { approvedMemories, consentState, latestVersion, loadAi, requireConsent, type AiRow, type VersionRow } from './repo.js';
+import { approvedMemories, assertMutable, consentState, latestVersion, loadAi, loadVersion, requireConsent, type AiRow, type VersionRow } from './repo.js';
 
 export const MANIFEST_SCHEMA = 'alt.ai-manifest/1';
 
@@ -40,7 +40,15 @@ export async function currentSnapshot(q: pg.Pool | pg.PoolClient, ai: AiRow): Pr
  * contains only hashes (and which engine speaks for it) is pinned to IPFS, then the version is saved
  * and the job that produced it is closed, in one transaction.
  */
-export async function writeVersion(ctx: Ctx, ai: AiRow, snap: VersionSnapshot, engine: VersionEngine, jobId: string, userId: string) {
+export async function writeVersion(
+  ctx: Ctx,
+  ai: AiRow,
+  snap: VersionSnapshot,
+  engine: VersionEngine,
+  jobId: string,
+  userId: string,
+  opts: { restoredFrom?: VersionRow } = {},
+) {
   const { rows: datasets } = await ctx.db.query<{ id: string; sha256: string; kind: string; training_category: string; size_bytes: string }>(
     `SELECT id, sha256, kind, training_category, size_bytes FROM core.datasets WHERE id = ANY($1::uuid[]) ORDER BY created_at`,
     [snap.datasetIds],
@@ -58,6 +66,8 @@ export async function writeVersion(ctx: Ctx, ai: AiRow, snap: VersionSnapshot, e
     ai: { id: ai.id, handle: ai.handle, name: ai.name, category: ai.category },
     version: versionNo,
     parent: previous ? { version: previous.version_no, cid: previous.manifest_cid } : null,
+    // An earlier version used again (the chain accepts each manifest once, so it comes back as a new version).
+    ...(opts.restoredFrom ? { restoredFrom: { version: opts.restoredFrom.version_no, cid: opts.restoredFrom.manifest_cid } } : {}),
     creator: { altUserId: ai.creator_id, wallet: wallets[0]?.address ?? null },
     // A trained version names the open model its adapter was trained on; a base one, the cloud model.
     baseModel: adapter?.baseModel || ctx.llm.names[0],
@@ -91,26 +101,39 @@ export async function writeVersion(ctx: Ctx, ai: AiRow, snap: VersionSnapshot, e
         engine.type, adapter?.mode ?? null, adapter?.jobId ?? null, adapter?.adapterSha256 ?? null, adapter?.adapterUri ?? null, adapter?.readiness ?? null,
       ],
     );
-    await client.query(`UPDATE core.datasets SET is_processed = true WHERE id = ANY($1::uuid[])`, [datasets.map((d) => d.id)]);
-    await client.query(`UPDATE core.personal_ais SET status = 'ready' WHERE id = $1 AND status IN ('draft', 'training')`, [ai.id]);
-    await client.query(
-      `UPDATE core.training_jobs SET status = 'completed', stage = 'done', progress = 100, version_id = $2, completed_at = now() WHERE id = $1`,
+    // A training the owner (or ALT) cancelled meanwhile never becomes a version: everything here rolls back.
+    const closed = await client.query(
+      `UPDATE core.training_jobs SET status = 'completed', stage = 'done', progress = 100, version_id = $2, completed_at = now() WHERE id = $1 AND status <> 'failed'`,
       [jobId, rows[0]!.id],
     );
+    if (!closed.rowCount) throw new AppError(409, 'TRAINING_CANCELLED', 'That training was cancelled.');
+    await client.query(`UPDATE core.datasets SET is_processed = true WHERE id = ANY($1::uuid[])`, [datasets.map((d) => d.id)]);
+    await client.query(`UPDATE core.personal_ais SET status = 'ready' WHERE id = $1 AND status IN ('draft', 'training')`, [ai.id]);
+    const restored = opts.restoredFrom;
     await audit(client, {
-      action: adapter ? 'ai.training_completed' : 'ai.version_built',
+      action: restored ? 'ai.version_restored' : adapter ? 'ai.training_completed' : 'ai.version_built',
       actorUserId: userId,
       entityType: 'ai',
       entityId: ai.id,
-      data: { version: versionNo, manifestCid: pinned.cid, engine: engine.type, training: adapter?.mode ?? null, datasets: datasets.length, memories: memories.length },
+      data: {
+        version: versionNo,
+        manifestCid: pinned.cid,
+        engine: engine.type,
+        training: adapter?.mode ?? null,
+        datasets: datasets.length,
+        memories: memories.length,
+        ...(restored ? { restoredFrom: restored.version_no } : {}),
+      },
     });
-    const title = adapter
-      ? `${ai.name} finished ${adapter.mode === 'simulated' ? 'simulated ' : ''}training: version ${versionNo}`
-      : `Version ${versionNo} of ${ai.name} is ready`;
+    const title = restored
+      ? `Version ${versionNo} of ${ai.name} brings back v${restored.version_no}`
+      : adapter
+        ? `${ai.name} finished ${adapter.mode === 'simulated' ? 'simulated ' : ''}training: version ${versionNo}`
+        : `Version ${versionNo} of ${ai.name} is ready`;
     await notify(client, {
       userId: ai.owner_id,
       category: 'ai',
-      type: adapter ? 'ai.training_completed' : 'ai.version_built',
+      type: restored ? 'ai.version_built' : adapter ? 'ai.training_completed' : 'ai.version_built',
       title,
       body: ai.status === 'verified' ? 'Publish it to update ALTERA and ALTAR.' : 'Finish the checks in ALTER to deploy it.',
       data: { aiId: ai.id, version: versionNo, manifestCid: pinned.cid, engine: engine.type },
@@ -284,4 +307,72 @@ export async function requestPublish(ctx: Ctx, aiId: string, versionId: string, 
     await client.query(`SELECT pg_notify('alt_jobs', $1)`, [job.rows[0]!.id]);
     return { jobId: job.rows[0]!.id, version: { id: version.id, version: version.version_no } };
   });
+}
+
+/**
+ * Uses an earlier trained version again (owner's request, 2026-12-09). The chain accepts each manifest only once, so
+ * the old version comes back as the next version: the same persona, data, memories and adapter, with a manifest that
+ * says which version it restores. A verified AI publishes it at once (ALTERA and ALTAR switch back); otherwise it
+ * becomes the latest version, to check and deploy. The owner's draft in Teach is not changed.
+ */
+export async function restoreVersion(ctx: Ctx, aiId: string, versionId: string, userId: string, ip: string | null) {
+  const ai = await loadAi(ctx.db, aiId);
+  if (!ai || ai.owner_id !== userId) throw new AppError(404, 'NOT_FOUND', 'AI not found.');
+  assertMutable(ai);
+  const old = await loadVersion(ctx.db, versionId);
+  if (!old || old.ai_id !== ai.id) throw new AppError(404, 'NOT_FOUND', 'Version not found.');
+  if (old.engine !== 'adapter') throw new AppError(409, 'VERSION_NOT_TRAINED', 'Only a trained version can be used again. You can still test this one.');
+  const verified = ai.status === 'verified';
+  if (verified && ai.current_version_id === old.id) throw new AppError(409, 'VERSION_ALREADY_LIVE', 'This version is already live.');
+  const latest = await latestVersion(ctx.db, ai.id);
+  if (!verified && latest?.id === old.id) throw new AppError(409, 'ALREADY_LATEST', 'This is already your latest version.');
+  if (verified) {
+    if (!ctx.chain) throw new AppError(503, 'CHAIN_DISABLED', 'The blockchain is not configured on this server.');
+    const { rows: pending } = await ctx.db.query(`SELECT 1 FROM core.jobs WHERE kind = 'publish_version' AND status IN ('queued', 'running') AND payload->>'aiId' = $1`, [ai.id]);
+    if (pending.length) throw new AppError(409, 'AI_BUSY', 'A version is already being published.');
+  }
+
+  const { rows: jobRows } = await ctx.db.query<{ id: string }>(
+    `INSERT INTO core.training_jobs (ai_id, initiated_by, status, stage, started_at, mode) VALUES ($1, $2, 'running', $3, now(), 'base') RETURNING id`,
+    [ai.id, userId, `restoring v${old.version_no}`],
+  );
+  const jobId = jobRows[0]!.id;
+  let version: VersionRow;
+  try {
+    version = await writeVersion(
+      ctx,
+      ai,
+      { persona: parsePersona(old.persona_config), datasetIds: old.dataset_ids, memoryIds: old.memory_ids },
+      {
+        type: 'adapter',
+        mode: old.training_mode ?? 'cloud',
+        jobId: old.training_job_id ?? jobId,
+        adapterSha256: old.adapter_sha256!,
+        adapterUri: old.adapter_uri,
+        readiness: old.readiness === null ? null : Number(old.readiness),
+        baseModel: old.base_model,
+      },
+      jobId,
+      userId,
+      { restoredFrom: old },
+    );
+  } catch (err) {
+    await ctx.db.query(`UPDATE core.training_jobs SET status = 'failed', error_code = $2, error_message = $3, completed_at = now() WHERE id = $1`, [
+      jobId,
+      err instanceof AppError ? err.code : 'RESTORE_FAILED',
+      (err as Error).message.slice(0, 500),
+    ]);
+    throw err;
+  }
+  await tx(ctx.db, (client) =>
+    audit(client, { action: 'ai.version_restore_requested', actorUserId: userId, entityType: 'ai', entityId: ai.id, ip, data: { from: old.version_no, version: version.version_no, publish: verified } }),
+  );
+  const out = { id: version.id, version: version.version_no, restoredFrom: old.version_no, publishing: false };
+  if (verified) {
+    await requestPublish(ctx, ai.id, version.id, userId, ip);
+    out.publishing = true;
+  } else if ((await countEvalItems(ctx.db, ai.id)) > 0) {
+    await requestEvaluation(ctx, ai.id, version.id, userId);
+  }
+  return out;
 }

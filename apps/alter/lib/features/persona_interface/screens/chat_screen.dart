@@ -8,9 +8,13 @@ import '../../../core/alt/follows_current_ai.dart';
 import '../../../core/theme/ds.dart';
 import '../../../shared/ui/ui.dart';
 
+/// A version to test, asked for from Version history ("Test" on any version, old ones included).
+typedef VersionToTest = ({String aiId, AiVersionInfo version});
+final ValueNotifier<VersionToTest?> testVersionRequest = ValueNotifier<VersionToTest?>(null);
+
 /// Talk to your personal AI (Module 10). Replies come from ALT Core's persona engine, the same
-/// engine ALTERA and ALTAR use, so what you test here is what others will meet. Once the AI is
-/// live you can switch between your draft (with your latest edits) and the live version.
+/// engine ALTERA and ALTAR use, so what you test here is what others will meet. You can test your
+/// draft (with your latest edits), the live version, or any earlier version (owner's request, 2026-12-09).
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
 
@@ -24,9 +28,96 @@ class _ChatScreenState extends State<ChatScreen> with FollowsCurrentAi {
     setState(() {
       _sessionId = null;
       _live = false;
+      _testing = null;
       _messages.clear();
     });
     _load();
+  }
+
+  /// One earlier version, when testing it (null: the draft or the live one).
+  AiVersionInfo? _testing;
+
+  void _takeTestRequest() {
+    final req = testVersionRequest.value;
+    if (req == null || req.aiId != _ai?.id) return;
+    testVersionRequest.value = null;
+    setState(() {
+      _testing = req.version;
+      _live = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) toast(context, 'Testing version ${req.version.version}');
+    });
+  }
+
+  /// Draft, live, or any version.
+  Future<void> _pickVersion(AltAi ai) async {
+    List<AiVersionInfo> versions;
+    try {
+      versions = await aiApi.versions(ai.id);
+    } on AltApiException catch (e) {
+      if (mounted) toast(context, e.message);
+      return;
+    }
+    if (!mounted) return;
+    String detail(AiVersionInfo v) => [
+          v.trained ? (v.simulated ? 'simulated training' : (v.training == 'local' ? 'trained locally' : 'trained')) : 'not trained',
+          if (v.restoredFrom != null) 'brings back v${v.restoredFrom}',
+          if (v.current) 'live' else if (v.published) 'was published',
+        ].join(' · ');
+    final picked = await showModalBottomSheet<Object>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(Ds.gutter, 0, Ds.gutter, 16), children: [
+            Text('Test which version?', style: Ds.title2),
+            const SizedBox(height: 4),
+            Text('Each version answers with what it was built from.', style: Ds.callout),
+            const SizedBox(height: 12),
+            Group(children: [
+              ListRow(
+                icon: Icons.edit_note_rounded,
+                title: 'Draft',
+                subtitle: 'Your latest edits, not a version yet',
+                trailing: !_live && _testing == null ? Icon(Icons.check_rounded, color: Ds.iris) : null,
+                onTap: () => Navigator.pop(ctx, 'draft'),
+              ),
+              for (final v in versions)
+                ListRow(
+                  icon: v.current ? Icons.verified_rounded : (v.published ? Icons.link_rounded : Icons.layers_outlined),
+                  color: v.current ? Ds.mint : (v.published ? Ds.sky : Ds.amber),
+                  title: 'Version ${v.version}',
+                  subtitle: detail(v),
+                  trailing: (v.current && _live) || _testing?.id == v.id ? Icon(Icons.check_rounded, color: Ds.iris) : null,
+                  onTap: () => Navigator.pop(ctx, v),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (picked is AiVersionInfo && picked.current && ai.verified) {
+        _live = true; // what people meet on ALTERA and ALTAR
+        _testing = null;
+      } else if (picked is AiVersionInfo) {
+        _live = false;
+        _testing = picked;
+      } else {
+        _live = false;
+        _testing = null;
+      }
+    });
+  }
+
+  String _versionLabel(AltAi ai) {
+    if (_testing != null) return 'Testing v${_testing!.version}';
+    if (_live) return ai.currentVersion == null ? 'Live' : 'Live v${ai.currentVersion}';
+    return 'Draft · your latest edits';
   }
 
   final _input = TextEditingController();
@@ -46,11 +137,16 @@ class _ChatScreenState extends State<ChatScreen> with FollowsCurrentAi {
   void initState() {
     super.initState();
     _input.addListener(() => setState(() {}));
+    testVersionRequest.addListener(_takeTestRequest);
     _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeTestRequest();
+    });
   }
 
   @override
   void dispose() {
+    testVersionRequest.removeListener(_takeTestRequest);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -105,7 +201,7 @@ class _ChatScreenState extends State<ChatScreen> with FollowsCurrentAi {
     });
     _toBottom();
     try {
-      final (_, reply, memory) = await aiApi.send(ai.id, _sessionId!, text, current: _live);
+      final (_, reply, memory) = await aiApi.send(ai.id, _sessionId!, text, current: _live, versionId: _testing?.id);
       if (!mounted) return;
       setState(() => _messages.add(reply));
       _toBottom();
@@ -226,15 +322,16 @@ class _ChatScreenState extends State<ChatScreen> with FollowsCurrentAi {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(ai.name, style: Ds.headline, maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 4),
-              // Once the AI is live you can test the draft against what others meet.
-              if (ai.verified)
-                Align(alignment: Alignment.centerLeft, child: _Segmented(live: _live, liveVersion: ai.currentVersion, onChanged: (v) => setState(() => _live = v)))
-              else
-                Row(children: [
-                  Container(width: 7, height: 7, decoration: BoxDecoration(shape: BoxShape.circle, color: Ds.iris)),
+              // The draft, the live version or any earlier one.
+              Pressable(
+                onTap: () => _pickVersion(ai),
+                child: Row(children: [
+                  Container(width: 7, height: 7, decoration: BoxDecoration(shape: BoxShape.circle, color: _testing != null ? Ds.amber : (_live ? Ds.mint : Ds.iris))),
                   const SizedBox(width: 6),
-                  Flexible(child: Text('Draft · your latest edits', style: Ds.caption, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  Flexible(child: Text(_versionLabel(ai), style: Ds.caption, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  Icon(Icons.expand_more_rounded, size: 16, color: Ds.textSecondary),
                 ]),
+              ),
             ]),
           ),
           const SizedBox(width: 8),
@@ -329,31 +426,6 @@ class _ChatScreenState extends State<ChatScreen> with FollowsCurrentAi {
           ),
         ]),
       ),
-    );
-  }
-}
-
-class _Segmented extends StatelessWidget {
-  const _Segmented({required this.live, required this.onChanged, this.liveVersion});
-  final bool live;
-  final int? liveVersion;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget seg(String label, bool value) => Pressable(
-          onTap: () => onChanged(value),
-          child: AnimatedContainer(
-            duration: Ds.quick,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: live == value ? Ds.glassStrong : Colors.transparent, borderRadius: BorderRadius.circular(99)),
-            child: Text(label, style: Ds.caption.copyWith(fontSize: 12, color: live == value ? Ds.text : Ds.textTertiary, fontWeight: FontWeight.w600)),
-          ),
-        );
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(99), border: Border.all(color: Ds.hairline)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [seg('Draft', false), seg(liveVersion == null ? 'Live' : 'Live v$liveVersion', true)]),
     );
   }
 }

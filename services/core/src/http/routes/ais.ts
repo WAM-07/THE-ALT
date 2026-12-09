@@ -14,8 +14,8 @@ import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { AVATAR_MAX_BYTES, isTrustedMediaUrl, saveAvatar } from '../../lib/media.js';
 import { checkAvatarUrl, defaultAvatar } from '../../lib/avatars.js';
 import { respond } from '../../modules/ai/engine.js';
-import { buildVersion, clearance, requestDeploy, requestPublish } from '../../modules/ai/lifecycle.js';
-import { adapterFormat, importLocalAdapter, listTrainings, MAX_ADAPTER_BYTES, queueInfo, startTraining, trainingEta, trainingOut } from '../../modules/ai/training.js';
+import { buildVersion, clearance, requestDeploy, requestPublish, restoreVersion } from '../../modules/ai/lifecycle.js';
+import { adapterFormat, cancelOwnTraining, importLocalAdapter, listTrainings, MAX_ADAPTER_BYTES, queueInfo, startTraining, trainingEta, trainingOut } from '../../modules/ai/training.js';
 import { HEALTH_WEIGHTS, healthHistory, refreshHealth } from '../../modules/ai/health.js';
 import { consentRecord, consentRecordPdf, versionDiff } from '../../modules/ai/records.js';
 import { aiThread, aiThreads, discardDraft, draftAiMessage, sendAiMessage, setAiMessagesOpen } from '../../modules/ai/ai-messages.js';
@@ -781,7 +781,12 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
         tags: ['chat'],
         summary: 'Send a message and get your AI’s reply',
         params: SessionParams,
-        body: z.object({ content: z.string().trim().min(1).max(4000), version: z.enum(['draft', 'current']).default('draft') }),
+        body: z.object({
+          content: z.string().trim().min(1).max(4000),
+          version: z.enum(['draft', 'current']).default('draft'),
+          // Test one of your versions, old ones included (owner's request, 2026-12-09); wins over `version`.
+          versionId: z.uuid().optional(),
+        }),
       },
     },
     async (req) => {
@@ -798,7 +803,7 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
       );
       const result = await respond(ctx, {
         ai,
-        version: req.body.version,
+        version: req.body.versionId ? { id: req.body.versionId } : req.body.version,
         channel: 'alter_chat',
         messages: [...history, { role: 'user', content: req.body.content }],
         callerUserId: req.auth!.userId,
@@ -852,7 +857,7 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
     const ai = await requireOwnedAi(ctx.db, req.auth!.userId, req.params.id);
     const { rows } = await ctx.db.query(
       `SELECT id, version_no, manifest_cid, manifest_sha256, onchain_tx_hash, created_at, published_at, array_length(dataset_ids, 1) AS datasets, array_length(memory_ids, 1) AS memories,
-              engine, training_mode, readiness, owner_verdict
+              engine, training_mode, readiness, owner_verdict, manifest->'restoredFrom'->>'version' AS restored_from
          FROM core.ai_versions WHERE ai_id = $1 ORDER BY version_no DESC`,
       [ai.id],
     );
@@ -873,9 +878,24 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
       simulated: v.training_mode === 'simulated',
       readiness: v.readiness === null ? null : Number(v.readiness),
       verdict: v.owner_verdict,
+      restoredFrom: v.restored_from === null ? null : Number(v.restored_from),
+      publishedAt: v.published_at ? (v.published_at as Date).toISOString() : null,
       createdAt: (v.created_at as Date).toISOString(),
     }));
   });
+
+  r.post(
+    '/ais/:id/versions/:versionId/restore',
+    {
+      preHandler: authed,
+      schema: {
+        tags: ['lifecycle'],
+        summary: 'Use an earlier trained version again: it comes back as the next version (published at once if the AI is verified)',
+        params: z.object({ id: z.uuid(), versionId: z.uuid() }),
+      },
+    },
+    async (req, reply) => reply.status(201).send(await restoreVersion(ctx, req.params.id, req.params.versionId, req.auth!.userId, req.ip)),
+  );
 
   r.post(
     '/ais/:id/trainings',
@@ -1087,6 +1107,18 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
     const jobs = await listTrainings(ctx.db, ai.id);
     return Promise.all(jobs.map(async (j) => ({ ...trainingOut(j, await queueInfo(ctx.db, j)), remainingSeconds: await trainingEta(ctx.db, j) })));
   });
+
+  r.post(
+    '/ais/:id/trainings/:trainingId/cancel',
+    {
+      preHandler: authed,
+      schema: { tags: ['lifecycle'], summary: 'Cancel your training while it waits or while it trains (the AI stays on the version it had)', params: z.object({ id: z.uuid(), trainingId: z.uuid() }) },
+    },
+    async (req) => {
+      const { training, staysOn } = await cancelOwnTraining(ctx, req.params.id, req.params.trainingId, req.auth!.userId, req.ip);
+      return { ...trainingOut(training), staysOn };
+    },
+  );
 
   r.get('/ais/:id/training-jobs', { preHandler: authed, schema: { tags: ['lifecycle'], summary: 'Recent build jobs and their progress', params: AiId } }, async (req) => {
     const ai = await requireOwnedAi(ctx.db, req.auth!.userId, req.params.id);

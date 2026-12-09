@@ -9,7 +9,7 @@ import { countEvalItems, requestEvaluation } from './evaluation.js';
 import { currentSnapshot, writeVersion, type VersionSnapshot } from './lifecycle.js';
 import { parsePersona } from './persona.js';
 import { chatMessages } from './chat-export.js';
-import { approvedMemories, assertMutable, consentState, datasetTexts, loadAi, requireConsent, type AiRow } from './repo.js';
+import { approvedMemories, assertMutable, consentState, datasetTexts, latestVersion, loadAi, requireConsent, type AiRow } from './repo.js';
 import { writingSamples } from './style.js';
 
 /**
@@ -85,6 +85,7 @@ function ownerError(j: TrainingRow) {
   if (j.status !== 'failed') return null;
   switch (j.error_code) {
     case 'CANCELLED_BY_ALT':
+    case 'CANCELLED_BY_OWNER':
     case 'CONSENT_WITHDRAWN':
     case 'TRAINER_RESTARTS':
       return j.error_message;
@@ -217,9 +218,13 @@ export async function runSimulatedTraining(ctx: Ctx, trainingJobId: string) {
   for (const [i, stage] of SIMULATED_STAGES.entries()) {
     const progress = Math.round(((i + 1) / (SIMULATED_STAGES.length + 1)) * 100);
     const point: Checkpoint = { stage, progress, step: i + 1, at: new Date().toISOString() };
-    await ctx.db.query(`UPDATE core.training_jobs SET stage = $2, progress = $3, checkpoints = checkpoints || $4::jsonb WHERE id = $1`, [job.id, stage, progress, JSON.stringify([point])]);
+    const going = await ctx.db.query(`UPDATE core.training_jobs SET stage = $2, progress = $3, checkpoints = checkpoints || $4::jsonb WHERE id = $1 AND status = 'running'`, [
+      job.id, stage, progress, JSON.stringify([point]),
+    ]);
+    if (!going.rowCount) return { cancelled: true }; // the owner cancelled it
     if (pause > 0) await sleep(pause);
   }
+  if ((await loadTraining(ctx.db, job.id))?.status !== 'running') return { cancelled: true };
   const fingerprint = sha256(canonical({ simulated: true, trainingJob: job.id, persona: job.persona_config, datasets: job.dataset_ids, memories: job.memory_ids }));
   const version = await finishTraining(ctx, job, { sha256: fingerprint, uri: null, readiness: null });
   return { versionId: version.id };
@@ -481,7 +486,7 @@ export async function reportCheckpoint(ctx: Ctx, jobId: string, trainer: string,
   const now = await loadTraining(ctx.db, jobId);
   if (now?.mode === 'cloud' && now.claimed_by === trainer) {
     if (now.status === 'queued' && now.paused_at) return { stop: 'pause' as const };
-    if (now.status === 'failed' && now.error_code === 'CANCELLED_BY_ALT') return { stop: 'cancel' as const };
+    if (now.status === 'failed' && (now.error_code === 'CANCELLED_BY_ALT' || now.error_code === 'CANCELLED_BY_OWNER')) return { stop: 'cancel' as const };
   }
   const job = await requireClaim(ctx, jobId, trainer);
   const entry: Checkpoint = { ...point, at: new Date().toISOString() };
@@ -514,6 +519,38 @@ export async function completeTraining(
 export async function failTraining(ctx: Ctx, jobId: string, trainer: string, reason: { code: string; message: string }) {
   const job = await requireClaim(ctx, jobId, trainer);
   await failTrainingJob(ctx, job, reason.code, reason.message, trainer);
+}
+
+/**
+ * The owner cancels their own training (owner's request, 2026-12-09), while it waits in the queue or while it trains.
+ * Nothing changes: the AI stays on the version it had (if any). A running one is told to stop at its next checkpoint;
+ * its trainer deletes the data and saved steps, and an adapter it still sends back is refused.
+ */
+export async function cancelOwnTraining(ctx: Ctx, aiId: string, trainingId: string, userId: string, ip: string | null) {
+  return tx(ctx.db, async (client) => {
+    const ai = await loadAi(client, aiId);
+    if (!ai || ai.owner_id !== userId) throw new AppError(404, 'NOT_FOUND', 'AI not found.');
+    const { rows } = await client.query<TrainingRow>(`SELECT * FROM core.training_jobs WHERE id = $1 AND ai_id = $2 AND mode <> 'base' FOR UPDATE`, [trainingId, aiId]);
+    const job = rows[0];
+    if (!job) throw new AppError(404, 'NOT_FOUND', 'Training not found.');
+    if (job.status !== 'queued' && job.status !== 'running') throw new AppError(409, 'TRAINING_FINISHED', 'That training has already finished.');
+    const { rows: done } = await client.query<TrainingRow>(
+      `UPDATE core.training_jobs SET status = 'failed', error_code = 'CANCELLED_BY_OWNER', error_message = 'You cancelled this training. Nothing changed.',
+              stage = 'cancelled', paused_at = NULL, completed_at = now() WHERE id = $1 RETURNING *`,
+      [job.id],
+    );
+    await client.query(`UPDATE core.personal_ais SET status = 'draft' WHERE id = $1 AND status = 'training'`, [aiId]);
+    await audit(client, {
+      action: 'ai.training_cancelled',
+      actorUserId: userId,
+      entityType: 'ai',
+      entityId: aiId,
+      ip,
+      data: { trainingJobId: job.id, mode: job.mode, wasRunning: job.status === 'running', progress: job.progress },
+    });
+    const latest = await latestVersion(client, aiId);
+    return { training: done[0]!, staysOn: latest ? latest.version_no : null };
+  });
 }
 
 /** The AI's trainings, newest first. */

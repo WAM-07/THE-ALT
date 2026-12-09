@@ -12,6 +12,7 @@ import '../../../core/theme/gradients.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/ui/ui.dart';
 import '../../../shared/widgets/gradient_background.dart';
+import '../../persona_interface/screens/chat_screen.dart' show testVersionRequest;
 
 /// Every version of your AI: when it was built, what went into it, its public manifest on IPFS
 /// and whether it is recorded on-chain (Modules 6 and 9).
@@ -67,6 +68,47 @@ class _VersionsScreenState extends State<VersionsScreen> {
     }
   }
 
+  /// An earlier trained version used again (owner's request, 2026-12-09). The chain records each manifest once, so it
+  /// comes back as the next version: published straight away for a verified AI, otherwise the latest to deploy.
+  Future<void> _restore(AltAi ai, AiVersionInfo v) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ai.verified ? 'Publish version ${v.version} again?' : 'Use version ${v.version} again?'),
+        content: Text(ai.verified
+            ? 'It comes back as a new version with the same personality, data and training, and goes on-chain: ALTERA and ALTAR switch to it. Your draft in Teach does not change.'
+            : 'It comes back as your latest version, with the same personality, data and training, ready to check and deploy. Your draft in Teach does not change.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ai.verified ? 'Publish again' : 'Use it again')),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final r = await aiApi.restoreVersion(ai.id, v.id);
+      if (mounted) {
+        toast(context, r['publishing'] == true
+            ? 'Version ${r['version']} brings back v${v.version}. Publishing it; you’ll be told when it is live.'
+            : 'Version ${r['version']} brings back v${v.version}. It is now your latest version.');
+      }
+      if (r['publishing'] == true) await Future<void>.delayed(const Duration(seconds: 3));
+      await _load();
+      await refreshCurrentAi();
+    } on AltApiException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Opens Studio › Test on this version.
+  void _test(AltAi ai, AiVersionInfo v) {
+    testVersionRequest.value = (aiId: ai.id, version: v);
+    context.go('/studio?tab=test');
+  }
+
   static String _date(DateTime? d) {
     if (d == null) return '';
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -88,43 +130,94 @@ class _VersionsScreenState extends State<VersionsScreen> {
       return;
     }
     if (!mounted) return;
+    final from = Map<String, dynamic>.from(d['from'] as Map);
+    final to = Map<String, dynamic>.from(d['to'] as Map);
     final persona = ((d['persona'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     final data = Map<String, dynamic>.from(d['data'] as Map);
+    final added = ((data['added'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final removed = ((data['removed'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     final mem = Map<String, dynamic>.from(d['memories'] as Map);
-    String line(Map<String, dynamic> p) {
-      final added = (p['added'] as List?)?.join(', ');
-      final removed = (p['removed'] as List?)?.join(', ');
-      if (added != null || removed != null) return '${p['field']}: ${[if (added?.isNotEmpty == true) '+ $added', if (removed?.isNotEmpty == true) '− $removed'].join('  ')}';
-      return '${p['field']}: ${p['from'] ?? '—'} → ${p['to'] ?? '—'}';
+    final memAdded = ((mem['added'] as List?) ?? []).cast<String>();
+    final memRemoved = ((mem['removed'] as List?) ?? []).cast<String>();
+    const fields = {'about': 'About', 'traits': 'Traits', 'interests': 'Interests', 'boundaries': 'Boundaries', 'instructions': 'Private instructions', 'style': 'Style', 'greeting': 'Greeting'};
+    const kinds = {'text': 'note', 'document': 'document', 'image': 'picture', 'voice': 'voice note', 'chat_export': 'chat'};
+    String item(Map<String, dynamic> f) {
+      final name = (f['title'] as String?) ?? 'An item no longer in Teach';
+      final file = f['fileName'] as String?;
+      final what = [kinds[f['kind']] ?? f['kind'], (f['category'] as String?)?.replaceAll('_', ' ')].whereType<String>().join(', ');
+      return '$name${file != null && file != name ? ' ($file)' : ''} · $what${f['deletedSince'] == true ? ' · deleted since' : ''}';
     }
+
+    String line(Map<String, dynamic> p) {
+      final field = fields[p['field']] ?? '${p['field']}';
+      final add = (p['added'] as List?)?.join(', ');
+      final rem = (p['removed'] as List?)?.join(', ');
+      if (add != null || rem != null) return '$field: ${[if (add?.isNotEmpty == true) '+ $add', if (rem?.isNotEmpty == true) '− $rem'].join('  ')}';
+      if (p['field'] == 'style') return '$field: tone, length or creativity changed';
+      if (p['field'] == 'instructions') return p['to'] == null ? '$field removed' : (p['from'] == null ? '$field added' : '$field changed');
+      return '$field: ${p['from'] ?? '—'} → ${p['to'] ?? '—'}';
+    }
+
+    String engine(Map<String, dynamic> v) => v['engine'] == 'adapter'
+        ? switch (v['training']) { 'simulated' => 'simulated training', 'local' => 'trained on your GPU', _ => 'trained on ALT’s trainer' }
+        : 'not trained (persona on the base model)';
+    Widget head(String t) => Padding(padding: const EdgeInsets.only(top: 14, bottom: 4), child: Text(t, style: Ds.overline.copyWith(fontSize: 10)));
+    Widget row(String sign, String text, Color color) => Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 16, child: Text(sign, style: Ds.callout.copyWith(color: color, fontWeight: FontWeight.w700))),
+            Expanded(child: Text(text, style: Ds.callout)),
+          ]),
+        );
 
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Ds.sheet,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('v${(d['from'] as Map)['version']} → v${v.version}', style: Ds.title2),
-            const SizedBox(height: 12),
-            Text('PERSONALITY', style: Ds.overline.copyWith(fontSize: 10)),
-            const SizedBox(height: 4),
-            if (persona.isEmpty) Text('No changes', style: Ds.callout) else for (final p in persona) Text(line(p), style: Ds.callout),
-            const SizedBox(height: 12),
-            Text('DATA', style: Ds.overline.copyWith(fontSize: 10)),
-            const SizedBox(height: 4),
-            Text('${(data['added'] as List).length} added · ${(data['removed'] as List).length} removed · ${data['unchanged']} unchanged', style: Ds.callout),
-            Text('Memories: ${mem['from']} → ${mem['to']}', style: Ds.callout),
-            if (d['engineChanged'] == true) ...[
-              const SizedBox(height: 12),
-              Text('ENGINE', style: Ds.overline.copyWith(fontSize: 10)),
-              Text('${(d['from'] as Map)['engine']} → ${(d['to'] as Map)['engine']}${(d['to'] as Map)['training'] == 'simulated' ? ' (simulated training)' : ''}', style: Ds.callout),
-            ],
-          ]),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('What changed: v${from['version']} → v${v.version}', style: Ds.title2),
+              if (to['restoredFrom'] != null) ...[
+                const SizedBox(height: 6),
+                Text('This version brings back version ${to['restoredFrom']}: the same personality, data and training.', style: Ds.callout),
+              ],
+              head('FILES AND KNOWLEDGE'),
+              if (added.isEmpty && removed.isEmpty) Text('Nothing added or removed', style: Ds.callout),
+              for (final f in added) row('+', item(f), Ds.mint),
+              for (final f in removed) row('−', item(f), Ds.rose),
+              if ((data['unchanged'] as num? ?? 0) > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${data['unchanged']} unchanged', style: Ds.caption)),
+              head('MEMORIES'),
+              if (memAdded.isEmpty && memRemoved.isEmpty)
+                Text(mem['from'] == mem['to'] ? 'No change (${mem['to']})' : '${mem['from']} → ${mem['to']}', style: Ds.callout),
+              for (final m in memAdded) row('+', m, Ds.mint),
+              for (final m in memRemoved) row('−', m, Ds.rose),
+              head('PERSONALITY'),
+              if (persona.isEmpty) Text('No change', style: Ds.callout) else for (final p in persona) Text(line(p), style: Ds.callout),
+              head('TRAINING'),
+              Text(
+                d['engineChanged'] == true
+                    ? (from['engine'] == to['engine'] && d['adapterChanged'] == true ? 'Trained again: a new adapter (${engine(to)})' : '${engine(from)} → ${engine(to)}')
+                    : 'Same as before (${engine(to)})',
+                style: Ds.callout,
+              ),
+            ]),
+          ),
         ),
       ),
     );
+  }
+
+  /// What can be done with a trained version that is not live: (label, true = publish it as it is / false = bring it
+  /// back as a new version). Null when there is nothing to do.
+  static (String, bool)? _action(AltAi? ai, AiVersionInfo v, List<AiVersionInfo> all) {
+    if (ai == null || !v.trained || v.current) return null;
+    if (ai.verified) return v.published ? ('Publish v${v.version} again', false) : ('Publish v${v.version}', true);
+    if (v.id == all.first.id) return null; // already the latest: deploy it from Studio › Train
+    return ('Use v${v.version} again', false);
   }
 
   @override
@@ -132,8 +225,6 @@ class _VersionsScreenState extends State<VersionsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final ai = currentAi.value;
     final versions = _versions;
-    // Only a trained version newer than the one on-chain can be published, and only once the AI has its identity token.
-    final publishable = ai != null && ai.verified && versions != null ? versions.takeWhile((v) => !v.published).where((v) => v.trained).firstOrNull : null;
     return GradientBackground(
       baseColor: isDark ? ALTColors.darkBgPage : ALTColors.lightBgPage,
       layers: isDark ? ALTGradients.alterDark : ALTGradients.alterLight,
@@ -175,34 +266,51 @@ class _VersionsScreenState extends State<VersionsScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
                         Text('v${v.version}', style: ALTTypography.headlineSmall),
+                        // Published on-chain (owner's request: the published icon next to the version).
+                        if (v.published) ...[
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: v.current ? 'Live on ALTERA and ALTAR' : 'Was published on-chain',
+                            child: Icon(v.current ? Icons.verified_rounded : Icons.cloud_done_outlined, size: 20, color: v.current ? ALTColors.jadeSurge : ALTColors.skyFlux),
+                          ),
+                        ],
                         const SizedBox(width: 8),
                         _Badge(
-                          v.current ? 'Live everywhere' : (v.published ? 'On-chain' : 'Built'),
+                          v.current ? 'Live' : (v.published ? 'Published before' : (v.trained ? 'Trained' : 'Built')),
                           v.current ? ALTColors.jadeSurge : (v.published ? ALTColors.skyFlux : ALTColors.solarEmber),
                         ),
                         const Spacer(),
                         Text(_date(v.createdAt), style: ALTTypography.bodySmall),
                       ]),
                       const SizedBox(height: 6),
+                      if (v.restoredFrom != null) Text('Brings back version ${v.restoredFrom}', style: ALTTypography.bodySmall.copyWith(fontWeight: FontWeight.w600)),
                       Text('${v.datasets} data item${v.datasets == 1 ? '' : 's'} · ${v.memories} memor${v.memories == 1 ? 'y' : 'ies'} · ${v.trained ? (v.simulated ? 'simulated training' : (v.training == 'local' ? 'trained locally' : 'trained')) : 'not trained'}', style: ALTTypography.bodySmall),
                       const SizedBox(height: 6),
                       _CopyRow(label: 'Manifest', value: v.manifestCid, shown: _short(v.manifestCid)),
                       if (v.onchainTx != null && !v.onchainTx!.startsWith('adopted')) _CopyRow(label: 'Transaction', value: v.onchainTx!, shown: _short(v.onchainTx!)),
-                      Row(children: [
+                      const SizedBox(height: 4),
+                      Wrap(spacing: 4, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        if (ai != null) TextButton.icon(onPressed: () => _test(ai, v), icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18), label: const Text('Test')),
+                        if (v.id != versions?.last.id)
+                          TextButton.icon(onPressed: () => _showDiff(v), icon: const Icon(Icons.compare_arrows_rounded, size: 18), label: const Text('What changed')),
                         TextButton.icon(
                           onPressed: () => launchUrl(Uri.parse(v.manifestUrl), mode: LaunchMode.externalApplication),
                           icon: const Icon(Icons.open_in_new, size: 18),
-                          label: const Text('View manifest'),
+                          label: const Text('Manifest'),
                         ),
-                        if (v.id != versions?.last.id)
-                          TextButton.icon(onPressed: () => _showDiff(v), icon: const Icon(Icons.compare_arrows_rounded, size: 18), label: const Text('What changed')),
-                        const Spacer(),
-                        if (publishable?.id == v.id)
-                          FilledButton(onPressed: _busy ? null : () => _publish(ai!, v), child: Text('Publish v${v.version}')),
                       ]),
+                      if (_action(ai, v, versions!) case final action?) ...[
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          width: double.infinity,
+                          child: action.$2
+                              ? FilledButton(onPressed: _busy ? null : () => _publish(ai!, v), child: Text(action.$1))
+                              : OutlinedButton(onPressed: _busy ? null : () => _restore(ai!, v), child: Text(action.$1)),
+                        ),
+                      ],
                       if (!v.published && !v.trained)
                         Text('Not trained: a snapshot to test. Only a trained version can go on-chain (Studio › Train).', style: ALTTypography.bodySmall)
-                      else if (!v.published && ai != null && !ai.verified && v.id == versions!.first.id)
+                      else if (!v.published && ai != null && !ai.verified && v.id == versions.first.id)
                         Text('Deploy your AI to record this version with its identity token.', style: ALTTypography.bodySmall),
                     ]),
                   ),

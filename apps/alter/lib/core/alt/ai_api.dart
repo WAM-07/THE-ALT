@@ -147,6 +147,9 @@ class AiVersionInfo {
   double? get readiness => (j['readiness'] as num?)?.toDouble();
   /// The owner's verdict: `approved`, `rejected` (train again) or null.
   String? get verdict => j['verdict'] as String?;
+  /// An earlier version used again comes back as a new one: the version it brings back.
+  int? get restoredFrom => (j['restoredFrom'] as num?)?.toInt();
+  DateTime? get publishedAt => j['publishedAt'] == null ? null : DateTime.parse(j['publishedAt'] as String);
 }
 
 /// The AI's Health Score (Module 7) and what makes it up.
@@ -369,9 +372,10 @@ class AiApi {
       (await _call('GET', '/ais/$id/chat/sessions/$sessionId/messages') as List).map((e) => ChatMsg(Map<String, dynamic>.from(e as Map))).toList();
 
   /// Returns (my message, the AI's reply, a suggested memory or null).
-  Future<(ChatMsg, ChatMsg, Map<String, dynamic>?)> send(String id, String sessionId, String content, {bool current = false}) async {
+  /// [versionId] tests one version (an old one too) instead of the draft or the live one.
+  Future<(ChatMsg, ChatMsg, Map<String, dynamic>?)> send(String id, String sessionId, String content, {bool current = false, String? versionId}) async {
     final body = Map<String, dynamic>.from(await _call('POST', '/ais/$id/chat/sessions/$sessionId/messages',
-        body: {'content': content, 'version': current ? 'current' : 'draft'}) as Map);
+        body: {'content': content, 'version': current ? 'current' : 'draft', if (versionId != null) 'versionId': versionId}) as Map);
     return (
       ChatMsg(Map<String, dynamic>.from(body['message'] as Map)),
       ChatMsg({...Map<String, dynamic>.from(body['reply'] as Map), 'style': body['style']}),
@@ -401,6 +405,14 @@ class AiApi {
   // lifecycle
   Future<AiVersionInfo> buildVersion(String id) async => AiVersionInfo(Map<String, dynamic>.from(await _call('POST', '/ais/$id/versions') as Map));
   Future<AiTraining> startTraining(String id) async => AiTraining(Map<String, dynamic>.from(await _call('POST', '/ais/$id/trainings') as Map));
+
+  /// Cancels a training while it waits or trains. Returns the version the AI stays on (null if it has none).
+  Future<int?> cancelTraining(String id, String trainingId) async =>
+      ((await _call('POST', '/ais/$id/trainings/$trainingId/cancel') as Map)['staysOn'] as num?)?.toInt();
+
+  /// Uses an earlier trained version again: it comes back as the next version, published at once if the AI is verified.
+  Future<Map<String, dynamic>> restoreVersion(String id, String versionId) async =>
+      Map<String, dynamic>.from(await _call('POST', '/ais/$id/versions/$versionId/restore') as Map);
   /// Module 8: the consent record as a PDF (every consent given or withdrawn).
   Future<List<int>> consentRecordPdf(String id) async {
     final res = await altAccount.authorizedSend('GET', Uri.parse('${altAccount.coreUrl}/ais/$id/consents/record?format=pdf'));

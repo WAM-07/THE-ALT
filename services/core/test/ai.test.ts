@@ -250,6 +250,27 @@ describe('from draft to verified AI (Modules 6, 9, 17)', () => {
     expect(after.token.onchainVersion).toBe(2);
     expect((await t.app.ctx.chain!.readIdentity(BigInt(after.token.tokenId))).manifestCid).toBe(v2.manifestCid);
 
+    // Any version can be tested, old ones included: the reply is recorded with the version that answered.
+    const old = (await call('POST', `/ais/${ai.id}/chat/sessions/${session.id}/messages`, u.accessToken, { content: 'who are you?', versionId: trained.id })).json();
+    expect(old.reply.role).toBe('assistant');
+    const { rows: answered } = await t.app.ctx.db.query('SELECT version_id FROM core.chat_messages WHERE id = $1', [old.reply.id]);
+    expect(answered[0].version_id).toBe(trained.id);
+
+    // Publishing an earlier version again: the chain takes each manifest once, so v2 comes back as v5 and goes live.
+    expect((await call('POST', `/ais/${ai.id}/versions/${v2.id}/restore`, u.accessToken)).json().error.code).toBe('VERSION_ALREADY_LIVE');
+    expect((await call('POST', `/ais/${ai.id}/versions/${untrained.id}/restore`, u.accessToken)).json().error.code).toBe('VERSION_NOT_TRAINED');
+    const restore = await call('POST', `/ais/${ai.id}/versions/${trained.id}/restore`, u.accessToken);
+    expect(restore.statusCode).toBe(201);
+    expect(restore.json()).toMatchObject({ version: 5, restoredFrom: 2, publishing: true });
+    await t.app.jobs.drain();
+    const v5 = (await call('GET', `/ais/${ai.id}/versions`, u.accessToken)).json()[0];
+    expect(v5).toMatchObject({ version: 5, restoredFrom: 2, engine: 'adapter', published: true, current: true, publishedAt: expect.any(String) });
+    const restoredManifest = (await t.app.inject({ method: 'GET', url: `/ipfs/${v5.manifestCid}` })).json();
+    expect(restoredManifest.restoredFrom).toEqual({ version: 2, cid: trained.manifestCid });
+    expect(restoredManifest.engine.adapterSha256).toBe((await t.app.inject({ method: 'GET', url: `/ipfs/${trained.manifestCid}` })).json().engine.adapterSha256);
+    expect((await t.app.ctx.chain!.readIdentity(BigInt(after.token.tokenId))).manifestCid).toBe(v5.manifestCid);
+    expect((await call('GET', `/ais/${ai.id}`, u.accessToken)).json().token.onchainVersion).toBe(3);
+
     // A verified AI cannot be deployed twice or deleted.
     expect((await call('POST', `/ais/${ai.id}/deploy`, u.accessToken)).json().error.code).toBe('AI_ALREADY_VERIFIED');
     expect((await call('DELETE', `/ais/${ai.id}`, u.accessToken)).json().error.code).toBe('AI_HAS_IDENTITY');

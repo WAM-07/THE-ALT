@@ -8,6 +8,7 @@ import '../../shared/ui/ui.dart';
 import '../dataset/screens/dataset_screen.dart';
 import '../persona_interface/screens/chat_screen.dart';
 import '../training_manager/screens/training_screen.dart';
+import 'create_ai_sheet.dart';
 
 /// Studio (owner, 2026-12-05): where you work on your AI. Test (talk to it, draft or live), Teach (what it learns
 /// from) and Train (build versions, pass the checks, deploy it with its identity token). The AI it works on is
@@ -47,38 +48,49 @@ class _StudioScreenState extends State<StudioScreen> {
         _opened.add(i);
       });
 
+  /// The AIs you own, to switch between, and a new one (owner's request, 2026-12-09).
   Future<void> _pickAi() async {
     final owned = (accountAis.value ?? const <AccountAi>[]).where((a) => a.owned).toList();
-    if (owned.length < 2) {
-      toast(context, 'This is your only AI.');
-      return;
-    }
+    const create = '_create';
     final id = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(Ds.gutter, 0, Ds.gutter, 16), children: [
-          Text('Work on', style: Ds.title2),
-          const SizedBox(height: 12),
-          Group(children: [
-            for (final a in owned)
-              Pressable(
-                onTap: () => Navigator.pop(ctx, a.id),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(children: [
-                    AiAvatar(ai: a, size: 40),
-                    const SizedBox(width: 14),
-                    Expanded(child: Text(a.name, style: Ds.bodyStrong)),
-                    if (a.id == currentAi.value?.id) Icon(Icons.check_rounded, color: Ds.iris),
-                  ]),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(Ds.gutter, 0, Ds.gutter, 16), children: [
+            Text('Work on', style: Ds.title2),
+            const SizedBox(height: 12),
+            Group(children: [
+              for (final a in owned)
+                Pressable(
+                  onTap: () => Navigator.pop(ctx, a.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    child: Row(children: [
+                      AiAvatar(ai: a, size: 40),
+                      const SizedBox(width: 14),
+                      Expanded(child: Text(a.name, style: Ds.bodyStrong, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      if (a.id == currentAi.value?.id) Icon(Icons.check_rounded, color: Ds.iris),
+                    ]),
+                  ),
                 ),
-              ),
+              ListRow(icon: Icons.add_rounded, title: 'Create a new AI', subtitle: 'Its own name, data and identity', onTap: () => Navigator.pop(ctx, create)),
+            ]),
           ]),
-        ]),
+        ),
       ),
     );
-    if (id == null || id == currentAi.value?.id) return;
+    if (!mounted || id == null || id == currentAi.value?.id) return;
+    if (id == create) {
+      final ai = await showCreateAiSheet(context);
+      if (ai != null && mounted) {
+        _select(1); // a new AI starts empty: Teach is where it begins
+        toast(context, '${ai.name} is ready. Add what it should learn, then test and train it.');
+      }
+      return;
+    }
     try {
       await switchAi(id);
     } on AltApiException catch (e) {

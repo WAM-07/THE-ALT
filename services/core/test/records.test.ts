@@ -43,6 +43,7 @@ describe('records the owner can download and compare', () => {
 
     await call('PATCH', `/ais/${ai.id}`, u.accessToken, { persona: { ...ai.persona, traits: ['Curious'], instructions: 'secret rule' } });
     await call('POST', `/ais/${ai.id}/datasets`, u.accessToken, { title: 'Notes', text: 'Graph notes.' });
+    await call('POST', `/ais/${ai.id}/memories`, u.accessToken, { content: 'I prefer short answers' });
     const training = await trainAi(t, ai.id, u.accessToken);
     const diff = (await call('GET', `/ais/${ai.id}/versions/${training.versionId}/diff`, u.accessToken)).json();
     expect(diff.from).toMatchObject({ version: 1, engine: 'base' });
@@ -56,6 +57,13 @@ describe('records the owner can download and compare', () => {
     );
     expect(diff.data.added).toHaveLength(1);
     expect(diff.data.added[0].sha256).toMatch(/^[0-9a-f]{64}$/);
+    // Named for the owner (only they can read the diff): the item's title and the memory itself.
+    expect(diff.data.added[0]).toMatchObject({ title: 'Notes', kind: 'text', deletedSince: false });
+    expect(diff.memories).toMatchObject({ from: 0, to: 1, added: ['I prefer short answers'], removed: [] });
+    expect(diff.adapterChanged).toBe(true);
+    const manifest = (await t.app.inject({ method: 'GET', url: `/ipfs/${(await call('GET', `/ais/${ai.id}/versions`, u.accessToken)).json()[0].manifestCid}` })).body;
+    expect(manifest).not.toContain('Notes'); // the public manifest still holds fingerprints only
+    expect(manifest).not.toContain('short answers');
     expect(JSON.stringify(diff)).not.toContain('secret rule');
   });
 });
