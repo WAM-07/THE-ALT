@@ -22,6 +22,9 @@ const EnvSchema = z.object({
   COMMAND_URL: z.url().optional(),
   CORS_ORIGINS: z.string().optional(),
   GATEWAY_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
+  // Which proxies may say who the client is (X-Forwarded-For): loopback by default, i.e. the reverse proxy on the same
+  // machine (Caddy on the beta). Trusting every address let anyone pick their own IP and so skip the rate limits.
+  TRUST_PROXY: z.string().default('loopback'),
   // Long enough for an AI reply, including Core falling back from one LLM provider to the next.
   UPSTREAM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
 });
@@ -47,6 +50,7 @@ export function loadGatewayConfig(env: Record<string, string | undefined> = proc
     upstreams,
     corsOrigins: list(e.CORS_ORIGINS),
     rateLimitPerMinute: e.GATEWAY_RATE_LIMIT_PER_MINUTE,
+    trustProxy: list(e.TRUST_PROXY || 'loopback'), // a blank value means the default
     upstreamTimeoutMs: e.UPSTREAM_TIMEOUT_MS,
   };
 }
@@ -72,7 +76,7 @@ const errorBody = (req: { id: string }, code: string, message: string) => ({ err
 export async function buildGateway(config: GatewayConfig, opts: { jwks?: JWTVerifyGetKey; logger?: boolean } = {}) {
   const app = Fastify({
     logger: opts.logger === false ? false : { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'] },
-    trustProxy: true,
+    trustProxy: config.trustProxy,
     genReqId: (req) => (req.headers['x-request-id'] as string | undefined) ?? randomUUID(),
   });
 
@@ -81,7 +85,9 @@ export async function buildGateway(config: GatewayConfig, opts: { jwks?: JWTVeri
   const issuer = `${config.publicUrl}/core`;
 
   await app.register(cors, {
-    origin: config.corsOrigins.length ? config.corsOrigins : !config.isProd,
+    // Set CORS_ORIGINS for other sites. Without it, production allows none and development only pages on this machine
+    // (Flutter web and Next dev use any localhost port); never every site, since requests carry the person's cookies.
+    origin: config.corsOrigins.length ? config.corsOrigins : config.isProd ? false : /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/,
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     maxAge: 600,

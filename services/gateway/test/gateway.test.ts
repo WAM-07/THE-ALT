@@ -83,6 +83,24 @@ describe('gateway', () => {
     expect(res.json().headers['x-alt-service-key']).toBeUndefined();
   });
 
+  it('takes the client address only from a proxy it trusts, so a client cannot pick its own to skip the limits', async () => {
+    const seen = async (remoteAddress: string, forwarded: string) =>
+      (await gateway.inject({ method: 'GET', url: '/core/public/x', remoteAddress, headers: { 'x-forwarded-for': forwarded } })).json().headers['x-forwarded-for'];
+    // Straight from the internet: the made-up address is kept for the record, but the one the gateway saw is last.
+    expect(await seen('203.0.113.7', '1.2.3.4')).toBe('1.2.3.4, 203.0.113.7');
+    // Through the reverse proxy on the same machine (Caddy): the address it reports is believed.
+    expect(await seen('127.0.0.1', '198.51.100.9')).toBe('198.51.100.9, 198.51.100.9');
+
+    // And the rate limit counts by that address, whatever the client writes in the header.
+    const strict = await buildGateway(loadGatewayConfig({ NODE_ENV: 'test', CORE_URL: 'http://127.0.0.1:9', GATEWAY_RATE_LIMIT_PER_MINUTE: '3' }), { logger: false });
+    const codes = [];
+    for (let i = 0; i < 4; i++) {
+      codes.push((await strict.inject({ method: 'GET', url: '/core/health', remoteAddress: '203.0.113.8', headers: { 'x-forwarded-for': `10.0.0.${i}` } })).statusCode);
+    }
+    await strict.close();
+    expect(codes.at(-1)).toBe(429);
+  });
+
   it('refuses tokens not signed by Core', async () => {
     const res = await gateway.inject({ method: 'GET', url: '/core/me', headers: { authorization: `Bearer ${forged}` } });
     expect(res.statusCode).toBe(401);
@@ -109,6 +127,14 @@ describe('gateway', () => {
 });
 
 describe('browser CORS', () => {
+  it('lets only pages on this machine call it with cookies in development, never any website', async () => {
+    const allowed = async (origin: string) => (await gateway.inject({ method: 'GET', url: '/health', headers: { origin } })).headers['access-control-allow-origin'];
+    expect(await allowed('http://localhost:53124')).toBe('http://localhost:53124');
+    expect(await allowed('http://127.0.0.1:3000')).toBe('http://127.0.0.1:3000');
+    expect(await allowed('https://evil.example')).toBeUndefined();
+    expect(await allowed('http://localhost.evil.example')).toBeUndefined();
+  });
+
   it('allows every method the apps use in preflight', async () => {
     const res = await gateway.inject({
       method: 'OPTIONS',

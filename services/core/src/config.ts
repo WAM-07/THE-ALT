@@ -35,6 +35,9 @@ const EnvSchema = z.object({
   FCM_SERVICE_ACCOUNT: z.string().optional(),
   ADMIN_EMAILS: z.string().optional(),
   CORS_ORIGINS: z.string().optional(),
+  // Which proxies may say who the client is (X-Forwarded-For): loopback by default, i.e. the reverse proxy on the same
+  // machine (the gateway, and Caddy on the beta). Trusting every address let anyone pick their own IP and so skip the rate limits.
+  TRUST_PROXY: z.string().default('loopback'),
   STORAGE_DIR: z.string().default('.data/uploads'),
   // New builds of the Android apps for the in-app updater: <dir>/<app>/release.json and <app>.apk (deploy/beta/publish-apks.sh).
   APP_UPDATES_DIR: z.string().optional(),
@@ -140,6 +143,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     services: { altera: e.ALTERA_SERVICE_URL?.replace(/\/$/, '') || null, altar: e.ALTAR_SERVICE_URL?.replace(/\/$/, '') || null },
     adminEmails: list(e.ADMIN_EMAILS).map((s) => s.toLowerCase()),
     corsOrigins: list(e.CORS_ORIGINS),
+    trustProxy: list(e.TRUST_PROXY || 'loopback'), // a blank value means the default
     storageDir: e.STORAGE_DIR,
     appUpdatesDir: e.APP_UPDATES_DIR || '.data/app-updates',
     rateLimitEnabled: e.RATE_LIMIT_ENABLED,
