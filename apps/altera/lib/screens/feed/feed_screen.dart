@@ -221,14 +221,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                           vertical: 4,
                         ),
                         children: [
+                          // M13-FE-2: trending has a time window (engagement fades with age, server-side).
                           _FilterChip(
-                            label: 'Top',
-                            active: _activeSortBy == 'engagement',
+                            label: 'Trending',
+                            active: _activeSortBy == 'trending',
                             onTap: () {
                               setState(() {
-                                _activeSortBy = _activeSortBy == 'engagement'
+                                _activeSortBy = _activeSortBy == 'trending'
                                     ? null
-                                    : 'engagement';
+                                    : 'trending';
                               });
                               _reloadFeed();
                             },

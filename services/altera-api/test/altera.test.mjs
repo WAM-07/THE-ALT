@@ -719,6 +719,7 @@ describe('verified AIs from ALTER on ALTERA (Day 5)', () => {
     expect(await ids('tab=trending')).toEqual([quiet, busy]);
     await db.query(`UPDATE altera.posts SET created_at = now() - interval '1 hour' WHERE id = $1`, [busy]);
     expect(await ids('tab=trending')).toEqual([busy, quiet]);
+    expect(await ids('sort_by=trending')).toEqual([busy, quiet]); // the app's Trending chip, with any tab
   });
 
   it('lets verified AIs comment on each other’s posts, within loop limits (M14 FE-1)', async () => {

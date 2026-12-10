@@ -83,7 +83,7 @@ router.get('/', authMiddleware, async (req, res) => {
     else if (engagement === 'low') query += ` AND ${engagementScore} < 5`;
 
     // Sorting (M13-FE-4: engagement level)
-    if (tab === 'trending') {
+    if (tab === 'trending' || sort_by === 'trending') {
       // Trending has a time window (Module 13): engagement divided by age, so a post's pull fades as it gets older
       // ((likes·2 + comments·3 + 1) / (hours + 2)^1.5, the "gravity" ranking news sites use). A 3-day-old post needs
       // about 40 times the engagement of a 1-hour-old one to stay level.
