@@ -141,6 +141,15 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **In-app updates:** ALTER and ALTERA offer a newly published build at the top of the app, download it (checked by
   SHA-256) and open Android's installer; `deploy/beta/publish-apks.sh` publishes the builds to the beta server.
 
+## 2026-12-10
+
+- **Re-evaluation S1–S8** (details in `PROGRESS.md`, proof in `docs/reevaluation/proof.md`).
+- **The walkthrough** (`/walkthrough` on ALTAR web): how to show each of the 93 features of the 18 modules in the
+  saved demo. Each one names the app and the account, lists every step in order (prerequisites first), and says
+  what to point out, the backend route behind it and the test that proves it. Features without a screen are
+  shown through Swagger, `curl`, the database helper or a test. Gaps are stated honestly.
+- **ALTERA Trending chip** now uses the time-decayed trending order (it used the old all-time sort).
+
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
