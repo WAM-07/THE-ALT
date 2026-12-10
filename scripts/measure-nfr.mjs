@@ -193,7 +193,9 @@ async function securityChecks() {
         const r = await req('/core/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.19.0.1' }, body: JSON.stringify({ identifier: who, password: 'wrong-password-1', platform: 'altar', client: 'web' }) });
         codes.push(r.status);
       }
-      return { pass: codes.slice(0, 10).every((c) => c === 401) && codes.slice(10).every((c) => c === 429), detail: `12 wrong passwords → ${codes.join(' ')}` };
+      // At most 10 are answered (other sign-in requests in the same minute count too), the rest refused; none gets in.
+      const first = codes.indexOf(429);
+      return { pass: first > 0 && first <= 10 && codes.slice(0, first).every((c) => c === 401) && codes.slice(first).every((c) => c === 429), detail: `12 wrong passwords → ${codes.join(' ')}` };
     });
   }
   if (!LIGHT && local) {

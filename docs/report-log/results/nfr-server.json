@@ -1,0 +1,186 @@
+{
+  "at": "2026-12-10T03:58:48.823Z",
+  "target": "https://52-65-3-39.sslip.io",
+  "mode": "light: 40 sequential requests per path",
+  "load": [
+    {
+      "label": "Gateway and Core health",
+      "path": "/core/health",
+      "requests": 40,
+      "perSecond": 4.6,
+      "p50": 196.9,
+      "p95": 593.9,
+      "p99": 668.2,
+      "max": 668.2,
+      "okShare": 100,
+      "statuses": {
+        "200": 40
+      }
+    },
+    {
+      "label": "Explore, first page (ranked by trending)",
+      "path": "/core/public/ais?page=1&limit=24&sort=trending",
+      "requests": 40,
+      "perSecond": 4.8,
+      "p50": 206.8,
+      "p95": 222.9,
+      "p99": 238.1,
+      "max": 238.1,
+      "okShare": 100,
+      "statuses": {
+        "200": 40
+      }
+    },
+    {
+      "label": "Explore, search by name and meaning",
+      "path": "/core/public/ais?page=1&limit=24&q=writing",
+      "requests": 40,
+      "perSecond": 4.5,
+      "p50": 218,
+      "p95": 265.6,
+      "p99": 265.7,
+      "max": 265.7,
+      "okShare": 100,
+      "statuses": {
+        "200": 40
+      }
+    },
+    {
+      "label": "Creators, first page",
+      "path": "/core/public/creators?page=1",
+      "requests": 40,
+      "perSecond": 5,
+      "p50": 198.1,
+      "p95": 202.4,
+      "p99": 209.9,
+      "max": 209.9,
+      "okShare": 100,
+      "statuses": {
+        "200": 40
+      }
+    },
+    {
+      "label": "Prices for one page (ALTAR)",
+      "path": "/altar/listings",
+      "requests": 40,
+      "perSecond": 5,
+      "p50": 197.8,
+      "p95": 201,
+      "p99": 201.7,
+      "max": 201.7,
+      "okShare": 100,
+      "statuses": {
+        "200": 40
+      }
+    },
+    {
+      "label": "Content rules",
+      "path": "/core/rules",
+      "requests": 40,
+      "perSecond": 5.1,
+      "p50": 197.1,
+      "p95": 203.6,
+      "p99": 207.9,
+      "max": 207.9,
+      "okShare": 100,
+      "statuses": {
+        "200": 40
+      }
+    },
+    {
+      "label": "Public signing keys",
+      "path": "/core/.well-known/jwks.json",
+      "requests": 40,
+      "perSecond": 4.9,
+      "p50": 195.5,
+      "p95": 202.6,
+      "p99": 588.5,
+      "max": 588.5,
+      "okShare": 100,
+      "statuses": {
+        "200": 40
+      }
+    },
+    {
+      "label": "ALTAR home page (HTML)",
+      "path": "/",
+      "requests": 40,
+      "perSecond": 5,
+      "p50": 197.8,
+      "p95": 201.1,
+      "p99": 202.3,
+      "max": 202.3,
+      "okShare": 100,
+      "statuses": {
+        "200": 40
+      }
+    }
+  ],
+  "security": [
+    {
+      "name": "A request without a token is refused (401)",
+      "pass": true,
+      "detail": "GET /core/me → 401"
+    },
+    {
+      "name": "A token signed with a key ALT never issued is refused (401)",
+      "pass": true,
+      "detail": "forged RS256 token → 401"
+    },
+    {
+      "name": "An unsigned token (\"alg\": \"none\") is refused (401)",
+      "pass": true,
+      "detail": "alg=none token → 401"
+    },
+    {
+      "name": "Staff routes need a staff token",
+      "pass": true,
+      "detail": "GET /core/staff/me with a forged admin token → 401"
+    },
+    {
+      "name": "Service-to-service routes are not reachable from outside",
+      "pass": true,
+      "detail": "POST /core/internal/health-events → 404"
+    },
+    {
+      "name": "A client cannot pass itself off as a user (x-alt-user-id is dropped)",
+      "pass": true,
+      "detail": "GET /core/me with x-alt-user-id only → 401"
+    },
+    {
+      "name": "SQL in a search is treated as text",
+      "pass": true,
+      "detail": "q=' OR '1'='1 → 200, 1 of 16 AIs match"
+    },
+    {
+      "name": "Unknown sort orders are rejected, not passed to SQL",
+      "pass": true,
+      "detail": "sort=name; DROP TABLE … → 400"
+    },
+    {
+      "name": "Errors do not reveal code or stack traces",
+      "pass": true,
+      "detail": "404 body: {\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"No route for GET /no-such-route\",\"requestId\":\"ef17119d-f495-412a-b9e0-73902964a7"
+    },
+    {
+      "name": "Security headers are set",
+      "pass": true,
+      "detail": "x-content-type-options: nosniff; x-frame-options: SAMEORIGIN; strict-transport-security: max-age=31536000; includeSubDomains; referrer-policy: no-referrer"
+    },
+    {
+      "name": "Another website cannot call the API with the person’s cookies (CORS)",
+      "pass": true,
+      "detail": "access-control-allow-origin: (none)"
+    },
+    {
+      "name": "Oversized requests are refused (413)",
+      "pass": true,
+      "detail": "2 MB sign-in body → 413"
+    },
+    {
+      "name": "Guessing passwords is limited (10 a minute)",
+      "pass": true,
+      "detail": "12 wrong passwords → 401 401 401 401 401 401 401 401 401 429 429 429"
+    }
+  ]
+}

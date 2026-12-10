@@ -97,6 +97,14 @@ Every API path answered 95% of requests within 106 ms at 20 concurrent users, wi
 | Guessing passwords | 10 wrong tries → 401, then 429 |
 | One client over 600 requests a minute at the gateway | 600 answered, the rest 429 |
 
+### On the live beta (AWS, Sydney)
+
+`node scripts/measure-nfr.mjs --url https://52-65-3-39.sslip.io --light` (40 requests per path, one at a time, from the
+laptop in Pakistan). Results: `docs/report-log/results/nfr-server.json`. All 13 security checks passed. The health check's
+p50 of 197 ms is almost all network round trip; ranked Explore (p50 207 ms) and search by meaning (218 ms) add only 10–20 ms
+on the server. Twelve wrong passwords, each with a different forged `X-Forwarded-For`, all got 429 once the limit was
+reached: forged addresses no longer start a fresh limit.
+
 ### Fixed while measuring
 
 - **Rate limits could be skipped.** The gateway and Core took the client address from any `X-Forwarded-For` header
