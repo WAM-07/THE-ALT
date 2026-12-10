@@ -1,0 +1,192 @@
+{
+  "at": "2026-12-10T03:33:50.610Z",
+  "target": "local (npm run dev)",
+  "mode": "20 concurrent virtual users for 10 s per path",
+  "machine": "win32, Node v24.13.1",
+  "load": [
+    {
+      "label": "Gateway and Core health",
+      "path": "/core/health",
+      "requests": 17590,
+      "perSecond": 1757.7,
+      "p50": 10.8,
+      "p95": 14.6,
+      "p99": 19.3,
+      "max": 261.9,
+      "okShare": 100,
+      "statuses": {
+        "200": 17590
+      }
+    },
+    {
+      "label": "Explore, first page (ranked by trending)",
+      "path": "/core/public/ais?page=1&limit=24&sort=trending",
+      "requests": 4260,
+      "perSecond": 424.2,
+      "p50": 46.7,
+      "p95": 51.2,
+      "p99": 54.7,
+      "max": 103.7,
+      "okShare": 100,
+      "statuses": {
+        "200": 4260
+      }
+    },
+    {
+      "label": "Explore, search by name and meaning",
+      "path": "/core/public/ais?page=1&limit=24&q=writing",
+      "requests": 2181,
+      "perSecond": 217.2,
+      "p50": 91.6,
+      "p95": 105.6,
+      "p99": 129,
+      "max": 154.5,
+      "okShare": 100,
+      "statuses": {
+        "200": 2181
+      }
+    },
+    {
+      "label": "Creators, first page",
+      "path": "/core/public/creators?page=1",
+      "requests": 14799,
+      "perSecond": 1478.8,
+      "p50": 13.1,
+      "p95": 17,
+      "p99": 22.8,
+      "max": 29.5,
+      "okShare": 100,
+      "statuses": {
+        "200": 14799
+      }
+    },
+    {
+      "label": "Prices for one page (ALTAR)",
+      "path": "/altar/listings",
+      "requests": 19633,
+      "perSecond": 1960.9,
+      "p50": 9.8,
+      "p95": 11.6,
+      "p99": 19.1,
+      "max": 234.2,
+      "okShare": 100,
+      "statuses": {
+        "200": 19633
+      }
+    },
+    {
+      "label": "Content rules",
+      "path": "/core/rules",
+      "requests": 18518,
+      "perSecond": 1850.1,
+      "p50": 10.6,
+      "p95": 12.7,
+      "p99": 14.6,
+      "max": 24.4,
+      "okShare": 100,
+      "statuses": {
+        "200": 18518
+      }
+    },
+    {
+      "label": "Public signing keys",
+      "path": "/core/.well-known/jwks.json",
+      "requests": 19079,
+      "perSecond": 1906.4,
+      "p50": 10.3,
+      "p95": 11.4,
+      "p99": 18.1,
+      "max": 23.7,
+      "okShare": 100,
+      "statuses": {
+        "200": 19079
+      }
+    },
+    {
+      "label": "ALTAR home page (HTML)",
+      "path": "/",
+      "requests": 182,
+      "perSecond": 17.2,
+      "p50": 1155.8,
+      "p95": 1252.3,
+      "p99": 1732.5,
+      "max": 1793.1,
+      "okShare": 100,
+      "statuses": {
+        "200": 182
+      }
+    }
+  ],
+  "security": [
+    {
+      "name": "A request without a token is refused (401)",
+      "pass": true,
+      "detail": "GET /core/me → 401"
+    },
+    {
+      "name": "A token signed with a key ALT never issued is refused (401)",
+      "pass": true,
+      "detail": "forged RS256 token → 401"
+    },
+    {
+      "name": "An unsigned token (\"alg\": \"none\") is refused (401)",
+      "pass": true,
+      "detail": "alg=none token → 401"
+    },
+    {
+      "name": "Staff routes need a staff token",
+      "pass": true,
+      "detail": "GET /core/staff/me with a forged admin token → 401"
+    },
+    {
+      "name": "Service-to-service routes are not reachable from outside",
+      "pass": true,
+      "detail": "POST /core/internal/health-events → 404"
+    },
+    {
+      "name": "A client cannot pass itself off as a user (x-alt-user-id is dropped)",
+      "pass": true,
+      "detail": "GET /core/me with x-alt-user-id only → 401"
+    },
+    {
+      "name": "SQL in a search is treated as text",
+      "pass": true,
+      "detail": "q=' OR '1'='1 → 200, 0 of 4 AIs match"
+    },
+    {
+      "name": "Unknown sort orders are rejected, not passed to SQL",
+      "pass": true,
+      "detail": "sort=name; DROP TABLE … → 400"
+    },
+    {
+      "name": "Errors do not reveal code or stack traces",
+      "pass": true,
+      "detail": "404 body: {\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"No route for GET /no-such-route\",\"requestId\":\"6f407802-4a2c-4988-aea8-89690dbf4c"
+    },
+    {
+      "name": "Security headers are set",
+      "pass": true,
+      "detail": "x-content-type-options: nosniff; x-frame-options: SAMEORIGIN; strict-transport-security: max-age=31536000; includeSubDomains; referrer-policy: no-referrer"
+    },
+    {
+      "name": "Another website cannot call the API with the person’s cookies (CORS)",
+      "pass": true,
+      "detail": "access-control-allow-origin: (none)"
+    },
+    {
+      "name": "Oversized requests are refused (413)",
+      "pass": true,
+      "detail": "2 MB sign-in body → 413"
+    },
+    {
+      "name": "Guessing passwords is limited (10 a minute)",
+      "pass": true,
+      "detail": "12 wrong passwords → 401 401 401 401 401 401 401 401 401 401 429 429"
+    },
+    {
+      "name": "One client is limited to 600 requests a minute at the gateway",
+      "pass": true,
+      "detail": "650 requests → {\"200\":600,\"429\":50}"
+    }
+  ]
+}
