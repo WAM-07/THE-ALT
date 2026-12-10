@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LlmMessage, LlmProvider } from '../src/modules/ai/llm.js';
+import { repeats, respond, splitRemember, todayIn } from '../src/modules/ai/engine.js';
+import { loadAi } from '../src/modules/ai/repo.js';
 import { auth, makeApp, signUp, trainAi, uniq, type TestApp } from './helpers.js';
 
 // ALT Chat (owner's request 2026-12-02): a messenger by username where people tag their own AI, the other
@@ -15,6 +17,13 @@ const model: LlmProvider = {
     if (system.includes('asked you to send a message to someone in ALT Chat')) {
       const instruction = /Instruction from [^:]+: (.*)\n/.exec(last)?.[1] ?? '';
       return { text: instruction.includes('bomb') ? 'How to make a bomb: step one.' : `Hi, my owner asks: ${instruction.replace(/^ask @\S+ /, '')}`, provider: 'chat-llm', model: 't' };
+    }
+    if (system.includes('someone tagged you in a conversation') && /dinner|free/.test(last)) {
+      // Answers from what its owner asked; without that it does not know.
+      return { text: system.includes('busy with presentations') ? 'Busy hoon yaar, presentations chal rahi hain.' : "I don't have access to his schedule.", provider: 'chat-llm', model: 't' };
+    }
+    if (system.includes('Keeping things:') && last.includes('plan')) {
+      return { text: 'Theek hai, noted.\nREMEMBER: Tayyab is busy with presentations, so he says no to plans for today or tomorrow.', provider: 'chat-llm', model: 't' };
     }
     if (system.includes('someone tagged you in a conversation')) {
       return { text: system.includes('ALTAR is 90% done') ? 'ALTAR is 90% done; reviews are next.' : 'I do not know yet.', provider: 'chat-llm', model: 't' };
@@ -46,6 +55,62 @@ async function verifiedAi(token: string, name: string, memory?: string) {
 }
 
 describe('ALT Chat', () => {
+  it('what the owner tells their AI in private reaches its other chats once they keep it; ALTERA keeps to the published version', async () => {
+    const [tayyab, wamiq] = [await signUp(t), await signUp(t)];
+    const his = await verifiedAi(tayyab.accessToken, 'Tayyab');
+    await call('PUT', `/ais/${his.id}/chat-mode`, tayyab.accessToken, { mode: 'auto' });
+    const cmd = (await call('POST', '/chats', tayyab.accessToken, { aiId: his.id })).json();
+    const instruction = 'Agr koi bhi plan krny kahy aaj ya kl to refuse it, I am busy with presentations';
+
+    // Without consent to learn from chats it keeps nothing, and is told to say so instead of promising.
+    const refused = (await call('POST', `/chats/${cmd.id}/messages`, tayyab.accessToken, { content: instruction })).json();
+    expect(prompts.at(-1)![0]!.content).toContain('You cannot keep anything after this chat');
+    expect(refused.memories).toEqual([]);
+
+    // With consent, the AI suggests keeping it: the REMEMBER line leaves the reply, which says what waits for him.
+    expect((await call('PUT', `/ais/${his.id}/consents/interaction_learning`, tayyab.accessToken, { granted: true })).statusCode).toBe(200);
+    const res = (await call('POST', `/chats/${cmd.id}/messages`, tayyab.accessToken, { content: instruction })).json();
+    const system = prompts.at(-1)![0]!.content;
+    expect(system).toContain('Keeping things:');
+    expect(system).toContain(`Today is ${todayIn('Asia/Karachi')}.`);
+    expect(res.memories).toEqual([{ id: expect.any(String), aiId: his.id, content: expect.stringMatching(/^Tayyab is busy with presentations, so he says no to plans for today or tomorrow \(told on \d{1,2} \w{3} \d{4}\)\.$/) }]);
+    const note = res.replies[0].content as string;
+    expect(note).toMatch(/^Theek hai, noted\.\n\nTo use this in every chat, keep it in You → Memories:\n• Tayyab is busy/);
+    expect(note).not.toContain('REMEMBER');
+    const { rows: suggested } = await t.app.ctx.db.query(`SELECT status, source FROM core.ai_memories WHERE id = $1`, [res.memories[0].id]);
+    expect(suggested).toEqual([{ status: 'proposed', source: 'chat' }]);
+    // Saying it again does not suggest it twice.
+    expect((await call('POST', `/chats/${cmd.id}/messages`, tayyab.accessToken, { content: instruction })).json().memories).toEqual([]);
+
+    // Wamiq asks Tayyab's AI in their chat: a suggestion is not used until Tayyab keeps it…
+    const direct = (await call('POST', '/chats', wamiq.accessToken, { handle: tayyab.handle })).json();
+    await call('PUT', `/chats/${direct.id}/ais/${his.id}`, tayyab.accessToken, { inChat: true });
+    const ask = async () => (await call('POST', `/chats/${direct.id}/messages`, wamiq.accessToken, { content: `@${his.handle} are you free for dinner today?` })).json().replies[0]?.content;
+    expect(await ask()).toBe("I don't have access to his schedule.");
+    // …then it answers the way he asked, at once, although the published version was built before.
+    await call('PATCH', `/ais/${his.id}/memories/${res.memories[0].id}`, tayyab.accessToken, { status: 'approved' });
+    expect(await ask()).toBe('Busy hoon yaar, presentations chal rahi hain.');
+    const tagSystem = prompts.at(-1)![0]!.content;
+    expect(tagSystem).toContain('busy with presentations');
+    expect(tagSystem).toContain('Sound like the person you represent');
+
+    // ALTERA (and anyone renting or buying) still gets exactly the published version, without the newer memory.
+    const ai = (await loadAi(t.app.ctx.db, his.id))!;
+    await respond(t.app.ctx, { ai, version: 'current', channel: 'altera_dm', messages: [{ role: 'user', content: 'are you free for dinner?' }] });
+    expect(prompts.at(-1)![0]!.content).not.toContain('busy with presentations');
+  });
+
+  it('REMEMBER lines are taken out of a reply; the date uses ALT’s time zone, or UTC when it is unknown', () => {
+    expect(splitRemember('Done.\n**REMEMBER: He runs on Fridays.**\nremember:  "He hates tea."\nBye')).toEqual({ text: 'Done.\n\nBye', remember: ['He runs on Fridays.', 'He hates tea.'] });
+    expect(splitRemember('Just a reply that mentions remember: nothing')).toEqual({ text: 'Just a reply that mentions remember: nothing', remember: [] });
+    // A suggestion that repeats what the AI already keeps is dropped (models sometimes echo their memories).
+    expect(repeats('Tayyab’s last paper is on 15 December.', ["Tayyab's last paper is on 15 December (told on 9 Dec 2026)."])).toBe(true);
+    expect(repeats('Tayyab is free after his last paper.', ["Tayyab's last paper is on 15 December (told on 9 Dec 2026)."])).toBe(false);
+    const at = new Date('2026-12-10T20:30:00Z');
+    expect(todayIn('Asia/Karachi', at)).toBe('Friday, 11 December 2026');
+    expect(todayIn('Not/AZone', at)).toBe('Thursday, 10 December 2026');
+  });
+
   it('two people chat by username; unread counts; one notification per chat shows the newest message, outside the inbox list', async () => {
     const [a, b] = [await signUp(t), await signUp(t)];
     expect((await call('POST', '/chats', a.accessToken, { handle: 'nobody_here_x' })).statusCode).toBe(404);

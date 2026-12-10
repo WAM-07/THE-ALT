@@ -39,6 +39,8 @@ const EnvSchema = z.object({
   // machine (the gateway, and Caddy on the beta). Trusting every address let anyone pick their own IP and so skip the rate limits.
   TRUST_PROXY: z.string().default('loopback'),
   STORAGE_DIR: z.string().default('.data/uploads'),
+  // The time zone AIs use for "today" and the date on memories told in chat (the team is in Pakistan).
+  ALT_TIME_ZONE: z.string().default('Asia/Karachi'),
   // New builds of the Android apps for the in-app updater: <dir>/<app>/release.json and <app>.apk (deploy/beta/publish-apks.sh).
   APP_UPDATES_DIR: z.string().optional(),
   RATE_LIMIT_ENABLED: z
@@ -145,6 +147,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     corsOrigins: list(e.CORS_ORIGINS),
     trustProxy: list(e.TRUST_PROXY || 'loopback'), // a blank value means the default
     storageDir: e.STORAGE_DIR,
+    timeZone: e.ALT_TIME_ZONE || 'Asia/Karachi', // a blank value means the default
     appUpdatesDir: e.APP_UPDATES_DIR || '.data/app-updates',
     rateLimitEnabled: e.RATE_LIMIT_ENABLED,
     staffRequire2fa: e.STAFF_REQUIRE_2FA ? e.STAFF_REQUIRE_2FA === 'true' : e.NODE_ENV === 'production',

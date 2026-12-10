@@ -130,10 +130,14 @@ class ChatApi {
   Future<String> openWithAi(String aiId) async => ((await _call('POST', '/chats', body: {'aiId': aiId})) as Map)['id'] as String;
   Future<ChatDetail> chat(String id) async => ChatDetail(Map<String, dynamic>.from(await _call('GET', '/chats/$id') as Map));
 
-  /// Returns the notices (e.g. why a tagged AI could not answer).
-  Future<List<String>> send(String chatId, String content) async {
+  /// Returns the notices (e.g. why a tagged AI could not answer) and what your AI suggests keeping from your private
+  /// chat with it (memories waiting for you: `id`, `aiId`, `content`).
+  Future<(List<String>, List<Map<String, dynamic>>)> send(String chatId, String content) async {
     final body = Map<String, dynamic>.from(await _call('POST', '/chats/$chatId/messages', body: {'content': content}) as Map);
-    return ((body['notices'] as List?) ?? []).cast<String>();
+    return (
+      ((body['notices'] as List?) ?? []).cast<String>(),
+      ((body['memories'] as List?) ?? []).map((m) => Map<String, dynamic>.from(m as Map)).toList(),
+    );
   }
 
   Future<List<String>> sendDraft(String messageId, {String? content}) async {

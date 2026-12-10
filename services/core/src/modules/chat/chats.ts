@@ -413,7 +413,13 @@ export async function openAssistant(ctx: Ctx, userId: string, aiId: string) {
 
 // ── Writing ────────────────────────────────────────────────────────────────
 
-type Posted = { message: ReturnType<typeof messageOut>; replies: ReturnType<typeof messageOut>[]; notices: string[] };
+type Posted = {
+  message: ReturnType<typeof messageOut>;
+  replies: ReturnType<typeof messageOut>[];
+  notices: string[];
+  /** What the owner's AI suggests keeping from their private chat, for them to keep or discard (Module 10 FE-6). */
+  memories?: { id: string; aiId: string; content: string }[];
+};
 
 export async function postMessage(ctx: Ctx, userId: string, chatId: string, content: string, ip: string | null): Promise<Posted> {
   const chat = await loadChat(ctx.db, userId, chatId);
@@ -577,15 +583,27 @@ async function postCommand(ctx: Ctx, userId: string, chat: ChatRow, content: str
     messages: [...history.map((m) => ({ role: m.author_ai_id ? ('assistant' as const) : ('user' as const), content: m.content })), { role: 'user' as const, content }],
     callerUserId: userId,
     chatContext: await chatContextFor(ctx.db, ai),
+    // What the owner says should last (a schedule, how to answer people) becomes a suggestion they keep or discard,
+    // so it reaches every chat the AI answers in; nothing is kept without their say (consent: learning from chats).
+    suggestMemories: true,
   });
-  const [mine, answer] = await tx(ctx.db, async (client) => {
+  // The note under the reply says what is waiting, so the chat never claims more than was kept.
+  const waiting = reply.remember.length
+    ? `\n\nTo use this in every chat, keep it in You → Memories:\n${reply.remember.map((m) => `• ${m}`).join('\n')}`
+    : '';
+  const [mine, answer, memories] = await tx(ctx.db, async (client) => {
     const m = await insertMessage(client, { chatId: chat.id, authorUserId: userId, content, origin: 'person' });
-    const a = await insertMessage(client, { chatId: chat.id, authorUserId: userId, authorAiId: ai.id, content: reply.text, origin: 'note' });
+    const a = await insertMessage(client, { chatId: chat.id, authorUserId: userId, authorAiId: ai.id, content: reply.text + waiting, origin: 'note' });
+    const kept: { id: string; aiId: string; content: string }[] = [];
+    for (const memory of reply.remember) {
+      const { rows } = await client.query<{ id: string }>(`INSERT INTO core.ai_memories (ai_id, content, source) VALUES ($1, $2, 'chat') RETURNING id`, [ai.id, memory]);
+      kept.push({ id: rows[0]!.id, aiId: ai.id, content: memory });
+    }
     await markRead(client, chat.id, userId);
-    return [m, a] as const;
+    return [m, a, kept] as const;
   });
   const [message, replied] = await messagesOut(ctx.db, userId, [mine, answer]);
-  return { message: message!, replies: [replied!], notices: await untaggedNames(ctx.db, userId, content) };
+  return { message: message!, replies: [replied!], notices: await untaggedNames(ctx.db, userId, content), memories };
 }
 
 /** At most this many people per instruction ("ask @soban.alt and @tayyab.alt…"). */

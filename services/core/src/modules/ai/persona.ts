@@ -52,7 +52,19 @@ export interface PromptInput {
   chatContext?: { from: string; content: string; at: string }[];
   /** How the owner texts, from their chat exports (chat-export.ts): a few of their messages and their favourite emojis. */
   voice?: { examples: string[]; emojis: string[]; emojiShare: number } | null;
+  /** Today, in the owner's time zone (e.g. "Thursday, 10 December 2026"), so "today" and "tomorrow" mean something. */
+  today?: string;
+  /**
+   * The owner's private chat with their AI in ALT Chat: `on` lets the AI suggest keeping what the owner says should
+   * last (a schedule, a fact, how to answer people) by ending its reply with REMEMBER lines, which Core turns into
+   * memory suggestions for the owner to keep; `off` (no consent to learn from chats) makes it say it cannot keep
+   * anything. Absent elsewhere.
+   */
+  remember?: 'on' | 'off';
 }
+
+/** The line an AI ends its reply with to keep something its owner told it (see `remember` above). */
+export const REMEMBER_LINE = /^[ \t*_-]*REMEMBER:[ \t]*(.+?)[ \t*_]*$/gim;
 
 const CHANNEL_RULES: Record<Channel, string> = {
   alter_chat:
@@ -73,7 +85,8 @@ const CHANNEL_RULES: Record<Channel, string> = {
   ai_message:
     "You are writing a message to another person's AI for the person you represent, from the brief they give you (for example a project update for a teammate). The other AI will pass it on to its owner. Be clear and specific: what was done, what is next, any questions. Say only what the brief and the conversation so far contain; never add private details the brief does not mention. Write only the message itself: no preamble, no quotation marks.",
   chat_tag:
-    'You are in ALT Chat, a messenger between people, and someone tagged you in a conversation. Answer what they ask, briefly, like a chat message. If the person you represent tagged you, help them. If someone else tagged you, answer on behalf of the person you represent using only what you know from them (their notes, approved memories and your conversations), say when you do not know, and never reveal private details. Write only your reply: no preamble, no quotation marks.',
+    'You are in ALT Chat, a messenger between people, and someone tagged you in a conversation. Answer what they ask, briefly, like a chat message. If the person you represent tagged you, help them. If someone else tagged you, answer on behalf of the person you represent using only what you know from them (their notes, approved memories and your conversations), follow how they asked you to answer, say when you do not know, and never reveal private details. ' +
+    'Sound like the person you represent: their words, language mix and length (see how they text), not a formal assistant. Write only your reply: no preamble, no quotation marks.',
   chat_relay:
     'The person you represent asked you to send a message to someone in ALT Chat. Write that message in your own voice as their AI, addressed to the recipient, saying who it is from (for example "Hi Soban, Wamiq asked me to check…"). Include only what the instruction contains. One short chat message: no preamble, no quotation marks.',
 };
@@ -105,8 +118,9 @@ export function buildSystemPrompt(input: PromptInput): string {
         : 'Prefer what you know; be clear when you are unsure.',
   );
   if (p.languages.length) lines.push(`Reply in: ${p.languages.join(' or ')} (match the other person's language when possible).`);
+  if (input.today) lines.push(`Today is ${input.today}.`);
   if (input.memories.length) {
-    lines.push(`What you know about ${ownerName} (approved by them):`);
+    lines.push(`What you know about ${ownerName}, and how they want you to answer (approved by them; follow these, minding the date each was told):`);
     for (const m of input.memories.slice(0, 40)) lines.push(`- ${m}`);
   }
   if (input.knowledge.length) {
@@ -140,6 +154,19 @@ export function buildSystemPrompt(input: PromptInput): string {
     for (const m of input.chatContext) lines.push(`- ${m.at.slice(0, 16).replace('T', ' ')} ${m.from}: """${m.content}"""`);
   }
   lines.push(`Context: ${CHANNEL_RULES[channel]}`);
+  if (input.remember === 'on') {
+    lines.push(
+      `Keeping things: when ${ownerName} tells you a lasting fact about themselves (a plan or schedule, something about their life) or gives you a standing instruction ` +
+        `(how to answer other people from now on), answer them, then end your reply with one line per thing: REMEMBER: <it, as one short self-contained sentence about ${ownerName} in the third person>. ` +
+        `ALT shows those lines to ${ownerName}, and you use them in every chat once they keep them. Never write REMEMBER for a question they ask you (even one you cannot answer), ` +
+        'for small talk, for things only for this chat, or about how you replied; and never claim it is already done or saved: say you noted it for them to keep.',
+    );
+  } else if (input.remember === 'off') {
+    lines.push(
+      `You cannot keep anything after this chat: learning from chats is turned off. If ${ownerName} asks you to remember something or to answer people a certain way from now on, ` +
+        'say plainly that you cannot keep it until they turn on “Suggest memories from chats” (Settings → Privacy & consent) or add it in You → Memories. Never promise to remember.',
+    );
+  }
   return lines.join('\n');
 }
 

@@ -258,6 +258,8 @@ Core performs these steps:
 - ALTER chats produce candidate **memories**, which are summarised facts and preferences.
 - The owner reviews them in ALTER and approves or discards each one (M8 FE-5: only approved data is used).
 - Approved memories go into the next version.
+- Where the AI acts for its own owner (ALT Chat: the owner's private chat with it, answering when tagged, messages it sends for them, and AI-to-AI messages), it also uses the memories approved since the version was built, so what the owner told it today counts today (owner's request, 2026-12-10). ALTERA, ALTAR and anyone who rents or buys the AI still get exactly the published version.
+- In the owner's private ALT Chat with their AI, the AI suggests keeping a lasting fact or a standing instruction ("if anyone asks for plans this week, I'm busy"). It is a suggestion like any other: kept only when the owner taps Keep (or approves it in Memories), and only with the consent to suggest memories from chats.
 - An optional "auto-publish weekly" setting creates versions on a schedule.
 - Conversations on ALTERA with *other people* are logged for health and analytics, but **never learned from** without the owner's approval. This protects privacy and keeps the AI's behaviour under the owner's control.
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:alt_account/alt_account.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/alt/ai_api.dart';
 import '../../core/alt/alt_session.dart';
 import '../../core/alt/chat_api.dart';
 import '../../core/theme/ds.dart';
@@ -113,6 +114,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
     }
   }
 
+  /// What your AI suggests keeping from your private chat: used in every chat once you keep it (also in You → Memories).
+  void _offerMemories(List<Map<String, dynamic>> memories) {
+    for (final m in memories) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 10),
+        persist: false,
+        content: Text('Keep “${m['content']}”?'),
+        action: SnackBarAction(
+          label: 'Keep',
+          onPressed: () => aiApi.decideMemory(m['aiId'] as String, m['id'] as String, true).then((_) => refreshCurrentAi()).catchError((_) => null),
+        ),
+      ));
+    }
+  }
+
   void _send() {
     final chat = _chat;
     final content = _text.text.trim();
@@ -131,7 +148,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
       o.failed = false;
     });
     try {
-      _notices(await chatApi.send(widget.chatId, o.content));
+      final (notices, memories) = await chatApi.send(widget.chatId, o.content);
+      _notices(notices);
+      _offerMemories(memories);
       await _load(quiet: true);
       if (mounted) setState(() => _outgoing.remove(o));
     } on AltApiException catch (e) {

@@ -149,6 +149,11 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   what to point out, the backend route behind it and the test that proves it. Features without a screen are
   shown through Swagger, `curl`, the database helper or a test. Gaps are stated honestly.
 - **ALTERA Trending chip** now uses the time-decayed trending order (it used the old all-time sort).
+- **An AI follows what its owner tells it in ALT Chat:** in the owner's private chat, the AI suggests keeping lasting
+  facts and standing instructions (dated memory suggestions, kept only when the owner taps Keep, with consent). In ALT
+  Chat, where it acts for its owner, it uses kept memories at once; ALTERA and ALTAR stay on the published version.
+  Prompts now know today's date, and tagged replies use the owner's voice. Found: the beta's adapter inference server
+  (RTX PC) was offline, so trained versions answered from the base model.
 
 ## Test totals
 
