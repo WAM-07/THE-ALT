@@ -143,6 +143,9 @@
           show('verify');
         } else {
           fail(form, readable(err));
+          // Suspended by ALT staff: the way to appeal is right here.
+          const appeal = form.querySelector('#appeal-link');
+          if (appeal) appeal.hidden = err.code !== 'ACCOUNT_SUSPENDED';
         }
       } finally {
         button.disabled = false;
@@ -178,6 +181,15 @@
     await signedIn(await call('/auth/email/verify', { body: { email, code: String(f.get('code')).trim(), ...device() } }));
   });
 
+  guard($('#appeal'), async (f) => {
+    const body = String(f.get('body') || '').trim();
+    if (body.length < 3) throw new Error('Please say why the suspension should be lifted.');
+    const r = await call('/suspended/appeal', { body: { identifier: String(f.get('identifier')).trim(), password: String(f.get('password')), body } });
+    show('done');
+    $('#done-title').textContent = `Appeal #${String(r.number).padStart(4, '0')} sent`;
+    $('#done-text').textContent = 'Someone at ALT who did not take the decision will review it. We will email you what they decide.';
+  });
+
   guard($('#forgot'), async (f) => {
     email = String(f.get('email')).trim().toLowerCase();
     await call('/auth/password/forgot', { body: { email } });
@@ -194,6 +206,10 @@
   });
 
   for (const el of document.querySelectorAll('[data-go]')) el.addEventListener('click', () => show(el.dataset.go));
+  // From a refused sign-in: the appeal starts with the same account filled in.
+  $('#appeal-link').addEventListener('click', () => {
+    $('#appeal [name=identifier]').value = $('#signin [name=identifier]').value;
+  });
   $('[data-action=resend]').addEventListener('click', async (e) => {
     const view = e.target.closest('form');
     try {
@@ -326,6 +342,13 @@
   if (q.get('mode') === 'confirm' && platform === 'altar') {
     document.title = 'ALT Account · Confirm';
     startConfirm();
+    return;
+  }
+
+  // A suspended account appeals here (the link in the suspension email): no app, no session.
+  if (q.get('mode') === 'appeal') {
+    document.title = 'ALT Account · Appeal';
+    show('appeal');
     return;
   }
 

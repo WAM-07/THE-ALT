@@ -4,9 +4,10 @@ const { Client } = require('pg');
  * One Postgres connection that LISTENs to what ALT Core announces:
  *   alt_sessions_revoked  {sessionId?, userId?}   someone signed out (drop cached sessions, close sockets)
  *   alt_ai_events         {aiId, event}            an AI was verified, updated, suspended or got a new version
+ *   alt_user_events       {userId, event}          an account was closed by ALT staff (remove what ALTERA holds)
  * NOTIFY is delivered only after Core's transaction commits, so ALTERA never sees half-done changes.
  */
-const CHANNELS = ['alt_sessions_revoked', 'alt_ai_events'];
+const CHANNELS = ['alt_sessions_revoked', 'alt_ai_events', 'alt_user_events'];
 const handlers = Object.fromEntries(CHANNELS.map((c) => [c, []]));
 let client = null;
 let stopped = false;

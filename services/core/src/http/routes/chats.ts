@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Ctx } from '../../context.js';
-import { chatDetail, chatProfile, discardChatDraft, findPeople, listChats, openAssistant, openDirect, postMessage, sendChatDraft, setAiInChat, setChatMode } from '../../modules/chat/chats.js';
+import { chatDetail, chatProfile, discardChatDraft, findPeople, listChats, openAssistant, openDirect, postMessage, reportChatMessage, sendChatDraft, setAiInChat, setChatMode } from '../../modules/chat/chats.js';
 import { requireUser } from '../auth-guard.js';
 
 /** ALT Chat (owner's request 2026-12-02): a messenger in ALTER by username, where people can tag AIs. */
@@ -73,6 +73,21 @@ export async function chatRoutes(app: FastifyInstance, ctx: Ctx) {
     await discardChatDraft(ctx, req.auth!.userId, req.params.messageId);
     return reply.status(204).send();
   });
+
+  r.post(
+    '/chats/messages/:messageId/report',
+    {
+      preHandler: authed,
+      config: { rateLimit: { max: 10, timeWindow: '1 hour' } },
+      schema: {
+        tags,
+        summary: 'Report a message someone (or their AI) sent you: ALT staff review it in the Command Centre',
+        params: z.object({ messageId: z.uuid() }),
+        body: z.object({ reason: z.string().trim().min(2).max(100), details: z.string().trim().max(2000).optional() }),
+      },
+    },
+    async (req) => reportChatMessage(ctx, req.auth!.userId, req.params.messageId, req.body.reason, req.body.details, req.ip),
+  );
 
   r.put(
     '/ais/:id/chat-mode',

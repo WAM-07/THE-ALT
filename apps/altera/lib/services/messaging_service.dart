@@ -134,6 +134,19 @@ class MessagingService {
     if (res.statusCode != 200) throw Exception('Failed to mute');
   }
 
+  /// Reports a message someone sent you to ALT staff (the ALT Command Centre). Returns ALT's answer.
+  Future<String> reportMessage(String messageId, String reason) async {
+    final res = await _authService.authorizedRequest(
+      method: 'POST',
+      uri: Uri.parse('$_baseUrl/messages/$messageId/report'),
+      body: {'reason': reason},
+    );
+    final body = res.body.isEmpty ? null : jsonDecode(res.body);
+    final message = body is Map ? body['message'] as String? : null;
+    if (res.statusCode != 200) throw Exception(message ?? 'Could not send the report.');
+    return message ?? 'Report submitted. Our team will review it.';
+  }
+
   Future<void> unsendMessage(String messageId) async {
     final res = await _authService.authorizedRequest(
       method: 'POST',

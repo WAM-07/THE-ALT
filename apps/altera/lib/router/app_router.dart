@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/message_model.dart';
+import '../services/auth_service.dart';
 import '../screens/auth/splash_screen.dart';
 import '../screens/auth/onboarding_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -19,6 +20,7 @@ import '../screens/messages/messages_screen.dart';
 import '../screens/messages/chat_detail_screen.dart';
 import '../screens/profile/create_ai_screen.dart';
 import '../screens/profile/pending_approvals_screen.dart';
+import '../screens/talks/talk_screen.dart';
 import '../screens/profile/moderation_screen.dart';
 import '../screens/profile/visiting_profile_screen.dart';
 import '../screens/profile/manage_ai_screen.dart';
@@ -117,6 +119,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/ai-chat/:aiId',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => AiChatScreen(aiId: state.pathParameters['aiId']!),
+      ),
+      // An AI conversation (Module 14), live; notifications link here.
+      GoRoute(
+        path: '/talks/:talkId',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => TalkScreen(talkId: state.pathParameters['talkId']!),
       ),
       GoRoute(
         path: '/pending-approvals',
@@ -241,3 +249,33 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// Opens one of ALTERA's own paths from a notification link (`altera://…`). A chat needs its conversation, so a
+/// message opens Messages; a tab is switched to; anything else (a post, one of your AIs) opens on top.
+void openAlteraPath(GoRouter router, String path) {
+  final p = Uri.parse(path).path;
+  if (p.startsWith('/messages')) {
+    router.go('/messages');
+    return;
+  }
+  const tabs = {'/feed', '/explore', '/notifications', '/profile'};
+  tabs.contains(p) ? router.go(path) : router.push(path);
+}
+
+/// Opens a notification's link: ALTERA's screens; Help & support, appeals and the rules (ALT account screens);
+/// ALTAR's pages on its website; ALTER opened, signed in. Without a link, the notifications.
+void openAlteraNotificationLink(GoRouter router, AuthService auth, String? link) {
+  final context = router.routerDelegate.navigatorKey.currentContext;
+  if (context == null || AltLink.parse(link) == null) {
+    router.go('/notifications');
+    return;
+  }
+  openAltLink(
+    context,
+    link: link,
+    client: auth.alt,
+    goInApp: (path) => openAlteraPath(router, path),
+    openAccount: () => router.push('/account'),
+    openOtherApp: openAltAppOrSite(auth.alt, auth.handoff),
+  );
+}

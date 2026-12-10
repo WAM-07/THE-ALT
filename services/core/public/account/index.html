@@ -33,8 +33,23 @@
           </label>
           <button type="button" class="link small" data-go="forgot">Forgot password?</button>
           <p class="error" hidden></p>
+          <button type="button" class="link small" id="appeal-link" data-go="appeal" hidden>Appeal this suspension</button>
           <button class="primary" type="submit">Continue</button>
           <p class="switch">New to ALT? <button type="button" class="link" data-go="signup">Create an account</button></p>
+        </form>
+
+        <!-- Appeal a suspension: the account can't sign in, so its password proves it is theirs (no session is opened) -->
+        <form class="view" id="appeal" novalidate hidden>
+          <h1>Appeal a suspension</h1>
+          <p class="lead">Someone at ALT who did not take the decision will review it. We'll email you what they decide.</p>
+          <label>Email or handle<input name="identifier" autocomplete="username" required /></label>
+          <label>Password
+            <span class="pw"><input name="password" type="password" autocomplete="current-password" required /><button type="button" class="reveal" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+          </label>
+          <label>Why it should be lifted<textarea name="body" maxlength="5000" required></textarea></label>
+          <p class="error" hidden></p>
+          <button class="primary" type="submit">Send appeal</button>
+          <p class="switch"><button type="button" class="link" data-go="signin">← Back to sign in</button></p>
         </form>
 
         <!-- Two-step code -->

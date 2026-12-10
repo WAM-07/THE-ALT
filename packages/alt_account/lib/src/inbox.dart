@@ -19,6 +19,7 @@ class AltNotification {
   String? get body => j['body'] as String?;
   String get platform => j['platform'] as String;
   String? get link => j['link'] as String?;
+  Map<String, dynamic> get data => j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : const {};
   bool get read => j['read'] == true;
   DateTime get createdAt => DateTime.parse(j['createdAt'] as String);
 

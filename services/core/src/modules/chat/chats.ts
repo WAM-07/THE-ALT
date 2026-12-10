@@ -7,6 +7,7 @@ import { notify, readCollapsed } from '../../lib/notify.js';
 import { respond } from '../ai/engine.js';
 import { checkSafety } from '../ai/moderation.js';
 import { loadAi, type AiRow } from '../ai/repo.js';
+import { fileCase } from '../cases/cases.js';
 
 /**
  * ALT Chat (owner's request 2026-12-02): a messenger in ALTER, by username, where people can tag AIs the
@@ -771,4 +772,50 @@ export async function findPeople(ctx: Ctx, userId: string, query: string) {
     [userId, q.replace(/[%_\\]/g, (c) => `\\${c}`)],
   );
   return rows.map((r) => ({ id: r.id, handle: r.handle, name: r.display_name, avatarUrl: r.avatar_url }));
+}
+
+/**
+ * Reports a message someone else (or their AI) sent in a chat with you (Module 3): a case for ALT staff in the
+ * Command Centre, with the message and the few before it as evidence. Only a member of the chat can report it,
+ * never their own or their own AI's message, and a draft nobody else saw can't be reported.
+ */
+export async function reportChatMessage(ctx: Ctx, userId: string, messageId: string, reason: string, details: string | undefined, ip: string | null) {
+  return tx(ctx.db, async (client) => {
+    const { rows } = await client.query<MessageRow & { user_a: string; user_b: string | null; kind: string }>(
+      `SELECT m.*, c.user_a, c.user_b, c.kind FROM core.alt_chat_messages m JOIN core.alt_chats c ON c.id = m.chat_id
+        WHERE m.id = $1 AND m.status = 'sent' AND $2 IN (c.user_a, c.user_b)`,
+      [messageId, userId],
+    );
+    const m = rows[0];
+    if (!m) throw notFound('Message');
+    if (m.author_user_id === userId) throw forbidden('YOUR_OWN_MESSAGE', 'This message is yours (or your AI’s).');
+    const { rows: before } = await client.query<{ author_user_id: string; author_ai_id: string | null; content: string; created_at: Date }>(
+      `SELECT author_user_id, author_ai_id, content, created_at FROM core.alt_chat_messages
+        WHERE chat_id = $1 AND status = 'sent' AND created_at <= $2 AND id <> $3 ORDER BY created_at DESC LIMIT 5`,
+      [m.chat_id, m.created_at, m.id],
+    );
+    const author = (await people(client, [m.author_user_id])).get(m.author_user_id);
+    const ai = m.author_ai_id ? (await aiCards(client, [m.author_ai_id])).get(m.author_ai_id) : undefined;
+    const by = ai ? `${ai.name} (AI)` : author ? `@${author.handle}` : 'someone';
+    const category = reason.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+    const { case: c, duplicate } = await fileCase(client, {
+      kind: 'report',
+      platform: 'alter',
+      category: /^[a-z][a-z_]{1,39}$/.test(category) ? category : 'other',
+      title: `Reported message from ${by}`,
+      body: details?.trim() || `Reason: ${reason}`,
+      subject: { type: 'message', id: m.id, aiId: m.author_ai_id, userId: m.author_user_id },
+      openedBy: userId,
+      ip,
+      evidence: {
+        message: m.content,
+        sender: author ? `${author.name} (@${author.handle})` : null,
+        ...(ai ? { written_by_ai: `${ai.name} (@${ai.handle})` } : {}),
+        sent_at: m.sent_at ?? m.created_at,
+        earlier_in_conversation: before.reverse().map((x) => ({ from: x.author_user_id === userId ? 'reporter' : x.author_ai_id ? by : 'sender', text: x.content, at: x.created_at })),
+        reason,
+      },
+    });
+    return { caseNumber: Number(c.number), duplicate };
+  });
 }

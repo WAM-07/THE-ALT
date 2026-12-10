@@ -18,6 +18,27 @@ export const toModel = (ai) => ({
   artSeed: ai.token ? `${ai.token.contract}:${ai.token.tokenId}` : ai.handle,
 });
 
+/** One page of verified AIs, ranked by ALT Core (Module 7 FE-4), with their ALTAR prices. */
+export async function fetchAiPage({ page = 1, limit = 24, sort = "newest", show = "listed", q = "", category = "", creator = "", owner = "" }) {
+  const qs = new URLSearchParams({ page, limit, sort, show, platform: "altar" });
+  if (q.trim()) qs.set("q", q.trim());
+  if (category) qs.set("category", category);
+  if (creator) qs.set("creator", creator);
+  if (owner) qs.set("owner", owner);
+  const res = await publicApi(`/core/public/ais?${qs}`);
+  const ids = res.items.map((ai) => ai.id);
+  const listings = ids.length ? await publicApi(`/altar/listings?ids=${ids.join(",")}`).catch(() => []) : [];
+  const byAi = new Map(listings.map((l) => [l.aiId, l]));
+  return {
+    ...res,
+    items: res.items.map((ai) => ({
+      ...toModel(ai),
+      listing: byAi.get(ai.id) ?? null,
+      rating: ai.market?.rating != null ? { average: ai.market.rating, count: ai.market.reviews } : null,
+    })),
+  };
+}
+
 export const AIProvider = ({ children }) => {
   const [aiModels, setAIModels] = useState(null);
   const [error, setError] = useState(null);

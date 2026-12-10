@@ -11,6 +11,8 @@ export interface IndexerOptions {
   startBlock?: number;
   /** Blocks per eth_getLogs request (Alchemy's free tier allows 10). */
   logRange?: number;
+  /** Called once per sale newly recorded (tells current renters and subscribers; never throws into the indexer). */
+  onSold?: (aiId: string, buyerUserId: string | null) => Promise<void>;
 }
 
 /**
@@ -107,6 +109,9 @@ export async function indexMarketplace(db: pg.Pool, chain: ChainReader, log: (ms
       recorded += rowCount ?? 0;
       // A sold AI's old listing (and its subscription price) belonged to the seller; the new owner lists afresh.
       if (e.eventName === 'Sold' && base.aiId) await db.query('DELETE FROM altar.listings WHERE ai_id = $1 AND seller_id IS DISTINCT FROM (SELECT owner_id FROM core.personal_ais WHERE id = $1)', [base.aiId]);
+      if (e.eventName === 'Sold' && base.aiId && rowCount && opts.onSold) {
+        await opts.onSold(base.aiId, await userOf(row.to)).catch((err) => log(`sale notice: ${logSafe(err)}`));
+      }
     }
     // Listings follow what the contract offers now, however it was listed (ALTAR or straight on the
     // contract): created when something is offered, removed when nothing is.

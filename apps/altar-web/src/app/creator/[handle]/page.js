@@ -6,7 +6,7 @@ import AICard from "../../../components/AICard";
 import AitArt from "../../../components/AitArt";
 import { Avatar, Button, Chip, Empty, SectionHead } from "../../../components/ui";
 import { Reveal } from "../../../components/motion";
-import { useAI } from "../../../contexts/AIContext";
+import { fetchAiPage } from "../../../contexts/AIContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { mediaUrl, publicApi } from "../../../lib/alt";
 import { shortAddress } from "../../../lib/format";
@@ -17,29 +17,32 @@ import { PageLoader } from "../../../components/BrandLogo";
 export default function CreatorPage() {
   const { handle } = useParams();
   const { user } = useAuth();
-  const { aiModels } = useAI();
   const [person, setPerson] = useState(null);
   const [missing, setMissing] = useState(false);
+  const [lists, setLists] = useState(null);
 
   useEffect(() => {
     let live = true;
     publicApi(`/core/users/${encodeURIComponent(handle)}`)
       .then((p) => live && setPerson(p))
       .catch(() => live && setMissing(true));
+    // Their AIs, a page each from ALT Core: the ones they made and the ones they now own.
+    Promise.all([fetchAiPage({ limit: 48, show: "all", creator: handle }), fetchAiPage({ limit: 48, show: "all", owner: handle })])
+      .then(([made, holds]) => live && setLists({ made: made.items, holds: holds.items }))
+      .catch(() => live && setLists({ made: [], holds: [] }));
     return () => {
       live = false;
     };
   }, [handle]);
 
   const { created, owned, picture } = useMemo(() => {
-    const models = aiModels ?? [];
     const id = person?.id;
-    const made = models.filter((m) => m.creator?.id === id);
-    const holds = models.filter((m) => m.owner?.id === id && m.creator?.id !== id);
+    const made = lists?.made ?? [];
+    const holds = (lists?.holds ?? []).filter((m) => m.creator?.id !== id);
     // The picture this person chose for ALTAR, as the AI listings carry it.
-    const seen = models.map((m) => (m.creator?.id === id ? m.creator : m.owner?.id === id ? m.owner : null)).find(Boolean);
+    const seen = [...made, ...holds].map((m) => (m.creator?.id === id ? m.creator : m.owner?.id === id ? m.owner : null)).find(Boolean);
     return { created: made, owned: holds, picture: mediaUrl(seen?.avatarUrl ?? person?.avatarUrl) };
-  }, [aiModels, person]);
+  }, [lists, person]);
 
   if (missing) {
     return (
@@ -52,7 +55,7 @@ export default function CreatorPage() {
       </div>
     );
   }
-  if (!person || !aiModels) {
+  if (!person || !lists) {
     return (
       <PageLoader />
     );

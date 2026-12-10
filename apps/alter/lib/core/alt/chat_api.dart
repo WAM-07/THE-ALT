@@ -143,6 +143,10 @@ class ChatApi {
 
   Future<void> discardDraft(String messageId) => _call('DELETE', '/chats/messages/$messageId');
 
+  /// Reports a message someone (or their AI) sent you to ALT staff. Returns the case number.
+  Future<int> report(String messageId, String reason) async =>
+      (((await _call('POST', '/chats/messages/$messageId/report', body: {'reason': reason})) as Map)['caseNumber'] as num).toInt();
+
   Future<ChatProfile> profile(String chatId) async => ChatProfile(Map<String, dynamic>.from(await _call('GET', '/chats/$chatId/profile') as Map));
 
   /// Adds one of my AIs to this chat, or takes it out.

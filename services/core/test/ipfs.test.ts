@@ -5,7 +5,7 @@ import { CID } from 'multiformats/cid';
 import * as raw from 'multiformats/codecs/raw';
 import { sha256 } from 'multiformats/hashes/sha2';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canonicalBytes, pinataIpfs } from '../src/lib/ipfs.js';
+import { bytesMatchCid, canonicalBytes, pinataIpfs } from '../src/lib/ipfs.js';
 
 const cidOf = async (bytes: Uint8Array) => CID.create(1, raw.code, await sha256.digest(bytes)).toString();
 
@@ -38,5 +38,16 @@ describe('Pinata with a local copy (verify pages without waiting for a public ga
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not the document')));
     await store.getBytes(otherCid);
     await expect(readFile(path.join(dir, 'ipfs', otherCid))).rejects.toThrow();
+  });
+});
+
+describe('checking content against its CID (the public verify page)', () => {
+  it('says yes for the right bytes, no for changed ones, and "can’t tell" for CIDs it cannot recompute', async () => {
+    const bytes = canonicalBytes({ ai: 'x', version: 1 });
+    const cid = CID.create(1, raw.code, await sha256.digest(bytes)).toString();
+    expect(await bytesMatchCid(cid, bytes)).toBe(true);
+    expect(await bytesMatchCid(cid, canonicalBytes({ ai: 'x', version: 2 }))).toBe(false);
+    expect(await bytesMatchCid('not a cid', bytes)).toBe(false);
+    expect(await bytesMatchCid('QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG', bytes)).toBeNull();
   });
 });

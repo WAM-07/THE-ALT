@@ -296,7 +296,7 @@ class _VersionsScreenState extends State<VersionsScreen> {
                         TextButton.icon(
                           onPressed: () => launchUrl(Uri.parse(v.manifestUrl), mode: LaunchMode.externalApplication),
                           icon: const Icon(Icons.open_in_new, size: 18),
-                          label: const Text('Manifest'),
+                          label: const Text('Raw manifest'),
                         ),
                       ]),
                       if (_action(ai, v, versions!) case final action?) ...[

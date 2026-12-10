@@ -121,6 +121,8 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     body: { platform: PlatformT; deviceName?: string | undefined; client: 'app' | 'web' },
     method: string,
   ) {
+    // Every way in ends here (password, email code, Google, wallet), so a locked account stays locked whichever is used.
+    assertNotLocked(user);
     if (user.two_fa_enabled) {
       const mfaToken = await ctx.tokens.signMfa(user.id, body.platform, body.deviceName);
       return reply.send({ mfaRequired: true, mfaToken, methods: ['totp', 'recovery_code'] });
@@ -382,7 +384,9 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       const hash = await bcrypt.hash(req.body.newPassword, BCRYPT_ROUNDS);
       await tx(ctx.db, async (client) => {
         await client.query(
-          `UPDATE core.users SET password_hash = $2, failed_login_count = 0, locked_until = NULL,
+          // A new password ends a failed-password lockout, never a suspension by ALT staff (lock_reason set).
+          `UPDATE core.users SET password_hash = $2, failed_login_count = 0,
+                  locked_until = CASE WHEN lock_reason IS NULL THEN NULL ELSE locked_until END,
                   email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1`,
           [userId, hash],
         );

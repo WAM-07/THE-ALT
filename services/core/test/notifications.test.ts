@@ -99,6 +99,42 @@ describe('the ALT inbox (Module 2)', () => {
     expect((await rows())[0].read_at).not.toBeNull();
   });
 
+  it('gives every notification somewhere to go, and only ALT app links (Module 2)', async () => {
+    const u = await signUp(t);
+    const post = (payload: object) =>
+      t.app.inject({
+        method: 'POST',
+        url: '/internal/notifications',
+        headers: { 'x-alt-service': 'altera', 'x-alt-service-key': t.config.internalServiceKey },
+        payload: { userId: u.user.id, title: 'x', ...payload },
+      });
+    await post({ category: 'transaction', type: 't.altar_path', link: '/wallet' });
+    await post({ category: 'moderation', type: 't.bad_link', link: 'javascript:alert(1)' });
+    await post({ category: 'moderation', type: 't.website', link: 'https://evil.example/login' });
+    await post({ category: 'social', type: 't.app_link', link: 'altera://post/123' });
+    await post({ category: 'system', type: 't.case', data: { caseNumber: 42 } });
+    await post({ category: 'system', type: 't.appeal', data: { caseNumber: 43, appealable: true } });
+    const items: { type: string; link: string | null }[] = (await inbox(u.accessToken)).items;
+    const link = (type: string) => items.find((n) => n.type === type)?.link;
+    expect(link('t.altar_path')).toBe('altar://wallet'); // ALTAR's paths are named as such
+    expect(link('t.bad_link')).toBe('alt://rules'); // a link that is not an ALT app's is dropped, not followed
+    expect(link('t.website')).toBe('alt://rules');
+    expect(link('t.app_link')).toBe('altera://post/123');
+    expect(link('t.case')).toBe('alt://support/case/42');
+    expect(link('t.appeal')).toBe('alt://support/appeal/43');
+    // Security notices open the account's security settings.
+    await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: u.email, password: u.password, platform: 'altera' } });
+    expect((await inbox(u.accessToken, '?category=security')).items[0]).toMatchObject({ type: 'security.new_sign_in', link: 'alt://account/security' });
+  });
+
+  it('publishes what counts as breaking the rules, for anyone to read', async () => {
+    const res = await t.app.inject({ method: 'GET', url: '/rules' });
+    expect(res.statusCode).toBe(200);
+    const categories = res.json().rules.map((r: { category: string }) => r.category);
+    expect(categories).toEqual(expect.arrayContaining(['violence', 'hate', 'private_data', 'impersonation', 'insult', 'post_limit']));
+    expect(res.json().consequences.length).toBeGreaterThan(0);
+  });
+
   it('lets admins announce something to everyone', async () => {
     const someone = await signUp(t);
     let admin;

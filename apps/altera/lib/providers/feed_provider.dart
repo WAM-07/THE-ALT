@@ -310,5 +310,7 @@ final feedServiceProvider = Provider<FeedService>((ref) {
 });
 
 final feedProvider = StateNotifierProvider<FeedNotifier, FeedState>((ref) {
+  // One person's data: rebuilt from scratch when the signed-in account changes.
+  ref.watch(signedInAccountProvider);
   return FeedNotifier(ref.watch(feedServiceProvider), ref);
 });

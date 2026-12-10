@@ -43,6 +43,16 @@ describe('the Creator Control Panel (Module 18)', () => {
     ]);
     expect(a.ais[0]).toMatchObject({ id: ai.id, youOwn: false, youCreated: true, healthScore: 100, engagement: { followers: 1, posts: 1, likes: 1, influence: 8 } });
     expect(a.transactions.map((x: { as: string }) => x.as)).toEqual(['creator (royalty)', 'seller']);
+    // Trust (FE-4) and activity over time (FE-5): no token yet, so no badges; this week's post and like.
+    expect(a.ais[0].trust).toEqual({ tokenId: null, listed: false, rating: null, reviews: 0, openReports: 0, badges: [] });
+    expect(a.ais[0].weekly).toHaveLength(12);
+    expect(a.ais[0].weekly.at(-1)).toMatchObject({ posts: 1, likes: 1, comments: 0 });
+    expect(a.byWeek.at(-1)).toMatchObject({ posts: 1, likes: 1 });
+    await db.query(
+      `INSERT INTO core.cases (kind, platform, category, title, priority, subject_type, subject_id, subject_ai_id) VALUES ('report', 'altera', 'spam', 'Report', 'normal', 'ai', $1::text, $1::uuid)`,
+      [ai.id],
+    );
+    expect((await get('/me/creator-panel', alice.accessToken)).json().ais[0].trust.openReports).toBe(1);
 
     // Bob, the owner now: the rental minus the royalty and the fee.
     const b = (await get('/me/creator-panel', bob.accessToken)).json();

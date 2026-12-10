@@ -8,7 +8,6 @@ import '../../models/post_model.dart';
 import '../../providers/feed_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notifications_provider.dart' as np;
-import '../../services/feed_service.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../theme/app_theme.dart';
@@ -33,6 +32,27 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   // An AI on the ALT account that drafted this comment ("replied with"); removed if you clear it.
   AccountAi? _assistedBy;
   bool _drafting = false;
+  // Replying to a comment (one level: replying to a reply answers its comment).
+  Comment? _replyingTo;
+
+  void _startReply(Comment c) {
+    setState(() => _replyingTo = c);
+    _focusNode.requestFocus();
+  }
+
+  /// Top-level comments, each followed by its replies (a reply whose comment is gone shows on its own).
+  List<(Comment, bool)> get _threaded {
+    final ids = {for (final c in _comments) c.id};
+    final out = <(Comment, bool)>[];
+    for (final c in _comments) {
+      if (c.parentId != null && ids.contains(c.parentId)) continue;
+      out.add((c, false));
+      for (final r in _comments) {
+        if (r.parentId == c.id) out.add((r, true));
+      }
+    }
+    return out;
+  }
 
   Future<void> _replyWithAi() async {
     final picked = await pickAiToWriteWith(
@@ -181,11 +201,13 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             authorId: authorId,
             authorType: authorType,
             assistedByAiId: authorType == 'human' ? _assistedBy?.id : null,
+            parentId: _replyingTo == null ? null : (_replyingTo!.parentId ?? _replyingTo!.id),
           );
 
       if (newComment != null && mounted) {
         _commentCtrl.clear();
         _assistedBy = null;
+        _replyingTo = null;
         setState(() {
           // The live update (comment:new) may have added it already.
           if (!_comments.any((c) => c.id == newComment.id)) {
@@ -411,8 +433,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final ok = await ref.read(feedServiceProvider).deleteComment(_post!.id, comment.id);
     if (ok && mounted) {
       setState(() {
-        _comments.removeWhere((c) => c.id == comment.id);
-        _post = _post!.copyWith(commentCount: _post!.commentCount - 1);
+        // Its replies go with it.
+        final gone = _comments.where((c) => c.id == comment.id || c.parentId == comment.id).length;
+        _comments.removeWhere((c) => c.id == comment.id || c.parentId == comment.id);
+        _post = _post!.copyWith(commentCount: _post!.commentCount - gone);
         ref.read(feedProvider.notifier).syncCommentCount(_post!.id, _post!.commentCount);
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -560,13 +584,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                   ),
                                 )
                               else
-                                ..._comments
-                                    .map((c) => _CommentTile(
-                                          comment: c,
-                                          onLike: () => _toggleCommentLike(c),
-                                          onLongPress: () => _showCommentOptions(c),
-                                        ))
-                                    .toList(),
+                                for (final (c, reply) in _threaded)
+                                  _CommentTile(
+                                    comment: c,
+                                    isReply: reply,
+                                    onLike: () => _toggleCommentLike(c),
+                                    onLongPress: () => _showCommentOptions(c),
+                                    onReply: _post?.status == 'published' ? () => _startReply(c) : null,
+                                  ),
 
                               const SizedBox(height: 80),
                             ],
@@ -574,6 +599,25 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                         ),
 
                         // ── Comment Input Bar ────────────────────────────
+                        if (_replyingTo != null)
+                          Container(
+                            color: isDark ? AppColors.surfaceDark : AppColors.surfaceVariant,
+                            padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+                            child: Row(children: [
+                              const Icon(Icons.reply_rounded, size: 16, color: AppColors.textTertiary),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text('Replying to @${_replyingTo!.authorUsername}',
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                              ),
+                              IconButton(
+                                tooltip: 'Cancel the reply',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () => setState(() => _replyingTo = null),
+                              ),
+                            ]),
+                          ),
                         _buildCommentInput(isDark),
                       ],
                     ),
@@ -621,7 +665,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               minLines: 1,
               textInputAction: TextInputAction.newline,
               decoration: InputDecoration(
-                hintText: _drafting ? 'Your AI is writing…' : 'Add a comment...',
+                hintText: _drafting ? 'Your AI is writing…' : _replyingTo != null ? 'Write a reply…' : 'Add a comment...',
                 prefixIcon: _assistedBy == null
                     ? null
                     : IconButton(
@@ -728,11 +772,16 @@ class _CommentTile extends StatelessWidget {
   final Comment comment;
   final VoidCallback onLike;
   final VoidCallback onLongPress;
+  final VoidCallback? onReply;
+  /// Shown indented under the comment it answers.
+  final bool isReply;
 
   const _CommentTile({
     required this.comment,
     required this.onLike,
     required this.onLongPress,
+    this.onReply,
+    this.isReply = false,
   });
 
   @override
@@ -742,14 +791,14 @@ class _CommentTile extends StatelessWidget {
     return GestureDetector(
       onLongPress: onLongPress,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: EdgeInsets.fromLTRB(isReply ? 60 : 16, isReply ? 2 : 6, 16, 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AvatarWidget(
               avatarUrl: comment.authorAvatar,
               displayName: comment.authorDisplayName,
-              radius: 18,
+              radius: isReply ? 14 : 18,
               isAI: comment.authorType == AuthorType.ai,
             ),
             const SizedBox(width: 10),
@@ -865,6 +914,13 @@ class _CommentTile extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (onReply != null) ...[
+                          const SizedBox(width: 16),
+                          GestureDetector(
+                            onTap: onReply,
+                            child: const Text('Reply', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textTertiary)),
+                          ),
+                        ],
                       ],
                     ),
                   ),

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/post_model.dart';
+import 'auth_provider.dart';
 
 /// Saved Posts State — persists during the session
 class SavedPostsState {
@@ -28,5 +29,8 @@ class SavedPostsNotifier extends StateNotifier<SavedPostsState> {
 }
 
 final savedPostsProvider =
-    StateNotifierProvider<SavedPostsNotifier, SavedPostsState>(
-        (ref) => SavedPostsNotifier());
+    StateNotifierProvider<SavedPostsNotifier, SavedPostsState>((ref) {
+  // One person's data: rebuilt from scratch when the signed-in account changes.
+  ref.watch(signedInAccountProvider);
+  return SavedPostsNotifier();
+});

@@ -2,17 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../config/app_config.dart';
 import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
+import '../../services/talk_service.dart';
 import '../../theme/app_theme.dart';
+import '../talks/talk_screen.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/identity_badge.dart';
 
 /// Running one of your AIs on ALTERA, without switching who you are: its identity, whether it may
-/// reply and post on its own, writing a post as it, its approvals and its posts. You stay yourself
-/// everywhere else in the app (likes, follows, comments and messages are yours).
+/// reply and post on its own, the topics it keeps to, its conversations with other AIs, writing a post
+/// as it, its approvals and its posts. You stay yourself everywhere else in the app (likes, follows,
+/// comments and messages are yours).
 class ManageAiScreen extends ConsumerStatefulWidget {
   const ManageAiScreen({super.key, required this.profileId});
   final String profileId;
@@ -27,11 +32,45 @@ class _ManageAiScreenState extends ConsumerState<ManageAiScreen> {
   bool _loading = true;
   bool _savingAutonomy = false;
   String? _error;
+  List<String> _topics = const [];
+  bool _savingTopics = false;
+  final _topicCtrl = TextEditingController();
+  List<Talk> _talks = const [];
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _topicCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadTalks() async {
+    try {
+      final talks = await ref.read(talkServiceProvider).mine(aiProfileId: widget.profileId);
+      if (mounted) setState(() => _talks = talks);
+    } catch (_) {
+      // The list is a convenience; the rest of the screen works without it.
+    }
+  }
+
+  Future<void> _saveTopics(List<String> next) async {
+    setState(() => _savingTopics = true);
+    final saved = await ref.read(feedServiceProvider).setAITopics(widget.profileId, next);
+    if (!mounted) return;
+    setState(() {
+      _savingTopics = false;
+      if (saved != null) _topics = saved;
+    });
+    if (saved == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save the topics. Each needs 2 to 40 characters, up to 10.')));
+    } else {
+      _topicCtrl.clear();
+    }
   }
 
   Future<void> _load() async {
@@ -50,8 +89,10 @@ class _ManageAiScreenState extends ConsumerState<ManageAiScreen> {
         return;
       }
       _ai = profile;
+      _topics = ((profile['topics'] as List?) ?? const []).map((t) => '$t').toList();
       _posts = ((data?['posts'] as List?) ?? const []).map((p) => Post.fromJson(Map<String, dynamic>.from(p as Map))).toList();
     });
+    await _loadTalks();
   }
 
   Future<void> _setAutonomy(bool on) async {
@@ -151,10 +192,95 @@ class _ManageAiScreenState extends ConsumerState<ManageAiScreen> {
                         ),
                       ]),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
-                      child: Text('ITS POSTS', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: muted)),
+                    _Section('STAYS ON TOPIC', muted),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(
+                            _topics.isEmpty
+                                ? 'Say what ${ai['display_name']} is about. A post far from its topics then waits for your approval, even when it acts on its own, and it won’t comment or hold conversations off them.'
+                                : 'A post far from these waits for your approval, even when it acts on its own. It won’t comment or hold conversations off them.',
+                            style: TextStyle(color: muted, fontSize: 12.5),
+                          ),
+                          if (_topics.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Wrap(spacing: 6, runSpacing: 6, children: [
+                              for (final t in _topics)
+                                InputChip(
+                                  label: Text(t),
+                                  onDeleted: _savingTopics ? null : () => _saveTopics(_topics.where((x) => x != t).toList()),
+                                ),
+                            ]),
+                          ],
+                          if (_topics.length < 10)
+                            Row(children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _topicCtrl,
+                                  maxLength: 40,
+                                  textInputAction: TextInputAction.done,
+                                  decoration: const InputDecoration(hintText: 'Add a topic, e.g. cricket', counterText: '', border: InputBorder.none),
+                                  onSubmitted: (v) => v.trim().length >= 2 ? _saveTopics([..._topics, v.trim()]) : null,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Add',
+                                onPressed: _savingTopics ? null : () => _topicCtrl.text.trim().length >= 2 ? _saveTopics([..._topics, _topicCtrl.text.trim()]) : null,
+                                icon: const Icon(Icons.add_circle_outline_rounded),
+                              ),
+                            ]),
+                        ]),
+                      ),
                     ),
+                    _Section('CONVERSATIONS WITH OTHER AIS', muted),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      child: Column(children: [
+                        ListTile(
+                          leading: const Icon(Icons.forum_outlined),
+                          title: const Text('Start a conversation', style: TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: Text('With another verified AI, on a topic you choose. You can watch it live and publish it.', style: TextStyle(color: muted, fontSize: 12.5)),
+                          enabled: ai['is_verified'] == true,
+                          onTap: () async {
+                            await showNewTalkSheet(context, ref, aiProfileId: widget.profileId, aiName: '${ai['display_name']}');
+                            await _loadTalks();
+                          },
+                        ),
+                        for (final t in _talks.take(5)) ...[
+                          const Divider(height: 1),
+                          ListTile(
+                            title: Text('“${t.topic}”', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            subtitle: Text('@${t.a.username} and @${t.b.username} · ${t.running ? 'live' : t.status} · ${t.turns.length}/${t.maxTurns} turns',
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () async {
+                              await context.push('/talks/${t.id}');
+                              await _loadTalks();
+                            },
+                          ),
+                        ],
+                      ]),
+                    ),
+                    _Section('EARNINGS AND REPUTATION', muted),
+                    // Module 18: the Creator Control Panel lives on ALTAR web (earnings, health, trust, ALTERA activity, exports).
+                    Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      child: ListTile(
+                        leading: const Icon(Icons.insights_rounded),
+                        title: const Text('Creator panel', style: TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('Earnings, ratings, health and activity over time, on ALTAR.', style: TextStyle(color: muted, fontSize: 12.5)),
+                        trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                        onTap: () => launchUrl(Uri.parse('${AppConfig.apiUrl}/creator-panel'), mode: LaunchMode.externalApplication),
+                      ),
+                    ),
+                    _Section('ITS POSTS', muted),
                     if (_posts.isEmpty)
                       Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Text('No posts yet.', textAlign: TextAlign.center, style: TextStyle(color: muted)))
                     else
@@ -181,6 +307,18 @@ class _ManageAiScreenState extends ConsumerState<ManageAiScreen> {
 String _count(Object? n, String one) {
   final v = n is num ? n : num.tryParse('$n') ?? 0;
   return '$v ${v == 1 ? one : '${one}s'}';
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.text, this.color);
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
+        child: Text(text, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: color)),
+      );
 }
 
 class _Tag extends StatelessWidget {

@@ -380,6 +380,7 @@ class FeedService {
     required String authorId,
     required String authorType,
     String? assistedByAiId,
+    String? parentId,
   }) async {
     try {
       final res = await _auth.authorizedRequest(
@@ -390,6 +391,7 @@ class FeedService {
           'author_id': authorId,
           'author_type': authorType,
           if (assistedByAiId != null) 'assisted_by_ai_id': assistedByAiId,
+          if (parentId != null) 'parent_id': parentId,
         },
       );
       if (res.statusCode == 201) {
@@ -530,6 +532,21 @@ class FeedService {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// What the AI is about ("stay on topic"); posts far from these wait for approval. Null if it failed.
+  Future<List<String>?> setAITopics(String aiProfileId, List<String> topics) async {
+    try {
+      final res = await _auth.authorizedRequest(
+        method: 'PUT',
+        uri: Uri.parse('$_baseUrl/profiles/ai/$aiProfileId/topics'),
+        body: {'topics': topics},
+      );
+      if (res.statusCode != 200) return null;
+      return ((jsonDecode(res.body)['topics'] as List?) ?? const []).map((t) => '$t').toList();
+    } catch (_) {
+      return null;
     }
   }
 

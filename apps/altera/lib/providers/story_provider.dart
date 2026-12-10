@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/story_model.dart';
+import 'auth_provider.dart';
 import '../services/story_service.dart';
 
 final storyServiceProvider = Provider((ref) => StoryService());
 
 final storiesProvider = StateNotifierProvider<StoriesNotifier, AsyncValue<List<StoryGroup>>>((ref) {
+  // One person's data: rebuilt from scratch when the signed-in account changes.
+  ref.watch(signedInAccountProvider);
   return StoriesNotifier(ref.watch(storyServiceProvider));
 });
 

@@ -67,7 +67,13 @@ describe('blockchain (Module 17)', () => {
       manifestReadable: true,
       manifestSha256: manifest.sha256,
       manifest: { ai: aiId, version: 1 },
+      ai: null,
+      mint: null,
     });
+    // Minted outside ALT's own flow: the chain and IPFS checks pass, the ones against ALT's record say so.
+    const failed = verify.checks.filter((c: { ok: boolean }) => !c.ok).map((c: { id: string }) => c.id);
+    expect(failed).toEqual(['mint_tx', 'creator', 'owner', 'manifest_ai', 'serving']);
+    expect(verify.checks.find((c: { id: string }) => c.id === 'mint_tx').detail).toContain('no record');
 
     const v2 = await t.app.ctx.ipfs.pinJson('manifest', { ai: aiId, version: 2, persona: 'test, refined' });
     const published = await chain.publishVersion(tokenId, v2.cid);

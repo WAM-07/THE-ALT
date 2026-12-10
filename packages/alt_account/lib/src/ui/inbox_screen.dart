@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../errors.dart';
 import '../inbox.dart';
+import '../links.dart';
 
 /// The ALT inbox: one list of notifications shared by ALTER, ALTAR and ALTERA.
 class AltInboxScreen extends StatefulWidget {
@@ -218,11 +219,37 @@ class _AltInboxScreenState extends State<AltInboxScreen> {
                           title: Text(n.title, style: TextStyle(fontWeight: n.read ? FontWeight.normal : FontWeight.w700)),
                           subtitle: Text([if (n.body != null) n.body!, '${n.platform.toUpperCase()} · ${_ago(n.createdAt)}'].join('\n')),
                           isThreeLine: n.body != null,
-                          trailing: n.read ? null : Icon(Icons.circle, size: 10, color: scheme.primary),
+                          trailing: n.read
+                              ? (n.link == null ? null : Icon(Icons.chevron_right, color: scheme.onSurfaceVariant))
+                              : Icon(Icons.circle, size: 10, color: scheme.primary),
                         );
+                        // A staff decision: say plainly that it can be appealed, with the button to do it.
+                        final appeal = AltLink.parse(n.link)?.appealOf;
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 10),
-                          child: Card(margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias, child: tile),
+                          child: Card(
+                            margin: EdgeInsets.zero,
+                            clipBehavior: Clip.antiAlias,
+                            child: appeal == null
+                                ? tile
+                                : Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      tile,
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(68, 0, 14, 10),
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: OutlinedButton.icon(
+                                            onPressed: () => _tap(n),
+                                            icon: const Icon(Icons.gavel_outlined, size: 18),
+                                            label: const Text('Think this is a mistake? Appeal'),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
                         );
                       },
                     ),

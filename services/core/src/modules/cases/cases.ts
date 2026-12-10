@@ -80,6 +80,8 @@ export interface NewCase {
   relatedCaseId?: string | null;
   service?: string | null;
   ip?: string | null;
+  /** False for a staff member's own decision: it gets its own case, never merged into a report's. */
+  merge?: boolean;
 }
 
 /**
@@ -88,7 +90,7 @@ export interface NewCase {
  * person reporting the same thing twice counts once.
  */
 export async function fileCase(client: pg.PoolClient, n: NewCase): Promise<{ case: CaseRow; merged: boolean; duplicate: boolean }> {
-  const mergeable = (n.kind === 'report' || n.kind === 'flag') && n.subject;
+  const mergeable = n.merge !== false && (n.kind === 'report' || n.kind === 'flag') && n.subject;
   if (mergeable) {
     // A person or an AI is the same everywhere in ALT, so reports about them merge whichever app they
     // came from; a post, comment or review id belongs to one platform.
@@ -170,6 +172,7 @@ export async function fileCase(client: pg.PoolClient, n: NewCase): Promise<{ cas
       title: `We got your request #${c.number}`,
       body: 'ALT staff will answer here and in your inbox.',
       data: { caseId: c.id, number: Number(c.number) },
+      link: `alt://support/case/${Number(c.number)}`,
     });
   }
   return { case: c, merged: false, duplicate: false };
@@ -222,6 +225,17 @@ export const APPEALABLE: Record<string, string> = {
   remove_content: 'Your content was removed',
   warn_user: 'You were warned',
   lock_account: 'Your account was locked',
+};
+
+/** What a decision taken directly (from the AIs or People page) is called in its case's title. */
+export const DIRECT_ACTION_TITLE: Record<string, string> = {
+  suspend_ai: 'Suspended on-chain',
+  unsuspend_ai: 'Suspension lifted',
+  warn_user: 'Warned',
+  lock_account: 'Account locked',
+  unlock_account: 'Account unlocked',
+  sign_out_everywhere: 'Signed out everywhere',
+  remove_content: 'Removed',
 };
 
 /** Staff decisions about this person (or their AI or content), newest first. */

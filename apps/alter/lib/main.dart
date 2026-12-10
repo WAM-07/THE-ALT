@@ -103,16 +103,22 @@ class _AlterAppState extends State<AlterApp> {
     });
   }
 
-  /// Opens an `alter://…` link from a notification, or the inbox when it has none.
+  /// Opens a notification's link (ALTER's screens, Help & support and appeals, the rules, ALTAR's website,
+  /// ALTERA), or the inbox when it has none.
   void _openLink(String? link) {
-    if (link != null && link.startsWith('alter://') && link.length > 'alter://'.length) {
-      final path = '/${link.substring('alter://'.length)}';
-      // A tab (or where one used to be) is switched to; anything else opens on top.
-      const tabs = {'/chats', '/studio', '/you', '/home', '/chat', '/dataset', '/training'};
-      tabs.contains(Uri.parse(path).path) ? goRouter.go(path) : goRouter.push(path);
-    } else {
+    final context = goRouter.routerDelegate.navigatorKey.currentContext;
+    if (context == null || AltLink.parse(link) == null) {
       goRouter.push('/inbox');
+      return;
     }
+    openAltLink(
+      context,
+      link: link,
+      client: altAccount,
+      goInApp: openAlterPath,
+      openAccount: () => goRouter.push('/account'),
+      openOtherApp: openAltAppOrSite(altAccount, altHandoff),
+    );
   }
 
   @override

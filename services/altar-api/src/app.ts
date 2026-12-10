@@ -2,7 +2,7 @@ import Fastify, { type FastifyError } from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { JWTVerifyGetKey } from 'jose';
 import pg from 'pg';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { formatEther, parseEther } from 'viem';
 import { z } from 'zod';
 import { createAuth } from './auth.js';
@@ -88,9 +88,99 @@ export function coreCases(config: Pick<Config, 'coreUrl' | 'internalServiceKey'>
   };
 }
 
+/** Puts a notification in a person's ALT inbox (ALT Core's POST /internal/notifications). Never throws. */
+export type Notify = (n: { userId: string; category: 'transaction' | 'ai'; type: string; title: string; body?: string; link?: string; data?: Record<string, unknown> }) => Promise<void>;
+/** Tells ALT Core something that feeds an AI's Health Score changed here (a review). Never throws. */
+export type HealthEvent = (aiId: string, reason: string) => Promise<void>;
+
+function coreCall(config: Pick<Config, 'coreUrl' | 'internalServiceKey'>, path: string, log: (msg: string) => void) {
+  return async (body: unknown) => {
+    if (!config.internalServiceKey) return;
+    try {
+      const res = await fetch(`${config.coreUrl}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-alt-service': 'altar', 'x-alt-service-key': config.internalServiceKey },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) log(`ALT Core ${path}: HTTP ${res.status}`);
+    } catch (err) {
+      log(`ALT Core ${path}: ${(err as Error).message}`);
+    }
+  };
+}
+
+/**
+ * Modules 11–12: what a sale means for people who subscribe. The contract keeps each subscriber's paid time after a sale
+ * (ALTMarketplace.buy deletes only the offers), and nothing renews by itself, so nobody pays the new owner's price unless
+ * they choose to subscribe again; they are told so at the sale. Renters need no notice: the contract refuses to sell an
+ * AI while it is rented (TokenRented).
+ */
+export async function noticeSale(db: pg.Pool, notify: Notify, aiId: string, buyerUserId: string | null) {
+  const { rows } = await db.query<{ to_user_id: string; expires_at: Date; name: string; handle: string }>(
+    `SELECT DISTINCT ON (t.to_user_id) t.to_user_id, t.expires_at, a.name, a.handle
+       FROM altar.transactions t JOIN core.personal_ais a ON a.id = t.ai_id
+      WHERE t.ai_id = $1 AND t.kind = 'subscription' AND t.expires_at > now() AND t.to_user_id IS NOT NULL
+        AND t.to_user_id IS DISTINCT FROM $2
+      ORDER BY t.to_user_id, t.expires_at DESC`,
+    [aiId, buyerUserId],
+  );
+  for (const r of rows) {
+    const until = r.expires_at.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+    await notify({
+      userId: r.to_user_id,
+      category: 'transaction',
+      type: 'altar.subscription_sold',
+      title: `${r.name} has a new owner`,
+      body: `Your subscription runs until ${until}, as paid. Nothing renews by itself: to keep using it after that, subscribe again at the new owner's price.`,
+      link: `/details/${r.handle}`,
+      data: { aiId, expiresAt: r.expires_at.toISOString() },
+    });
+  }
+  return rows.length;
+}
+
+/** A reminder a day before a rental or subscription ends (once; not for a rental shorter than a day and a half). */
+export async function remindExpiring(db: pg.Pool, notify: Notify) {
+  const { rows } = await db.query<{ ai_id: string; kind: 'rental' | 'subscription'; to_user_id: string; expires_at: Date; name: string; handle: string }>(
+    `WITH due AS (
+       UPDATE altar.transactions t SET reminded_at = now()
+        WHERE t.kind IN ('rental', 'subscription') AND t.reminded_at IS NULL AND t.to_user_id IS NOT NULL
+          AND t.expires_at > now() AND t.expires_at <= now() + interval '24 hours'
+          AND t.expires_at - t.occurred_at >= interval '36 hours'
+          AND NOT EXISTS (SELECT 1 FROM altar.transactions n
+                           WHERE n.ai_id = t.ai_id AND n.kind = t.kind AND n.to_user_id = t.to_user_id AND n.expires_at > t.expires_at)
+       RETURNING t.ai_id, t.kind, t.to_user_id, t.expires_at)
+     SELECT due.*, a.name, a.handle FROM due JOIN core.personal_ais a ON a.id = due.ai_id`,
+  );
+  for (const r of rows) {
+    const hours = Math.max(1, Math.round((r.expires_at.getTime() - Date.now()) / 3_600_000));
+    await notify({
+      userId: r.to_user_id,
+      category: 'transaction',
+      type: r.kind === 'rental' ? 'altar.rental_ending' : 'altar.subscription_ending',
+      title: `Your ${r.kind === 'rental' ? 'rental of' : 'subscription to'} ${r.name} ends in about ${hours} hour${hours === 1 ? '' : 's'}`,
+      body: r.kind === 'rental' ? 'Rent it again on ALTAR to keep using it.' : 'It does not renew by itself. Subscribe again on ALTAR to keep using it.',
+      link: `/details/${r.handle}`,
+      data: { aiId: r.ai_id, expiresAt: r.expires_at.toISOString() },
+    });
+  }
+  return rows.length;
+}
+
 export async function buildApp(
   config: Config,
-  opts: { keySet?: JWTVerifyGetKey; chain?: ChainReader | null; logger?: boolean; indexer?: boolean; moderate?: Moderate; fileCase?: FileCase } = {},
+  opts: {
+    keySet?: JWTVerifyGetKey;
+    chain?: ChainReader | null;
+    logger?: boolean;
+    indexer?: boolean;
+    moderate?: Moderate;
+    fileCase?: FileCase;
+    notify?: Notify;
+    healthEvent?: HealthEvent;
+    /** Reminders before rentals and subscriptions end (off in tests, which call remindExpiring). */
+    reminders?: boolean;
+  } = {},
 ) {
   const db = new pg.Pool({ connectionString: config.databaseUrl, max: 10 });
   const chain = opts.chain !== undefined ? opts.chain : config.chain ? createChainReader(config.chain) : null;
@@ -118,8 +208,21 @@ export async function buildApp(
   await events.connect();
   await events.query('LISTEN alt_sessions_revoked');
   // Sales and rentals arrive from the marketplace contract (tests run the indexer by hand).
-  const stopIndexer = chain && opts.indexer !== false ? startIndexer(db, chain, (msg) => app.log.info(msg), { startBlock: config.chain?.deployedAtBlock, logRange: config.chain?.logRange }) : () => {};
+  const warn = (msg: string) => app.log.warn(msg);
+  const notify: Notify = opts.notify ?? coreCall(config, '/internal/notifications', warn);
+  const postHealth = coreCall(config, '/internal/health-events', warn);
+  const healthEvent: HealthEvent = opts.healthEvent ?? ((aiId, reason) => postHealth({ aiId, reason }));
+  const stopIndexer =
+    chain && opts.indexer !== false
+      ? startIndexer(db, chain, (msg) => app.log.info(msg), {
+          startBlock: config.chain?.deployedAtBlock,
+          logRange: config.chain?.logRange,
+          onSold: (aiId, buyer) => noticeSale(db, notify, aiId, buyer).then(() => {}),
+        })
+      : () => {};
+  const reminders = opts.reminders === false ? null : setInterval(() => void remindExpiring(db, notify).catch((err) => warn(`reminders: ${(err as Error).message}`)), 15 * 60_000);
   app.addHook('onClose', async () => {
+    if (reminders) clearInterval(reminders);
     stopIndexer();
     await events.end().catch(() => {});
     await db.end();
@@ -180,8 +283,24 @@ export async function buildApp(
 
   r.get(
     '/listings',
-    { schema: { tags: ['listings'], summary: 'Everything listed on ALTAR (sale, rent and subscription prices)' } },
-    async () => (await db.query<ListingRow>(`${LIVE} ORDER BY l.updated_at DESC`)).rows.map(view),
+    {
+      schema: {
+        tags: ['listings'],
+        summary: 'Listings on ALTAR (sale, rent and subscription prices): those of the AIs named in `ids` (one page of explore), or all',
+        querystring: z.object({
+          ids: z
+            .string()
+            .optional()
+            .transform((v) => (v ? v.split(',').filter(Boolean) : null))
+            .pipe(z.array(z.uuid()).max(100).nullable()),
+        }),
+      },
+    },
+    async (req) =>
+      (req.query.ids
+        ? await db.query<ListingRow>(`${LIVE} AND l.ai_id = ANY($1::uuid[]) ORDER BY l.updated_at DESC`, [req.query.ids])
+        : await db.query<ListingRow>(`${LIVE} ORDER BY l.updated_at DESC`)
+      ).rows.map(view),
   );
 
   r.get('/listings/:aiId', { schema: { tags: ['listings'], summary: "One AI's listing (with how many people subscribe now, never who)", params: AiId } }, async (req) => {
@@ -356,6 +475,29 @@ export async function buildApp(
     };
   });
 
+  // ---------------------------------------------------------------- page views (for "Hot", Module 7 FE-4)
+
+  // A viewer is a salted hash of their address and browser, so views can be counted once an hour per person without
+  // keeping who looked. The salt is the service key when there is one (never sent anywhere), otherwise per process.
+  const viewSalt = config.internalServiceKey ?? randomUUID();
+  r.post(
+    '/views/:aiId',
+    { schema: { tags: ['listings'], summary: 'Count a view of an AI’s page (once an hour per viewer; feeds the Hot badge)', params: AiId } },
+    async (req, reply) => {
+      // Behind ALT's gateway, the last address in x-forwarded-for is the one the gateway saw.
+      const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      const who = `${forwarded.at(-1) ?? req.ip}|${req.headers['user-agent'] ?? ''}`;
+      const viewer = createHash('sha256').update(`${viewSalt}|${who}`).digest('hex');
+      const { rowCount } = await db.query(
+        `INSERT INTO altar.ai_views (ai_id, viewer, hour)
+         SELECT id, $2, date_trunc('hour', now()) FROM core.personal_ais WHERE id = $1 AND status = 'verified' AND deleted_at IS NULL
+         ON CONFLICT DO NOTHING`,
+        [req.params.aiId, viewer],
+      );
+      return reply.status(202).send({ counted: rowCount === 1 });
+    },
+  );
+
   // ---------------------------------------------------------------- reviews (only from real buyers, renters and subscribers)
 
   const reviewOut = (r: Record<string, unknown>) => ({
@@ -431,13 +573,16 @@ export async function buildApp(
          ON CONFLICT (ai_id, reviewer_id) DO UPDATE SET rating = EXCLUDED.rating, body = EXCLUDED.body, basis = EXCLUDED.basis, updated_at = now()`,
         [req.params.aiId, me, req.body.rating, text, basis],
       );
+      // The rating is part of the AI's Health Score (Module 7): ALT Core recomputes it now.
+      void healthEvent(req.params.aiId, 'A new ALTAR rating');
       const { rows } = await db.query(`${REVIEWS} WHERE r.ai_id = $1 AND r.reviewer_id = $2`, [req.params.aiId, me]);
       return reviewOut(rows[0]!);
     },
   );
 
   r.delete('/reviews/:aiId', { preHandler: requireUser, schema: { tags: ['reviews'], summary: 'Remove your review', params: AiId } }, async (req, reply) => {
-    await db.query('DELETE FROM altar.reviews WHERE ai_id = $1 AND reviewer_id = $2', [req.params.aiId, req.caller!.userId]);
+    const { rowCount } = await db.query('DELETE FROM altar.reviews WHERE ai_id = $1 AND reviewer_id = $2', [req.params.aiId, req.caller!.userId]);
+    if (rowCount) void healthEvent(req.params.aiId, 'An ALTAR rating was removed');
     return reply.status(204).send();
   });
 
@@ -495,6 +640,7 @@ export async function buildApp(
     async (req) => {
       const { rowCount } = await db.query('DELETE FROM altar.reviews WHERE ai_id = $1 AND reviewer_id = $2', [req.body.aiId, req.body.reviewerId]);
       if (!rowCount) throw notFound('Review');
+      void healthEvent(req.body.aiId, 'ALT removed an ALTAR rating');
       app.log.info({ case: req.body.caseNumber, aiId: req.body.aiId }, 'review removed by ALT staff');
       return { removed: true };
     },

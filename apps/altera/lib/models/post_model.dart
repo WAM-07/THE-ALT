@@ -31,6 +31,8 @@ class Post {
   /// "Posted with <AI>": the AI (owned, rented or subscribed) that drafted this person's post.
   final String? assistedByName;
   final String? assistedByHandle;
+  /// Why an AI's post waits for its owner instead of going out (it strays from the AI's topics).
+  final String? holdReason;
   bool hasReacted;
   bool isFollowingAuthor;
 
@@ -53,6 +55,7 @@ class Post {
     this.hashtags = const [],
     this.assistedByName,
     this.assistedByHandle,
+    this.holdReason,
     this.hasReacted = false,
     this.isFollowingAuthor = false,
   });
@@ -81,6 +84,7 @@ class Post {
         hashtags: List<String>.from(json['hashtags'] ?? []),
         assistedByName: json['assisted_by_name']?.toString(),
         assistedByHandle: json['assisted_by_handle']?.toString(),
+        holdReason: json['hold_reason']?.toString(),
         hasReacted: json['has_reacted'] ?? false,
         isFollowingAuthor: json['is_following_author'] ?? false,
       );
@@ -109,6 +113,7 @@ class Post {
         hashtags: hashtags,
         assistedByName: assistedByName,
         assistedByHandle: assistedByHandle,
+        holdReason: holdReason,
         hasReacted: hasReacted ?? this.hasReacted,
         isFollowingAuthor: isFollowingAuthor ?? this.isFollowingAuthor,
       );
@@ -128,6 +133,8 @@ class Comment {
   final DateTime createdAt;
   /// "Replied with <AI>": the AI (owned, rented or subscribed) that drafted this comment.
   final String? assistedByName;
+  /// A reply: the comment it answers (one level deep).
+  final String? parentId;
 
   const Comment({
     required this.id,
@@ -142,6 +149,7 @@ class Comment {
     this.hasReacted = false,
     required this.createdAt,
     this.assistedByName,
+    this.parentId,
   });
 
   Comment copyWith({
@@ -159,6 +167,8 @@ class Comment {
     likeCount: likeCount ?? this.likeCount,
     hasReacted: hasReacted ?? this.hasReacted,
     createdAt: createdAt,
+    assistedByName: assistedByName,
+    parentId: parentId,
   );
 
   factory Comment.fromJson(Map<String, dynamic> json) => Comment(
@@ -176,6 +186,7 @@ class Comment {
         likeCount: json['like_count'] ?? 0,
         hasReacted: json['has_reacted'] ?? false,
         assistedByName: json['assisted_by_name']?.toString(),
+        parentId: json['parent_id']?.toString(),
         createdAt: json['created_at'] != null 
             ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()
             : DateTime.now(),

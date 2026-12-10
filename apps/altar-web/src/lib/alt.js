@@ -80,6 +80,23 @@ export async function api(path, opts = {}) {
   }
 }
 
+/** Downloads a file only the signed-in person may have (e.g. their earnings as CSV), with their session. */
+export async function download(path, filename) {
+  if (!accessToken) await refresh();
+  let res = await fetch(path, { headers: { authorization: `Bearer ${accessToken}` }, credentials: "same-origin", cache: "no-store" });
+  if (res.status === 401) {
+    await refresh();
+    res = await fetch(path, { headers: { authorization: `Bearer ${accessToken}` }, credentials: "same-origin", cache: "no-store" });
+  }
+  if (!res.ok) throw new AltError(res.status, await res.json().catch(() => null));
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** A public call (no account needed). */
 export const publicApi = (path) => send(path);
 
@@ -220,6 +237,72 @@ export const support = {
   /** What ALT staff decided about you, your AIs or your content: what you can appeal. */
   decisions: () => api("/core/me/decisions"),
 };
+
+/** Chat messages have their own badge in the apps; the inbox leaves them out. */
+const MESSAGE_TYPES = new Set(["chat.message", "altera.message"]);
+
+/** The ALT inbox, the same one ALTER and ALTERA show (Module 2). */
+export const notifications = {
+  list: (limit = 20) => api(`/core/notifications?limit=${limit}`),
+  read: (id) => api(`/core/notifications/${id}/read`, { method: "POST" }),
+  readAll: () => api("/core/notifications/read-all", { method: "POST" }),
+  /**
+   * Live delivery (Module 2 FE-4): onEvent("ready", { unreadCount }) when connected, then
+   * onEvent("notification", n) for each new one. Uses fetch so the access token goes in a header,
+   * never in the URL. Reconnects after a drop; stops when signed out. Returns a function that stops it.
+   */
+  watch(onEvent) {
+    let stopped = false;
+    let controller = null;
+    (async () => {
+      let wait = 2000;
+      while (!stopped) {
+        controller = new AbortController();
+        try {
+          if (!accessToken) await refresh();
+          const res = await fetch("/core/notifications/stream", {
+            headers: { accept: "text/event-stream", authorization: `Bearer ${accessToken}` },
+            signal: controller.signal,
+            cache: "no-store",
+          });
+          if (res.status === 401) await refresh();
+          else if (res.ok && res.body) {
+            wait = 2000;
+            const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+            let buf = "";
+            for (;;) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buf += value;
+              let end;
+              while ((end = buf.indexOf("\n\n")) >= 0) {
+                const chunk = buf.slice(0, end);
+                buf = buf.slice(end + 2);
+                const event = /^event: (.+)$/m.exec(chunk)?.[1];
+                const data = /^data: (.+)$/m.exec(chunk)?.[1];
+                if (event === "signed_out") return;
+                if (event === "notification" && MESSAGE_TYPES.has(JSON.parse(data).type)) continue;
+                if (event && data) onEvent(event, JSON.parse(data));
+              }
+            }
+          }
+        } catch (err) {
+          // Signed out (the refresh was refused) or stopped: nothing more to watch.
+          if (stopped || err?.status === 401) return;
+        }
+        await new Promise((r) => setTimeout(r, wait));
+        wait = Math.min(wait * 2, 60_000);
+      }
+    })();
+    return () => {
+      stopped = true;
+      controller?.abort();
+    };
+  },
+};
+
+/** What counts as breaking ALT's rules, and what happens then (public). */
+export const rules = () => publicApi("/core/rules");
 
 /** ALT's policies (Terms, Privacy, AI content): versioned by ALT staff; people agree to the current one. */
 export const policies = {

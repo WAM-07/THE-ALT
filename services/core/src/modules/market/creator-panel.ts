@@ -1,6 +1,7 @@
 import { formatEther } from 'viem';
 import type { Ctx } from '../../context.js';
 import { textPdf } from '../../lib/pdf.js';
+import { badgesOf } from './ranking.js';
 
 /**
  * Module 18: the Creator Control Panel. One place for a creator's AIs: earnings and royalties (ALTAR's
@@ -54,7 +55,7 @@ export async function creatorPanel(ctx: Ctx, userId: string) {
     [userId],
   );
   const ids = ais.map((a) => a.id);
-  const [{ rows: versions }, earnings, engagement] = await Promise.all([
+  const [{ rows: versions }, earnings, engagement, market, weekly, { rows: reports }, { rows: tokens }] = await Promise.all([
     ctx.db.query<{ ai_id: string; versions: number; trained: number; latest_readiness: string | null; current_no: number | null }>(
       `SELECT v.ai_id, count(*)::int AS versions, count(*) FILTER (WHERE v.engine = 'adapter')::int AS trained,
               (array_agg(v.readiness ORDER BY v.version_no DESC) FILTER (WHERE v.readiness IS NOT NULL))[1] AS latest_readiness,
@@ -72,6 +73,35 @@ export async function creatorPanel(ctx: Ctx, userId: string) {
       );
       return rows;
     })(),
+    // Trust on ALTAR (Module 18 FE-4): listed or not, rating, recent sales and views (ALTAR's view), for the badges.
+    (async () => {
+      if (!(await viewExists(ctx, 'altar.ai_market'))) return [];
+      const { rows } = await ctx.db.query<{ ai_id: string; listed: boolean; trades_7d: number; views_48h: number; avg_rating: string | null; reviews: number }>(
+        'SELECT * FROM altar.ai_market WHERE ai_id = ANY($1::uuid[])',
+        [ids],
+      );
+      return rows;
+    })(),
+    // ALTERA activity week by week (Module 18 FE-5).
+    (async () => {
+      if (!(await viewExists(ctx, 'altera.ai_weekly'))) return [];
+      const { rows } = await ctx.db.query<{ ai_id: string; week: Date; posts: number; likes: number; comments: number }>(
+        'SELECT * FROM altera.ai_weekly WHERE ai_id = ANY($1::uuid[]) ORDER BY week',
+        [ids],
+      );
+      return rows;
+    })(),
+    ctx.db.query<{ ai_id: string; n: number }>(
+      `SELECT subject_ai_id AS ai_id, count(*)::int AS n FROM core.cases
+        WHERE subject_ai_id = ANY($1::uuid[]) AND kind IN ('report', 'flag') AND status IN ('open', 'in_progress', 'waiting') GROUP BY subject_ai_id`,
+      [ids],
+    ),
+    ctx.db.query<{ ai_id: string; token_id: string; minted_at: Date; chats_48h: number }>(
+      `SELECT t.ai_id, t.token_id::text, t.minted_at,
+              (SELECT count(*)::int FROM core.interaction_log l WHERE l.ai_id = t.ai_id AND l.channel IN ('altar_trial', 'altar_rental') AND l.created_at > now() - interval '48 hours') AS chats_48h
+         FROM core.ai_identity_tokens t WHERE t.ai_id = ANY($1::uuid[])`,
+      [ids],
+    ),
   ]);
 
   const sum = (rows: typeof earnings, pick: (r: (typeof earnings)[number]) => bigint) => rows.reduce((n, r) => n + pick(r), 0n);
@@ -82,6 +112,12 @@ export async function creatorPanel(ctx: Ctx, userId: string) {
     royalties: pol(sum(rows, (r) => r.royalty)),
     total: pol(sum(rows, (r) => r.total)),
   });
+  const weeks = new Map<string, { posts: number; likes: number; comments: number }>();
+  for (const w of weekly) {
+    const k = w.week.toISOString().slice(0, 10);
+    const t = weeks.get(k) ?? { posts: 0, likes: 0, comments: 0 };
+    weeks.set(k, { posts: t.posts + w.posts, likes: t.likes + w.likes, comments: t.comments + w.comments });
+  }
   const months = new Map<string, bigint>();
   for (const r of earnings) {
     const m = r.occurred_at.toISOString().slice(0, 7);
@@ -91,9 +127,13 @@ export async function creatorPanel(ctx: Ctx, userId: string) {
   return {
     totals: { ...byKind(earnings), transactions: earnings.length },
     byMonth: [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, wei]) => ({ month, ...pol(wei) })),
+    // All their AIs' ALTERA activity, the last 12 weeks (Monday of each week).
+    byWeek: [...weeks.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([week, n]) => ({ week, ...n })),
     ais: ais.map((a) => {
       const v = versions.find((x) => x.ai_id === a.id);
       const e = engagement.find((x) => x.ai_id === a.id);
+      const m = market.find((x) => x.ai_id === a.id);
+      const t = tokens.find((x) => x.ai_id === a.id);
       return {
         id: a.id,
         name: a.name,
@@ -107,6 +147,19 @@ export async function creatorPanel(ctx: Ctx, userId: string) {
         engagement: e
           ? { followers: e.followers, posts: e.posts, postsLast30Days: e.posts_30d, likes: e.likes, commentsReceived: e.comments_received, commentsWritten: e.comments_written, influence: e.influence ?? null }
           : null,
+        // Reputation and trust (Module 18 FE-4): its token, ALTAR rating and badges, and reports ALT staff still have open.
+        trust: {
+          tokenId: t?.token_id ?? null,
+          listed: m?.listed ?? false,
+          rating: m?.avg_rating == null ? null : Number(m.avg_rating),
+          reviews: m?.reviews ?? 0,
+          openReports: reports.find((x) => x.ai_id === a.id)?.n ?? 0,
+          badges:
+            a.status === 'verified'
+              ? badgesOf({ trades_7d: m?.trades_7d ?? 0, views_48h: m?.views_48h ?? 0, chats_48h: t?.chats_48h ?? 0, avg_rating: m?.avg_rating ?? null, reviews: m?.reviews ?? 0, health_score: a.health_score, minted_at: t?.minted_at ?? null })
+              : [],
+        },
+        weekly: weekly.filter((w) => w.ai_id === a.id).map((w) => ({ week: w.week.toISOString().slice(0, 10), posts: w.posts, likes: w.likes, comments: w.comments })),
       };
     }),
     transactions: earnings.slice(0, 100).map((r) => ({
@@ -119,6 +172,7 @@ export async function creatorPanel(ctx: Ctx, userId: string) {
       days: r.days,
       months: r.months,
       txHash: r.tx_hash,
+      explorer: ctx.chain?.explorerTx(r.tx_hash) ?? null,
       at: r.occurred_at.toISOString(),
     })),
   };

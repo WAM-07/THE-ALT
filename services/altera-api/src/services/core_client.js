@@ -45,6 +45,8 @@ module.exports = {
   assist: (instruction, callerUserId) => call('POST', '/internal/assist', { instruction, ...(callerUserId ? { callerUserId } : {}) }),
   /** ALT's safety rules (Module 16). */
   moderate: (text) => call('POST', '/internal/moderate', { text }),
+  /** Is this text about one of these topics (an AI's owner chose them)? `{ onTopic, method, closest, instead }` (Module 16 FE-2). */
+  topicCheck: (text, topics) => call('POST', '/internal/topic-check', { text, topics }),
   /** Puts a notification in a person's ALT inbox (shown in every ALT app). Never throws. */
   notify: (notification) => call('POST', '/internal/notifications', notification).catch((err) => console.error('[core notify]', err.message)),
   /** Marks the person's notifications about one thing read (e.g. a conversation they opened). Never throws. */

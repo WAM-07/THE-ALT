@@ -16,13 +16,16 @@ import { checkAvatarUrl, defaultAvatar } from '../../lib/avatars.js';
 import { respond } from '../../modules/ai/engine.js';
 import { buildVersion, clearance, requestDeploy, requestPublish, restoreVersion } from '../../modules/ai/lifecycle.js';
 import { adapterFormat, cancelOwnTraining, importLocalAdapter, listTrainings, MAX_ADAPTER_BYTES, queueInfo, startTraining, trainingEta, trainingOut } from '../../modules/ai/training.js';
-import { HEALTH_WEIGHTS, healthHistory, refreshHealth } from '../../modules/ai/health.js';
+import { HEALTH_WEIGHTS, healthChanges, healthHistory, refreshHealth } from '../../modules/ai/health.js';
 import { consentRecord, consentRecordPdf, versionDiff } from '../../modules/ai/records.js';
 import { aiThread, aiThreads, discardDraft, draftAiMessage, sendAiMessage, setAiMessagesOpen } from '../../modules/ai/ai-messages.js';
 import { addEvalItem, deleteEvalItem, evalItems, evaluationOut, latestEvaluation, requestEvaluation, setVerdict } from '../../modules/ai/evaluation.js';
+import { complianceOf } from '../../modules/ai/ethics.js';
 import { checkSafety } from '../../modules/ai/moderation.js';
+import { checkTopic } from '../../modules/ai/topics.js';
 import { CHAT_MAX_CHARS, CHAT_MAX_MESSAGES, chatExportText } from '../../modules/ai/chat-export.js';
 import { indexItems, searchAis } from '../../modules/ai/semantic.js';
+import { BADGE_RULES, SORTS, badgesOf, creatorsPage, marketCategories, marketPage, type Sort } from '../../modules/market/ranking.js';
 import { describe as describeStyle, profileFor, STYLE_CHARS, STYLE_MIN_SAMPLES, styleFeatures, styleMatch, styleScore } from '../../modules/ai/style.js';
 import { CHANNELS, PersonaConfig, parsePersona, personaFromOnboarding } from '../../modules/ai/persona.js';
 import {
@@ -78,7 +81,9 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
       mintedAt: (t.minted_at as Date).toISOString(),
       explorer: ctx.chain?.explorerToken(String(t.token_id)) ?? null,
       mintTxExplorer: ctx.chain?.explorerTx(t.mint_tx_hash) ?? null,
-      verifyUrl: `${ctx.config.publicUrl}/core/verify/token/${t.token_id}`,
+      // Module 17 FE-4: a public page anyone can open (ALTAR's /verify), and the same checks as JSON.
+      verifyUrl: `${ctx.config.publicUrl}/verify/${t.token_id}`,
+      verifyApiUrl: `${ctx.config.publicUrl}/core/verify/token/${t.token_id}`,
     };
   }
 
@@ -990,10 +995,14 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
 
   // ---------------------------------------------------------------- Module 7: the Health Score
 
+  r.get('/ais/:id/compliance', { preHandler: authed, schema: { tags: ['lifecycle'], summary: 'Your AI checked against each of ALT’s AI ethics guidelines (Module 16 FE-4)', params: AiId } }, async (req) =>
+    complianceOf(ctx, await requireOwnedAi(ctx.db, req.auth!.userId, req.params.id)),
+  );
+
   r.get('/ais/:id/health', { preHandler: authed, schema: { tags: ['lifecycle'], summary: 'The AI’s Health Score now, what makes it up, and its history', params: AiId } }, async (req) => {
     const ai = await requireOwnedAi(ctx.db, req.auth!.userId, req.params.id);
-    const { score, components } = await refreshHealth(ctx, ai.id);
-    return { score, weights: HEALTH_WEIGHTS, ...components, history: await healthHistory(ctx, ai.id) };
+    const { score, components } = await refreshHealth(ctx, ai.id, 'Checked when you opened it');
+    return { score, weights: HEALTH_WEIGHTS, ...components, history: await healthHistory(ctx, ai.id), changes: await healthChanges(ctx, ai.id) };
   });
 
   // ---------------------------------------------------------------- readiness and approval (Module 9 FE-2/FE-4)
@@ -1208,8 +1217,61 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
 
   r.get(
     '/public/ais',
-    { schema: { tags: ['directory'], summary: 'Verified AIs', querystring: z.object({ q: z.string().max(60).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), platform: PictureOn.optional() }) } },
+    {
+      schema: {
+        tags: ['directory'],
+        summary: 'Verified AIs. With `page`: one page, ranked on the server, with badges and the published ranking rules (ALTAR explore)',
+        querystring: z.object({
+          q: z.string().max(60).optional(),
+          limit: z.coerce.number().int().min(1).max(100).default(30),
+          platform: PictureOn.optional(),
+          page: z.coerce.number().int().min(1).max(10_000).optional(),
+          sort: z.enum(Object.keys(SORTS) as [Sort, ...Sort[]]).default('newest'),
+          show: z.enum(['listed', 'all']).default('all'),
+          category: z.string().trim().min(1).max(40).optional(),
+          creator: z.string().trim().min(1).max(40).optional(),
+          owner: z.string().trim().min(1).max(40).optional(),
+        }),
+      },
+    },
     async (req) => {
+      if (req.query.page) {
+        const limit = Math.min(req.query.limit, 48);
+        const text = req.query.q?.trim() || undefined;
+        // Found by meaning (ALT's embedding model) as well as by name, when the ML service is on.
+        const meaning = text && text.length >= 3 ? ((await searchAis(ctx, text, 48).catch(() => null)) ?? []).map((m) => m.ai.id) : [];
+        const page = await marketPage(ctx, { page: req.query.page, limit, sort: req.query.sort, show: req.query.show, q: text, meaningIds: meaning, category: req.query.category, creator: req.query.creator, owner: req.query.owner });
+        const person = await peopleById(page.rows.flatMap((ai) => [ai.owner_id, ai.creator_id]), req.query.platform);
+        const items = await Promise.all(
+          page.rows.map(async (ai) => ({
+            ...(await summary(ai)),
+            owner: person(ai.owner_id),
+            creator: person(ai.creator_id),
+            badges: badgesOf(ai),
+            market: {
+              listed: ai.listed,
+              tradesLast7Days: ai.trades_7d,
+              viewsLast48Hours: ai.views_48h,
+              chatsLast48Hours: ai.chats_48h,
+              rating: ai.avg_rating === null ? null : Number(ai.avg_rating),
+              reviews: ai.reviews,
+            },
+            ...(text && meaning.includes(ai.id) && ![ai.name, ai.handle, ai.description ?? ''].some((v) => v.toLowerCase().includes(text.toLowerCase())) ? { matchedBy: 'meaning' } : {}),
+          })),
+        );
+        return {
+          items,
+          page: req.query.page,
+          limit,
+          more: page.more,
+          total: page.total,
+          unlisted: page.unlisted,
+          sort: req.query.sort,
+          sorts: SORTS,
+          badges: BADGE_RULES,
+          categories: await marketCategories(ctx),
+        };
+      }
       const q = req.query.q ? `%${req.query.q}%` : null;
       const { rows } = await ctx.db.query<AiRow>(
         `SELECT * FROM core.personal_ais WHERE status = 'verified' AND deleted_at IS NULL
@@ -1220,6 +1282,18 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
       const person = await peopleById(rows.flatMap((ai) => [ai.owner_id, ai.creator_id]), req.query.platform);
       return Promise.all(rows.map(async (ai) => ({ ...(await summary(ai)), owner: person(ai.owner_id), creator: person(ai.creator_id) })));
     },
+  );
+
+  r.get(
+    '/public/creators',
+    {
+      schema: {
+        tags: ['directory'],
+        summary: 'Creators of verified AIs, most AIs first, a page at a time',
+        querystring: z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1), limit: z.coerce.number().int().min(1).max(48).default(12) }),
+      },
+    },
+    async (req) => creatorsPage(ctx, req.query.page, req.query.limit),
   );
 
   r.get(
@@ -1271,6 +1345,35 @@ export async function aiRoutes(app: FastifyInstance, ctx: Ctx) {
     async (req) => {
       const { scores: _scores, ...check } = await checkSafety(ctx.ml, req.body.text);
       return check;
+    },
+  );
+
+  r.post(
+    '/internal/topic-check',
+    {
+      preHandler: requireService(ctx),
+      schema: {
+        tags: ['internal'],
+        summary: 'Module 16: is this text about one of the topics its owner chose for their AI? (embeddings, else shared words)',
+        body: z.object({ text: z.string().min(1).max(20_000), topics: z.array(z.string().trim().min(1).max(60)).max(10) }),
+      },
+    },
+    async (req) => checkTopic(ctx.ml, req.body.text, req.body.topics),
+  );
+
+  r.post(
+    '/internal/health-events',
+    {
+      preHandler: requireService(ctx),
+      schema: {
+        tags: ['internal'],
+        summary: 'Module 7: something that feeds an AI’s Health Score changed on another platform (an ALTAR review); recompute it now',
+        body: z.object({ aiId: z.uuid(), reason: z.string().trim().min(3).max(120) }),
+      },
+    },
+    async (req, reply) => {
+      await ctx.db.query(`SELECT core.announce_health($1, $2)`, [req.body.aiId, req.body.reason]);
+      return reply.status(202).send({ queued: true });
     },
   );
 

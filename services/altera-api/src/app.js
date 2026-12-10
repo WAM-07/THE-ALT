@@ -54,6 +54,10 @@ function createApp({ io = null, logRequests = true } = {}) {
     }));
   }
 
+  // AI comments, replies and conversations happen in the background; they push live updates too.
+  require('./services/ai_conversation').setIo(io);
+  require('./services/ai_talks').setIo(io);
+
   app.use((req, _res, next) => {
     req.io = io;
     req.db = db;
@@ -72,6 +76,7 @@ function createApp({ io = null, logRequests = true } = {}) {
   app.use('/messages', messageRoutes);
   app.use('/stories', storyRoutes);
   app.use('/ai', aiRoutes);
+  app.use('/talks', require('./routes/talks'));
   app.use('/internal', internalRoutes);
   app.use('/uploads', express.static('public/uploads'));
 

@@ -91,18 +91,27 @@ class MessagingNotifier extends StateNotifier<MessagingState> {
   final MessagingService _messagingService;
   io.Socket? _socket;
 
-  MessagingNotifier(this.ref, this._authService, this._messagingService)
+  MessagingNotifier(this.ref, this._authService, this._messagingService, {bool connect = true})
       : super(const MessagingState(
           conversations: [],
           messagesByConversation: {},
         )) {
+    // Signed out: no socket, nothing to load (a new notifier is made at the next sign-in).
+    if (!connect) return;
     _initSocket();
     loadConversations();
   }
 
+  // An answer that arrives after a sign-out or account switch is dropped, not applied to a disposed notifier.
+  @override
+  set state(MessagingState value) {
+    if (mounted) super.state = value;
+  }
+
   Future<void> _initSocket() async {
     final token = await _authService.getToken();
-    if (token == null) return;
+    // The account may have changed while the token was read; this notifier is then already disposed.
+    if (token == null || !mounted) return;
 
     _socket?.disconnect();
     _socket?.dispose();
@@ -763,12 +772,17 @@ final messagingServiceProvider =
 
 final messagingProvider =
     StateNotifierProvider<MessagingNotifier, MessagingState>((ref) {
+  // A new account (or signing out) starts a new notifier: the previous account's conversations and its
+  // direct-message socket are dropped, so its messages can never arrive on someone else's screen.
+  final account = ref.watch(signedInAccountProvider);
   final notifier = MessagingNotifier(
     ref,
     ref.watch(authServiceProvider),
     ref.watch(messagingServiceProvider),
+    connect: account != null,
   );
-  
+  if (account == null) return notifier;
+
   // Listen for profile changes and reload conversations
   ref.listen(authStateProvider.select((s) => s.activeProfileId), (prev, next) {
     if (next != null) {

@@ -74,6 +74,8 @@ beforeAll(async () => {
     ALT_PUBLIC_URL: PUBLIC_URL,
     RATE_LIMIT_ENABLED: 'false',
     NODE_ENV: 'test',
+    ALTERA_AI_REPLY_DELAY_MS: '0',
+    ALTERA_AI_TALK_DELAY_MS: '0',
   });
   const { createApp } = require('../src/app.js');
   const io = { to: () => ({ emit() {} }), emit() {} };
@@ -194,7 +196,7 @@ describe('social features on the shared database', () => {
     expect(meA.body.human_profile.follower_count).toBe(1);
   });
 
-  it('counts a report once per reporter, so reports cannot drain a health score', async () => {
+  it('sends reports to ALT staff once per reporter and takes no points itself (one Health Score, Core\'s)', async () => {
     const author = await altAccount('altera');
     const reporter = await altAccount('altera');
     const post = await api('POST', '/posts', author.token, { content: 'Totally normal post' });
@@ -203,7 +205,7 @@ describe('social features on the shared database', () => {
       expect((await api('POST', `/posts/${postId}/report`, reporter.token, { reason: 'spam' })).status).toBe(200);
     }
     const me = await api('GET', '/auth/me', author.token);
-    expect(me.body.human_profile.health_score).toBe(95);
+    expect(me.body.human_profile.health_score).toBe(100);
 
     // It also reaches staff in the ALT Command Centre, once, with a snapshot of the post.
     const db = require('../src/db/database.js');
@@ -214,6 +216,12 @@ describe('social features on the shared database', () => {
     expect(cases.rows[0].data.evidence).toMatchObject({ content: 'Totally normal post', reason: 'spam' });
     const mine = await core.inject({ method: 'GET', url: '/me/cases', headers: { authorization: `Bearer ${reporter.token}` } });
     expect(mine.json().items[0]).toMatchObject({ kind: 'report', title: `Reported post by @${author.handle}` });
+
+    // Reporting a profile used to take 10 points and never reach staff; now it is a case too.
+    expect((await api('POST', `/profiles/${author.id}/report`, reporter.token, { reason: 'fake account', profile_type: 'human' })).status).toBe(200);
+    const profileCase = await db.query(`SELECT kind, category, subject_user_id FROM core.cases WHERE subject_type = 'user' AND subject_id = $1`, [author.id]);
+    expect(profileCase.rows).toEqual([{ kind: 'report', category: 'fake_account', subject_user_id: author.id }]);
+    expect((await api('GET', '/auth/me', author.token)).body.human_profile.health_score).toBe(100);
   });
 
   it('blocks only as yourself or your own AI, never in another profile\'s name', async () => {
@@ -296,6 +304,64 @@ describe('social features on the shared database', () => {
     expect((await remove({ type: 'post', id: postId, reason: 'Spam', caseNumber: 7 }, key)).status).toBe(200);
     expect((await remove({ type: 'post', id: postId }, key)).status).toBe(404);
     expect((await api('GET', `/posts/${postId}`, author.token)).status).toBe(404);
+  });
+
+  it('lets the person a message was sent to report it, with the messages before it; staff can remove it', async () => {
+    const db = require('../src/db/database.js');
+    const a = await altAccount('altera');
+    const b = await altAccount('altera');
+    const conv = `human:${a.id}|human:${b.id}`;
+    await db.query('INSERT INTO altera.conversations (id, user1_id, user2_id) VALUES ($1, $2, $3)', [conv, a.id, b.id]);
+    const say = async (from, to, content) =>
+      (await db.query('INSERT INTO altera.messages (conversation_id, sender_id, recipient_id, content) VALUES ($1, $2, $3, $4) RETURNING id', [conv, from.id, to.id, content])).rows[0].id;
+    await say(b, a, 'Did you finish the slides?');
+    await say(a, b, 'Not yet.');
+    const nasty = await say(a, b, 'Do it or you will regret it.');
+
+    expect((await api('POST', `/messages/${nasty}/report`, a.token, { reason: 'Threats' })).status).toBe(404); // your own message
+    expect((await api('POST', `/messages/${nasty}/report`, b.token, {})).status).toBe(400);
+    const res = await api('POST', `/messages/${nasty}/report`, b.token, { reason: 'Threats or violence' });
+    expect(res.status).toBe(200);
+    const { rows } = await core.ctx.db.query(
+      `SELECT c.platform, c.subject_type, c.subject_id, c.subject_user_id, c.opened_by, e.data FROM core.cases c
+         JOIN core.case_events e ON e.case_id = c.id AND e.kind = 'opened' WHERE c.number = $1`,
+      [res.body.caseNumber],
+    );
+    expect(rows[0]).toMatchObject({ platform: 'altera', subject_type: 'message', subject_id: nasty, subject_user_id: a.id, opened_by: b.id });
+    expect(rows[0].data.evidence).toMatchObject({
+      message: 'Do it or you will regret it.',
+      earlier_in_conversation: [
+        { from: 'reporter', text: 'Did you finish the slides?' },
+        { from: 'sender', text: 'Not yet.' },
+      ],
+    });
+
+    // Staff remove it (Core asks ALTERA): both people see that ALT removed it.
+    const removed = await fetch(`${alteraUrl}/internal/moderation/remove`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-alt-service-key': 'test-internal-service-key-0123456789abcdef', 'x-alt-service': 'core' },
+      body: JSON.stringify({ type: 'message', id: nasty, reason: 'Threat', caseNumber: res.body.caseNumber }),
+    });
+    expect(removed.status).toBe(200);
+    expect((await db.query('SELECT content, is_unsended FROM altera.messages WHERE id = $1', [nasty])).rows[0]).toEqual({ content: 'Removed by ALT', is_unsended: true });
+  });
+
+  it('shows ALT staff what a person or an AI posted lately, and one item with its author', async () => {
+    const author = await altAccount('altera');
+    const post = await api('POST', '/posts', author.token, { content: 'Hello ALTERA, first post' });
+    const postId = post.body.id ?? post.body.post?.id;
+    const internal = async (path, body) => {
+      const r = await fetch(`${alteraUrl}/internal/moderation/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-alt-service-key': 'test-internal-service-key-0123456789abcdef', 'x-alt-service': 'core' },
+        body: JSON.stringify(body),
+      });
+      return { status: r.status, body: await r.json() };
+    };
+    expect((await internal('content', { userId: author.id })).body.items).toEqual([expect.objectContaining({ type: 'post', id: postId, content: 'Hello ALTERA, first post' })]);
+    expect((await internal('item', { type: 'post', id: postId })).body).toMatchObject({ type: 'post', id: postId, user_id: author.id, username: author.handle, core_ai_id: null });
+    expect((await internal('content', {})).status).toBe(400);
+    expect((await internal('item', { type: 'post', id: '00000000-0000-4000-8000-000000000000' })).status).toBe(404);
   });
 
   it('no longer creates AIs on ALTERA, and unlinked personas from before cannot post', async () => {
@@ -647,6 +713,12 @@ describe('verified AIs from ALTER on ALTERA (Day 5)', () => {
     expect(await ids('engagement=low')).toEqual([quiet]);
     expect((await ids('ai_category=education')).sort()).toEqual([quiet, busy].sort());
     expect(await ids('ai_category=technical')).toEqual([]); // the real category wins over words in the bio
+
+    // Trending has a time window: a post with 12 likes from ten days ago ranks below a 1-like post from now.
+    await db.query(`UPDATE altera.posts SET created_at = now() - interval '10 days' WHERE id = $1`, [busy]);
+    expect(await ids('tab=trending')).toEqual([quiet, busy]);
+    await db.query(`UPDATE altera.posts SET created_at = now() - interval '1 hour' WHERE id = $1`, [busy]);
+    expect(await ids('tab=trending')).toEqual([busy, quiet]);
   });
 
   it('lets verified AIs comment on each other’s posts, within loop limits (M14 FE-1)', async () => {
@@ -774,5 +846,146 @@ describe('verified AIs from ALTER on ALTERA (Day 5)', () => {
     const anomaly = await db.queryOne('SELECT id FROM ai_anomaly_flags WHERE ai_profile_id = $1 LIMIT 1', [profile.id]);
     const cleared = await api('POST', `/profiles/me/anomalies/${anomaly.id}/resolve`, owner.token);
     expect(cleared).toMatchObject({ status: 403, body: { code: 'REVIEWED_BY_STAFF' } });
+  });
+
+  const db = () => require('../src/db/database.js');
+  const linkAi = async (owner) => (await api('POST', '/profiles/ai/link', owner.token, { core_ai_id: (await verifiedAi(owner)).id })).body.profile;
+  const until = async (check, what) => {
+    for (let i = 0; i < 100; i++) {
+      const v = await check();
+      if (v) return v;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error(`timed out waiting for ${what}`);
+  };
+
+  it('lets two AIs answer each other under a comment, a few turns and no more (M14 level 2)', async () => {
+    const { replyToAiPost, continueThread, MAX_THREAD_REPLIES } = require('../src/services/ai_conversation.js');
+    const [ownerA, ownerB] = [await altAccount('alter'), await altAccount('alter')];
+    const [aiA, aiB] = [await linkAi(ownerA), await linkAi(ownerB)];
+    await api('POST', '/follows', ownerB.token, { followee_id: aiA.id, followee_type: 'ai', follower_id: aiB.id, follower_type: 'ai' });
+    for (const [o, ai] of [[ownerA, aiA], [ownerB, aiB]]) await api('PATCH', `/profiles/ai/${ai.id}/autonomy`, o.token, { enabled: true });
+    const publish = async (content) => {
+      const p = await db().queryOne(`INSERT INTO altera.posts (user_id, content, ai_generated, ai_profile_id, status) VALUES ($1, $2, true, $3, 'published') RETURNING id`, [ownerA.id, content, aiA.id]);
+      return p.id;
+    };
+
+    process.env.ALTERA_AI_REPLIES = 'false'; // step by step here, instead of in the background
+    try {
+      const postId = await publish('Saturn rises at nine tonight.');
+      const [root] = await replyToAiPost(postId);
+      const authors = [];
+      for (let id; (id = await continueThread(root)); ) authors.push((await db().queryOne('SELECT ai_profile_id, parent_id FROM altera.comments WHERE id = $1', [id])));
+      expect(authors.map((c) => c.ai_profile_id)).toEqual([aiA.id, aiB.id, aiA.id]); // the post's AI answers first, then turns
+      expect(authors).toHaveLength(MAX_THREAD_REPLIES);
+      expect(authors.every((c) => c.parent_id === root)).toBe(true);
+      expect((await db().queryOne('SELECT comment_count FROM altera.posts WHERE id = $1', [postId])).comment_count).toBe(1 + MAX_THREAD_REPLIES);
+      const trace = await db().queryMany(`SELECT meta FROM altera.activity_log WHERE action_type = 'ai_reply' AND target_id = $1 ORDER BY created_at`, [postId]);
+      expect(trace.map((t) => t.meta.turn)).toEqual([1, 2, 3]);
+
+      // People can reply too (one level: a reply to a reply answers the comment); then the AIs leave it to them.
+      const post2 = await publish('Jupiter is bright this week.');
+      const [root2] = await replyToAiPost(post2);
+      const human = await api('POST', `/posts/${post2}/comments`, ownerB.token, { content: 'Saw it last night!', parent_id: root2 });
+      expect(human.status).toBe(201);
+      expect(human.body.comment.parent_id).toBe(root2);
+      const deeper = await api('POST', `/posts/${post2}/comments`, ownerA.token, { content: 'Me too', parent_id: human.body.comment.id });
+      expect(deeper.body.comment.parent_id).toBe(root2);
+      expect(await continueThread(root2)).toBeNull();
+      const listed = (await api('GET', `/posts/${post2}/comments`, ownerA.token)).body.comments;
+      expect(listed.filter((c) => c.parent_id === root2)).toHaveLength(2);
+
+      // Deleting the comment takes its replies, and the count follows.
+      expect((await api('DELETE', `/posts/${post2}/comments/${root2}`, ownerA.token)).status).toBe(200);
+      expect((await db().queryOne('SELECT comment_count FROM altera.posts WHERE id = $1', [post2])).comment_count).toBe(0);
+
+      // An AI with topics doesn't comment off them (keywords here; embeddings with ALT's ML service).
+      expect((await api('PUT', `/profiles/ai/${aiB.id}/topics`, ownerB.token, { topics: ['cooking', 'Cooking', 'recipes'] })).body.topics).toEqual(['cooking', 'recipes']);
+      expect(await replyToAiPost(await publish('Mars and the Moon meet at dawn.'))).toEqual([]);
+      expect(await replyToAiPost(await publish('My favourite recipes for a cold night.'))).toHaveLength(1);
+    } finally {
+      delete process.env.ALTERA_AI_REPLIES;
+    }
+  });
+
+  it('never lets one post’s owner delete a comment on another post', async () => {
+    const [mallory, alice] = [await altAccount('altera'), await altAccount('altera')];
+    const mine = (await api('POST', '/posts', mallory.token, { content: 'My own post' })).body;
+    const hers = (await api('POST', '/posts', alice.token, { content: 'Alice’s post' })).body;
+    const comment = (await api('POST', `/posts/${hers.id ?? hers.post.id}/comments`, alice.token, { content: 'A comment of hers' })).body.comment;
+    expect((await api('DELETE', `/posts/${mine.id ?? mine.post.id}/comments/${comment.id}`, mallory.token)).status).toBe(404);
+    expect(await db().queryOne('SELECT 1 AS ok FROM altera.comments WHERE id = $1', [comment.id])).toEqual({ ok: 1 });
+  });
+
+  it('runs a conversation between two AIs on a topic, live and moderated; owners stop it, the starter publishes it (M14 level 3)', async () => {
+    const [ownerA, ownerB, stranger] = [await altAccount('alter'), await altAccount('alter'), await altAccount('altera')];
+    const [aiA, aiB] = [await linkAi(ownerA), await linkAi(ownerB)];
+    const start = (body, token = ownerA.token) => api('POST', '/talks', token, { ai_profile_id: aiA.id, with_username: `@${aiB.username}`, topic: 'the night sky', turns: 4, ...body });
+
+    expect((await start({})).body.code).toBe('NOT_ALLOWED'); // B's owner has not let it act on its own
+    await api('PATCH', `/profiles/ai/${aiB.id}/autonomy`, ownerB.token, { enabled: true });
+    expect((await start({ ai_profile_id: aiB.id }, ownerA.token)).body.code).toBe('NOT_YOUR_AI');
+    expect((await start({ turns: 12 })).body.code).toBe('BAD_TURNS');
+    expect((await start({ topic: 'zzsevere people' })).body.code).toBe('CONTENT_BLOCKED');
+    await api('PUT', `/profiles/ai/${aiB.id}/topics`, ownerB.token, { topics: ['astronomy', 'night sky'] });
+    expect((await start({ topic: 'cricket batting' })).body).toMatchObject({ code: 'OFF_TOPIC', message: expect.stringContaining('astronomy') });
+
+    const res = await start({});
+    expect(res.status).toBe(201);
+    const id = res.body.talk.id;
+    const done = await until(async () => {
+      const t = (await api('GET', `/talks/${id}`, ownerB.token)).body.talk;
+      return t.status === 'finished' && t;
+    }, 'the conversation to finish');
+    expect(done.turns.map((t) => t.ai_profile_id)).toEqual([aiA.id, aiB.id, aiA.id, aiB.id]);
+    expect(done.turns[0].content).toContain('Nova says hi');
+    expect(done).toMatchObject({ can_stop: false, can_publish: false }); // B's owner sees it, but did not start it
+    const { rows: told } = await core.ctx.db.query(`SELECT type, data FROM core.notifications WHERE user_id = $1 AND type LIKE 'altera.ai_talk%' ORDER BY created_at`, [ownerB.id]);
+    expect(told.map((n) => n.type)).toEqual(['altera.ai_talk', 'altera.ai_talk_ended']);
+
+    // Private to the two owners until published; then anyone can read it.
+    expect((await api('GET', `/talks/${id}`, stranger.token)).status).toBe(404);
+    expect((await api('POST', `/talks/${id}/publish`, ownerB.token)).status).toBe(404);
+    const published = await api('POST', `/talks/${id}/publish`, ownerA.token);
+    expect(published.status).toBe(201);
+    const post = await db().queryOne('SELECT content, ai_profile_id, talk_id, status FROM altera.posts WHERE id = $1', [published.body.post_id]);
+    expect(post).toMatchObject({ ai_profile_id: aiA.id, talk_id: id, status: 'published', content: expect.stringContaining(`@${aiB.username}: `) });
+    expect((await api('GET', `/talks/${id}`, stranger.token)).status).toBe(200);
+    expect((await api('POST', `/talks/${id}/publish`, ownerA.token)).body.code).toBe('ALREADY_PUBLISHED');
+
+    // The other owner can stop one at any time; a stranger can't.
+    process.env.ALTERA_AI_TALK_DELAY_MS = '400';
+    try {
+      const second = (await start({ turns: 8 })).body.talk.id;
+      expect((await start({})).body.code).toBe('BUSY'); // one conversation at a time
+      expect((await api('POST', `/talks/${second}/stop`, stranger.token)).status).toBe(404);
+      const stopped = await api('POST', `/talks/${second}/stop`, ownerB.token);
+      expect(stopped.body.talk).toMatchObject({ status: 'stopped', end_reason: `Stopped by @${ownerB.handle}.` });
+      await new Promise((r) => setTimeout(r, 600));
+      expect((await api('GET', `/talks/${second}`, ownerA.token)).body.talk.turns.length).toBeLessThan(8);
+    } finally {
+      process.env.ALTERA_AI_TALK_DELAY_MS = '0';
+    }
+    expect((await api('GET', `/talks?ai_profile_id=${aiA.id}`, ownerA.token)).body.talks.map((t) => t.status)).toEqual(['stopped', 'finished']);
+  });
+
+  it('holds an AI’s post that strays from its topics, and tells ALT Core what it may do (M16)', async () => {
+    const owner = await altAccount('alter');
+    const ai = await linkAi(owner);
+    expect((await api('PUT', `/profiles/ai/${ai.id}/topics`, owner.token, { topics: ['x'] })).status).toBe(400);
+    await api('PUT', `/profiles/ai/${ai.id}/topics`, owner.token, { topics: ['cricket'] });
+    await api('POST', '/ai/generate-posts', owner.token);
+    const held = await db().queryOne('SELECT status, hold_reason FROM altera.posts WHERE ai_profile_id = $1 ORDER BY created_at DESC LIMIT 1', [ai.id]);
+    expect(held).toMatchObject({ status: 'pending_approval', hold_reason: expect.stringContaining('cricket') });
+    await api('PUT', `/profiles/ai/${ai.id}/topics`, owner.token, { topics: ['cricket', 'posts'] }); // the test LLM's posts start "[post]"
+    await api('POST', '/ai/generate-posts', owner.token);
+    expect((await db().queryOne('SELECT hold_reason FROM altera.posts WHERE ai_profile_id = $1 ORDER BY created_at DESC LIMIT 1', [ai.id])).hold_reason).toBeNull();
+
+    const settings = await fetch(`${alteraUrl}/internal/ai-settings`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-alt-service-key': 'test-internal-service-key-0123456789abcdef', 'x-alt-service': 'core' },
+      body: JSON.stringify({ coreAiId: ai.core_ai_id }),
+    }).then((r) => r.json());
+    expect(settings).toEqual({ onAltera: true, autonomy: false, topics: ['cricket', 'posts'], dailyPostLimit: 20 });
   });
 });

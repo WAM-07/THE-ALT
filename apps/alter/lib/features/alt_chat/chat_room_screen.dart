@@ -155,6 +155,38 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
     await _load(quiet: true);
   }
 
+  static const _reportReasons = ['Harassment or bullying', 'Threats or violence', 'Hate speech', 'Sexual content', 'Spam or scam', 'Something else'];
+
+  Future<void> _report(ChatMessage m) async {
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Report this message', style: Ds.title2),
+              const SizedBox(height: 4),
+              Text('ALT staff will see it, with the few messages before it. The sender is not told who reported it.', style: Ds.caption),
+              const SizedBox(height: 8),
+              for (final r in _reportReasons) ListRow(title: r, icon: Icons.flag_outlined, color: Ds.rose, onTap: () => Navigator.pop(ctx, r)),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (reason == null || !mounted) return;
+    try {
+      final number = await chatApi.report(m.id, reason);
+      if (mounted) toast(context, 'Reported (#${number.toString().padLeft(4, '0')}). ALT staff will review it.');
+    } on AltApiException catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
+
   Future<void> _edit(ChatMessage m) async {
     final text = TextEditingController(text: m.content);
     final ok = await showDialog<bool>(
@@ -398,7 +430,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
 
   /// A bubble, like a messenger's: mine on the right in the accent, everyone else's on the left, a small corner as
   /// the tail. [tint] colours AI messages and drafts.
-  Widget _shell({required bool right, Color? tint, required List<Widget> children, VoidCallback? onTap}) {
+  Widget _shell({required bool right, Color? tint, required List<Widget> children, VoidCallback? onTap, VoidCallback? onLongPress}) {
     final base = Ds.bgRaised;
     final color = tint != null
         ? Color.alphaBlend(tint.withValues(alpha: Ds.isLight ? 0.14 : 0.18), base)
@@ -415,6 +447,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
           padding: const EdgeInsets.only(bottom: 6),
           child: GestureDetector(
             onTap: onTap,
+            onLongPress: onLongPress,
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
               decoration: BoxDecoration(
@@ -493,7 +526,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
         : (m.fromMe ? null : m.person?.name);
     final label = m.draft ? 'DRAFT · ONLY YOU SEE THIS' : (m.origin == 'relay' ? 'SENT FOR ${m.person?.name.toUpperCase() ?? 'ITS OWNER'}' : null);
     final tint = m.draft ? Ds.amber : (m.byAi ? Ds.mint : (right ? Ds.iris : null));
-    return _shell(right: right, tint: tint, children: [
+    // Something someone else (or their AI) sent: press and hold to report it to ALT staff.
+    final reportable = !m.fromMe && !m.draft && !chat.isAssistant && m.content != 'Removed by ALT';
+    return _shell(right: right, tint: tint, onLongPress: reportable ? () => _report(m) : null, children: [
       if (label != null) Text(label, style: Ds.overline.copyWith(fontSize: 9.5)),
       if (who != null) Text(who, style: Ds.caption.copyWith(fontWeight: FontWeight.w700, color: m.byAi ? Ds.mint : Ds.iris)),
       if (label != null || who != null) const SizedBox(height: 3),

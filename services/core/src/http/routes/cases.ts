@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type pg from 'pg';
@@ -9,14 +10,16 @@ import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/e
 import { notify } from '../../lib/notify.js';
 import { callService } from '../../lib/services.js';
 import { revokeAllSessions } from '../../modules/accounts/sessions.js';
-import { parseRoles } from '../../modules/accounts/users.js';
+import { findUserById, findUserByLogin, parseRoles } from '../../modules/accounts/users.js';
 import { startMint } from '../../modules/ai/lifecycle.js';
+import { complianceOf } from '../../modules/ai/ethics.js';
 import { latestVersion, loadAi } from '../../modules/ai/repo.js';
 import {
   addEvent,
   APPEALABLE,
   assertNoConflict,
   decisionsAbout,
+  DIRECT_ACTION_TITLE,
   isInvolved,
   CASE_KINDS,
   CASE_PRIORITIES,
@@ -271,6 +274,73 @@ export async function caseRoutes(app: FastifyInstance, ctx: Ctx) {
     },
   );
 
+  // ---------------------------------------------------------------- a suspended account's appeal
+
+  /** Someone suspended can't sign in to read their inbox, so what staff tell them also goes by email. */
+  async function emailSuspended(client: pg.PoolClient, userIds: string[], subject: string, text: string) {
+    if (!userIds.length) return;
+    const { rows } = await client.query<{ email: string; display_name: string }>(
+      `SELECT email, display_name FROM core.users WHERE id = ANY($1) AND email IS NOT NULL AND lock_reason IS NOT NULL AND locked_until > now()`,
+      [userIds],
+    );
+    for (const p of rows) await ctx.mailer.send({ to: p.email, subject, text: `Hello ${p.display_name},\n\n${text}\n\nALT` });
+  }
+
+  // The same cost as real password hashes (auth.ts), so a missing account takes as long to refuse.
+  const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 12);
+  const MAX_APPEAL_TRIES = 5;
+
+  // A suspended account can't sign in to appeal under Help & support, so it appeals here (the ALT Account window,
+  // linked from the suspension email). The password proves it is them; no session is opened, and wrong passwords
+  // count, so this is never a way to guess one.
+  r.post(
+    '/suspended/appeal',
+    {
+      config: { rateLimit: { max: 5, timeWindow: '1 hour' } },
+      schema: {
+        tags: ['cases'],
+        summary: 'Appeal the suspension of your account (you cannot sign in while it lasts); the outcome is emailed',
+        body: z.object({ identifier: z.string().trim().min(3).max(254), password: z.string().min(1).max(200), body: z.string().trim().min(3).max(5000) }),
+      },
+    },
+    async (req, reply) => {
+      const user = await findUserByLogin(ctx.db, req.body.identifier);
+      const suspended = Boolean(user?.lock_reason && user.locked_until && user.locked_until > new Date());
+      // The same work and the same answer whether the account is missing, not suspended or the password is wrong.
+      const right = await bcrypt.compare(req.body.password, user?.password_hash ?? DUMMY_HASH);
+      const refuse = () => new AppError(401, 'NO_SUSPENDED_ACCOUNT', 'No suspended account matches these details.');
+      if (!user || !suspended || user.failed_login_count >= MAX_APPEAL_TRIES) throw refuse();
+      if (!right) {
+        await ctx.db.query('UPDATE core.users SET failed_login_count = failed_login_count + 1 WHERE id = $1', [user.id]);
+        throw refuse();
+      }
+      const result = await tx(ctx.db, async (client) => {
+        const decided = (await decisionsAbout(client, user.id)).find((d) => d.action === 'lock_account');
+        if (!decided) throw notFound('Decision about you');
+        if (decided.appealed) throw conflict('ALREADY_APPEALED', 'You already appealed this suspension. We will email you the outcome.');
+        return fileCase(client, {
+          kind: 'appeal',
+          platform: 'core',
+          category: 'moderation',
+          title: `Appeal of #${decided.number}: account suspended`,
+          body: req.body.body,
+          subject: { type: 'user', id: user.id, userId: user.id },
+          relatedCaseId: decided.case_id,
+          openedBy: user.id,
+          ip: req.ip,
+        });
+      });
+      if (user.email) {
+        await ctx.mailer.send({
+          to: user.email,
+          subject: `We got your appeal #${result.case.number}`,
+          text: `Hello ${user.display_name},\n\nSomeone at ALT who did not take the decision will review your appeal. We will email you what they decide.\n\nALT`,
+        });
+      }
+      return reply.status(201).send({ number: Number(result.case.number) });
+    },
+  );
+
   // ---------------------------------------------------------------- the ALT Command Centre (staff)
 
   const roles = (req: { auth?: { roles: Role[] } }) => req.auth!.roles;
@@ -456,8 +526,10 @@ export async function caseRoutes(app: FastifyInstance, ctx: Ctx) {
             title: `ALT replied about #${c.number}`,
             body: req.body.body.slice(0, 300),
             data: { caseId: c.id, number: Number(c.number) },
+            link: `alt://support/case/${Number(c.number)}`,
           });
         }
+        await emailSuspended(client, people, `ALT replied about #${c.number}`, req.body.body);
         return { notified: people.length };
       }),
   );
@@ -519,8 +591,10 @@ export async function caseRoutes(app: FastifyInstance, ctx: Ctx) {
             title: c.kind === 'report' ? `Your report #${c.number} was reviewed` : `#${c.number} is closed`,
             body: resolution.slice(0, 300),
             data: { caseId: c.id, number: Number(c.number), outcome },
+            link: `alt://support/case/${Number(c.number)}`,
           });
         }
+        await emailSuspended(client, people, `#${c.number} is closed`, resolution);
         return { outcome, notified: people.length };
       }),
   );
@@ -548,7 +622,10 @@ export async function caseRoutes(app: FastifyInstance, ctx: Ctx) {
           )
         ).rows[0]
       : undefined;
-    const removable = (c.platform === 'altera' && (c.subject_type === 'post' || c.subject_type === 'comment')) || (c.platform === 'altar' && c.subject_type === 'review');
+    const removable =
+      (c.platform === 'altera' && (c.subject_type === 'post' || c.subject_type === 'comment' || c.subject_type === 'message')) ||
+      (c.platform === 'alter' && c.subject_type === 'message') ||
+      (c.platform === 'altar' && c.subject_type === 'review');
     return {
       ai: ai ? { id: ai.id, name: ai.name, handle: ai.handle, status: ai.status, tokenId: ai.token_id, suspended: Boolean(ai.suspended) } : null,
       person: person
@@ -576,6 +653,7 @@ export async function caseRoutes(app: FastifyInstance, ctx: Ctx) {
     z.object({ action: z.literal('warn_user'), reason: Reason }),
     z.object({ action: z.literal('lock_account'), reason: Reason, days: z.number().int().min(1).max(3650).nullable() }),
     z.object({ action: z.literal('unlock_account'), reason: Reason }),
+    z.object({ action: z.literal('sign_out_everywhere'), reason: Reason }),
     z.object({ action: z.literal('approve_deploy'), reason: Reason }),
     z.object({ action: z.literal('reject_deploy'), reason: Reason }),
   ]);
@@ -587,6 +665,8 @@ export async function caseRoutes(app: FastifyInstance, ctx: Ctx) {
     warn_user: ['admin', 'moderator', 'support'],
     lock_account: ['admin', 'moderator'],
     unlock_account: ['admin', 'moderator'],
+    // For an account that may be in the wrong hands: support may do it too.
+    sign_out_everywhere: ['admin', 'moderator', 'support'],
     approve_deploy: ['admin', 'moderator'],
     reject_deploy: ['admin', 'moderator'],
   };
@@ -606,131 +686,281 @@ export async function caseRoutes(app: FastifyInstance, ctx: Ctx) {
     },
     async (req) => {
       const b = req.body;
-      if (!MAY_ACT[b.action].some((role) => req.auth!.roles.includes(role))) throw forbidden('NOT_YOUR_ACTION', 'Your role cannot take this action.');
-      return change(req, `case.action.${b.action}`, async (client, c) => {
-        const me = req.auth!.userId;
-        const record = async (data: Record<string, unknown>) => {
-          await addEvent(client, c.id, { kind: 'action', visibility: 'staff', actorUserId: me, body: b.reason, data: { action: b.action, ...data } });
-          return { action: b.action, ...data };
-        };
-        const tell = (userId: string, type: string, title: string, body: string) =>
-          notify(client, { userId, category: 'moderation', type, title, body: `${body} ${appealHint}`.slice(0, 1000), data: { caseNumber: Number(c.number) } });
+      mayAct(req.auth!.roles, b.action);
+      return change(req, `case.action.${b.action}`, (client, c) => applyAction(client, c, b, req));
+    },
+  );
 
-        if (b.action === 'suspend_ai' || b.action === 'unsuspend_ai') {
-          const suspend = b.action === 'suspend_ai';
-          if (!c.subject_ai_id) throw badRequest('NO_AI', 'This case is not about an AI.');
-          const { rows } = await client.query<{ name: string; owner_id: string; token_id: string | null; suspended: boolean | null }>(
-            `SELECT a.name, a.owner_id, t.token_id, t.suspended FROM core.personal_ais a LEFT JOIN core.ai_identity_tokens t ON t.ai_id = a.id WHERE a.id = $1 FOR UPDATE OF a`,
-            [c.subject_ai_id],
-          );
-          const ai = rows[0];
-          if (!ai) throw notFound('AI');
-          if (!ai.token_id) throw conflict('AI_NOT_ON_CHAIN', 'This AI has no identity token, so there is nothing to suspend on-chain.');
-          if (Boolean(ai.suspended) === suspend) throw conflict(suspend ? 'ALREADY_SUSPENDED' : 'NOT_SUSPENDED', suspend ? 'This AI is already suspended.' : 'This AI is not suspended.');
-          if (!ctx.chain) throw new AppError(503, 'CHAIN_DISABLED', 'The blockchain is not configured on this server.');
-          const tx = await ctx.chain.setSuspended(BigInt(ai.token_id), suspend, b.reason);
-          await client.query('UPDATE core.ai_identity_tokens SET suspended = $2, synced_at = now() WHERE ai_id = $1', [c.subject_ai_id, suspend]);
-          await client.query(`UPDATE core.personal_ais SET status = $2 WHERE id = $1`, [c.subject_ai_id, suspend ? 'suspended' : 'verified']);
-          // ALTERA and ALTAR hear it at once (the AI stops acting there, or comes back).
-          await client.query(`SELECT pg_notify('alt_ai_events', $1)`, [JSON.stringify({ aiId: c.subject_ai_id, event: suspend ? 'suspended' : 'updated' })]);
-          await tell(
-            ai.owner_id,
-            suspend ? 'ai.suspended' : 'ai.unsuspended',
-            suspend ? `ALT suspended ${ai.name}` : `${ai.name} is active again`,
-            suspend ? `${ai.name} can't speak, post or be sold until this is lifted. Reason: ${b.reason}` : `The suspension was lifted. ${b.reason}`,
-          );
-          return record({ aiId: c.subject_ai_id, tokenId: ai.token_id, txHash: tx.hash, explorer: ctx.chain.explorerTx(tx.hash) });
-        }
+  function mayAct(staffRoles: Role[], action: z.infer<typeof ActionBody>['action']) {
+    if (!MAY_ACT[action].some((role) => staffRoles.includes(role))) throw forbidden('NOT_YOUR_ACTION', 'Your role cannot take this action.');
+  }
 
-        // Module 3: the review before minting (DEPLOY_REVIEW). Approving starts the mint; rejecting tells the owner why.
-        if (b.action === 'approve_deploy' || b.action === 'reject_deploy') {
-          if (c.kind !== 'review' || !isOpen(c.status) || !c.subject_ai_id) throw badRequest('NOT_A_REVIEW', 'This is not an open review before minting.');
-          const { rows: opened } = await client.query<{ data: { evidence?: { versionId?: string; version?: number } } }>(
-            `SELECT data FROM core.case_events WHERE case_id = $1 AND kind = 'opened' ORDER BY id LIMIT 1`,
-            [c.id],
-          );
-          const asked = opened[0]?.data.evidence ?? {};
-          const ai = await loadAi(client, c.subject_ai_id, true);
-          if (!ai) throw notFound('AI');
-          const approve = b.action === 'approve_deploy';
-          if (approve) {
-            if (ai.status === 'minting' || ai.status === 'verified') throw conflict('AI_BUSY', 'This AI is already being minted or verified.');
-            const latest = await latestVersion(client, ai.id);
-            if (!latest || latest.id !== asked.versionId) throw conflict('VERSION_CHANGED', 'The owner built a newer version since asking; they need to ask again.');
-            await startMint(client, ai.id, { id: latest.id, version: latest.version_no }, me, req.ip);
-          }
-          await client.query('UPDATE core.cases SET status = $2, resolution = $3, closed_at = now() WHERE id = $1', [c.id, approve ? 'resolved' : 'dismissed', b.reason]);
-          await addEvent(client, c.id, { kind: 'status', visibility: 'participants', actorUserId: me, body: b.reason, data: { from: c.status, to: approve ? 'resolved' : 'dismissed' } });
-          await notify(client, {
-            userId: ai.owner_id,
-            category: 'ai',
-            type: approve ? 'ai.review_approved' : 'ai.review_rejected',
-            title: approve ? `ALT approved ${ai.name}: its identity token is being minted` : `ALT did not approve ${ai.name} yet`,
-            body: approve ? b.reason : `${b.reason} Change it, train again if needed, and ask again.`,
-            data: { aiId: ai.id, caseNumber: Number(c.number) },
-            platform: 'alter',
-            link: 'alter://training',
-          });
-          return record({ aiId: ai.id, version: asked.version ?? null });
-        }
+  /** One staff decision about what a case is about, inside the caller's transaction: applied, told, recorded in the case. */
+  async function applyAction(client: pg.PoolClient, c: StaffCaseRow, b: z.infer<typeof ActionBody>, req: { auth?: { userId: string; roles: Role[] }; ip: string }) {
+    const me = req.auth!.userId;
+    const record = async (data: Record<string, unknown>) => {
+      await addEvent(client, c.id, { kind: 'action', visibility: 'staff', actorUserId: me, body: b.reason, data: { action: b.action, ...data } });
+      return { action: b.action, ...data };
+    };
+    // A decision that can be appealed carries an Appeal button (its link opens the appeal, filled in).
+    const appealable = b.action in APPEALABLE;
+    const tell = (userId: string, type: string, title: string, body: string) =>
+      notify(client, {
+        userId,
+        category: 'moderation',
+        type,
+        title,
+        body: (appealable ? `${body} ${appealHint}` : body).slice(0, 1000),
+        data: { caseNumber: Number(c.number), action: b.action, appealable },
+      });
 
-        if (b.action === 'remove_content') {
-          const what = c.subject_type;
-          if (c.platform === 'altera' && (what === 'post' || what === 'comment')) {
-            await callService(ctx, 'altera', '/internal/moderation/remove', { type: what, id: c.subject_id, reason: b.reason, caseNumber: Number(c.number) });
-          } else if (c.platform === 'altar' && what === 'review') {
-            const [aiId, reviewerId] = String(c.subject_id).split(':');
-            await callService(ctx, 'altar', '/internal/reviews/remove', { aiId, reviewerId, reason: b.reason, caseNumber: Number(c.number) });
-          } else {
-            throw badRequest('NOTHING_TO_REMOVE', 'This case is not about a post, comment or review.');
-          }
-          if (c.subject_user_id) {
-            const platform = c.platform === 'altera' ? 'ALTERA' : 'ALTAR';
-            await tell(c.subject_user_id, 'content.removed', `ALT removed your ${what} on ${platform}`, `It broke ALT's content rules. Reason: ${b.reason}`);
-          }
-          return record({ type: what, id: c.subject_id, platform: c.platform, userId: c.subject_user_id });
-        }
+    if (b.action === 'suspend_ai' || b.action === 'unsuspend_ai') {
+      const suspend = b.action === 'suspend_ai';
+      if (!c.subject_ai_id) throw badRequest('NO_AI', 'This case is not about an AI.');
+      const { rows } = await client.query<{ name: string; owner_id: string; token_id: string | null; suspended: boolean | null }>(
+        `SELECT a.name, a.owner_id, t.token_id, t.suspended FROM core.personal_ais a LEFT JOIN core.ai_identity_tokens t ON t.ai_id = a.id WHERE a.id = $1 FOR UPDATE OF a`,
+        [c.subject_ai_id],
+      );
+      const ai = rows[0];
+      if (!ai) throw notFound('AI');
+      if (!ai.token_id) throw conflict('AI_NOT_ON_CHAIN', 'This AI has no identity token, so there is nothing to suspend on-chain.');
+      if (Boolean(ai.suspended) === suspend) throw conflict(suspend ? 'ALREADY_SUSPENDED' : 'NOT_SUSPENDED', suspend ? 'This AI is already suspended.' : 'This AI is not suspended.');
+      if (!ctx.chain) throw new AppError(503, 'CHAIN_DISABLED', 'The blockchain is not configured on this server.');
+      const tx = await ctx.chain.setSuspended(BigInt(ai.token_id), suspend, b.reason);
+      await client.query('UPDATE core.ai_identity_tokens SET suspended = $2, synced_at = now() WHERE ai_id = $1', [c.subject_ai_id, suspend]);
+      await client.query(`UPDATE core.personal_ais SET status = $2 WHERE id = $1`, [c.subject_ai_id, suspend ? 'suspended' : 'verified']);
+      // ALTERA and ALTAR hear it at once (the AI stops acting there, or comes back).
+      await client.query(`SELECT pg_notify('alt_ai_events', $1)`, [JSON.stringify({ aiId: c.subject_ai_id, event: suspend ? 'suspended' : 'updated' })]);
+      await tell(
+        ai.owner_id,
+        suspend ? 'ai.suspended' : 'ai.unsuspended',
+        suspend ? `ALT suspended ${ai.name}` : `${ai.name} is active again`,
+        suspend ? `${ai.name} can't speak, post or be sold until this is lifted. Reason: ${b.reason}` : `The suspension was lifted. ${b.reason}`,
+      );
+      return record({ aiId: c.subject_ai_id, tokenId: ai.token_id, txHash: tx.hash, explorer: ctx.chain.explorerTx(tx.hash) });
+    }
 
-        // The rest act on the person the case is about (an AI's owner, for a case about an AI).
-        const userId = c.subject_user_id;
-        if (!userId) throw badRequest('NO_PERSON', 'This case is not about a person.');
-        const { rows: people } = await client.query<{ email: string; display_name: string; roles: unknown; locked_until: Date | null }>(
-          'SELECT email, display_name, roles, locked_until FROM core.users WHERE id = $1 FOR UPDATE',
-          [userId],
-        );
-        const person = people[0];
-        if (!person) throw notFound('Person');
+    // Module 3: the review before minting (DEPLOY_REVIEW). Approving starts the mint; rejecting tells the owner why.
+    if (b.action === 'approve_deploy' || b.action === 'reject_deploy') {
+      if (c.kind !== 'review' || !isOpen(c.status) || !c.subject_ai_id) throw badRequest('NOT_A_REVIEW', 'This is not an open review before minting.');
+      const { rows: opened } = await client.query<{ data: { evidence?: { versionId?: string; version?: number } } }>(
+        `SELECT data FROM core.case_events WHERE case_id = $1 AND kind = 'opened' ORDER BY id LIMIT 1`,
+        [c.id],
+      );
+      const asked = opened[0]?.data.evidence ?? {};
+      const ai = await loadAi(client, c.subject_ai_id, true);
+      if (!ai) throw notFound('AI');
+      const approve = b.action === 'approve_deploy';
+      if (approve) {
+        if (ai.status === 'minting' || ai.status === 'verified') throw conflict('AI_BUSY', 'This AI is already being minted or verified.');
+        const latest = await latestVersion(client, ai.id);
+        if (!latest || latest.id !== asked.versionId) throw conflict('VERSION_CHANGED', 'The owner built a newer version since asking; they need to ask again.');
+        await startMint(client, ai.id, { id: latest.id, version: latest.version_no }, me, req.ip);
+      }
+      await client.query('UPDATE core.cases SET status = $2, resolution = $3, closed_at = now() WHERE id = $1', [c.id, approve ? 'resolved' : 'dismissed', b.reason]);
+      await addEvent(client, c.id, { kind: 'status', visibility: 'participants', actorUserId: me, body: b.reason, data: { from: c.status, to: approve ? 'resolved' : 'dismissed' } });
+      await notify(client, {
+        userId: ai.owner_id,
+        category: 'ai',
+        type: approve ? 'ai.review_approved' : 'ai.review_rejected',
+        title: approve ? `ALT approved ${ai.name}: its identity token is being minted` : `ALT did not approve ${ai.name} yet`,
+        body: approve ? b.reason : `${b.reason} Change it, train again if needed, and ask again.`,
+        data: { aiId: ai.id, caseNumber: Number(c.number) },
+        platform: 'alter',
+        link: 'alter://training',
+      });
+      return record({ aiId: ai.id, version: asked.version ?? null });
+    }
 
-        if (b.action === 'warn_user') {
-          await tell(userId, 'account.warning', 'A warning from ALT', b.reason);
-          return record({ userId });
-        }
+    if (b.action === 'remove_content') {
+      const what = c.subject_type;
+      if (c.platform === 'altera' && (what === 'post' || what === 'comment' || what === 'message')) {
+        await callService(ctx, 'altera', '/internal/moderation/remove', { type: what, id: c.subject_id, reason: b.reason, caseNumber: Number(c.number) });
+      } else if (c.platform === 'alter' && what === 'message') {
+        // ALT Chat is Core's own: both people see that ALT removed it (the case keeps a copy).
+        const { rowCount } = await client.query(`UPDATE core.alt_chat_messages SET content = 'Removed by ALT', mentions = '[]' WHERE id = $1 AND content <> 'Removed by ALT'`, [c.subject_id]);
+        if (!rowCount) throw notFound('Message');
+      } else if (c.platform === 'altar' && what === 'review') {
+        const [aiId, reviewerId] = String(c.subject_id).split(':');
+        await callService(ctx, 'altar', '/internal/reviews/remove', { aiId, reviewerId, reason: b.reason, caseNumber: Number(c.number) });
+      } else {
+        throw badRequest('NOTHING_TO_REMOVE', 'This case is not about a post, comment, message or review.');
+      }
+      if (c.subject_user_id) {
+        const platform = c.platform === 'altera' ? 'ALTERA' : c.platform === 'alter' ? 'ALTER' : 'ALTAR';
+        await tell(c.subject_user_id, 'content.removed', `ALT removed your ${what} on ${platform}`, `It broke ALT's content rules. Reason: ${b.reason}`);
+      }
+      return record({ type: what, id: c.subject_id, platform: c.platform, userId: c.subject_user_id });
+    }
 
-        if (b.action === 'lock_account') {
-          const theirRoles = parseRoles(person.roles);
-          if (!req.auth!.roles.includes('admin') && theirRoles.some((r) => ['admin', 'moderator', 'support', 'auditor'].includes(r))) {
-            throw forbidden('STAFF_ACCOUNT', 'Only an admin can lock a member of staff.');
-          }
-          const until = b.days ? new Date(Date.now() + b.days * 86_400_000) : INDEFINITE;
-          await client.query('UPDATE core.users SET locked_until = $2, lock_reason = $3 WHERE id = $1', [userId, until, b.reason]);
-          // Signed out everywhere at once: every ALT service hears it (alt_sessions_revoked).
-          const sessions = await revokeAllSessions(client, userId, 'locked_by_staff');
-          const when = b.days ? `until ${until.toUTCString()}` : 'until further notice';
-          await tell(userId, 'account.locked', 'ALT suspended your account', `Your account is suspended ${when}. Reason: ${b.reason}`);
-          // They can't sign in to read their inbox, so the reason also goes by email.
-          await ctx.mailer.send({
-            to: person.email,
-            subject: 'Your ALT account is suspended',
-            text: `Hello ${person.display_name},\n\nALT suspended your account ${when}.\n\nReason: ${b.reason}\n\nYou can't sign in to ALTER, ALTERA or ALTAR meanwhile. If you think this is a mistake, reply to this email.\n\nALT`,
-          });
-          return record({ userId, until: b.days ? until.toISOString() : null, sessionsEnded: sessions });
-        }
+    // The rest act on the person the case is about (an AI's owner, for a case about an AI).
+    const userId = c.subject_user_id;
+    if (!userId) throw badRequest('NO_PERSON', 'This case is not about a person.');
+    const { rows: people } = await client.query<{ email: string; display_name: string; roles: unknown; locked_until: Date | null }>(
+      'SELECT email, display_name, roles, locked_until FROM core.users WHERE id = $1 FOR UPDATE',
+      [userId],
+    );
+    const person = people[0];
+    if (!person) throw notFound('Person');
 
-        // unlock_account
-        await client.query('UPDATE core.users SET locked_until = NULL, lock_reason = NULL, failed_login_count = 0 WHERE id = $1', [userId]);
-        await tell(userId, 'account.unlocked', 'Your ALT account is active again', b.reason);
-        await ctx.mailer.send({ to: person.email, subject: 'Your ALT account is active again', text: `Hello ${person.display_name},\n\nYou can sign in to ALT again. ${b.reason}\n\nALT` });
-        return record({ userId });
+    if (b.action === 'warn_user') {
+      await tell(userId, 'account.warning', 'A warning from ALT', b.reason);
+      return record({ userId });
+    }
+
+    const staffAccount = parseRoles(person.roles).some((r) => ['admin', 'moderator', 'support', 'auditor'].includes(r));
+    if (b.action === 'sign_out_everywhere') {
+      if (!req.auth!.roles.includes('admin') && staffAccount) throw forbidden('STAFF_ACCOUNT', 'Only an admin can sign out a member of staff.');
+      const sessions = await revokeAllSessions(client, userId, 'signed_out_by_staff');
+      await notify(client, {
+        userId,
+        category: 'security',
+        type: 'security.signed_out_by_staff',
+        title: 'ALT signed you out everywhere',
+        body: `Sign in again with your password (and 2FA) to continue. ${b.reason}`.slice(0, 1000),
+        data: { caseNumber: Number(c.number), action: b.action },
+        link: 'alt://account/security',
+      });
+      return record({ userId, sessionsEnded: sessions });
+    }
+
+    if (b.action === 'lock_account') {
+      if (!req.auth!.roles.includes('admin') && staffAccount) {
+        throw forbidden('STAFF_ACCOUNT', 'Only an admin can lock a member of staff.');
+      }
+      const until = b.days ? new Date(Date.now() + b.days * 86_400_000) : INDEFINITE;
+      await client.query('UPDATE core.users SET locked_until = $2, lock_reason = $3 WHERE id = $1', [userId, until, b.reason]);
+      // Signed out everywhere at once: every ALT service hears it (alt_sessions_revoked).
+      const sessions = await revokeAllSessions(client, userId, 'locked_by_staff');
+      const when = b.days ? `until ${until.toUTCString()}` : 'until further notice';
+      await tell(userId, 'account.locked', 'ALT suspended your account', `Your account is suspended ${when}. Reason: ${b.reason}`);
+      // They can't sign in to read their inbox, so the reason also goes by email.
+      await ctx.mailer.send({
+        to: person.email,
+        subject: 'Your ALT account is suspended',
+        text: `Hello ${person.display_name},\n\nALT suspended your account ${when}.\n\nReason: ${b.reason}\n\nYou can't sign in to ALTER, ALTERA or ALTAR meanwhile. If you think this is a mistake, appeal it here (you will need your password): ${ctx.config.publicUrl}/core/account/?mode=appeal\n\nALT`,
+      });
+      return record({ userId, until: b.days ? until.toISOString() : null, sessionsEnded: sessions });
+    }
+
+    // unlock_account
+    await client.query('UPDATE core.users SET locked_until = NULL, lock_reason = NULL, failed_login_count = 0 WHERE id = $1', [userId]);
+    await tell(userId, 'account.unlocked', 'Your ALT account is active again', b.reason);
+    await ctx.mailer.send({ to: person.email, subject: 'Your ALT account is active again', text: `Hello ${person.display_name},\n\nYou can sign in to ALT again. ${b.reason}\n\nALT` });
+    return record({ userId });
+  }
+
+  // ---------------------------------------------------------------- acting directly (Module 3)
+
+  /** An AI or a person, as the AIs and People pages of the Command Centre act on it; or one ALTERA post or comment of theirs. */
+  const Direct = z.object({ type: z.enum(['ai', 'user', 'post', 'comment']), id: z.uuid() });
+  const DIRECT_ACTIONS = ['suspend_ai', 'unsuspend_ai', 'warn_user', 'lock_account', 'unlock_account', 'sign_out_everywhere', 'remove_content'] as const;
+
+  /** The subject of a direct action, shaped as a case's: an AI (and its owner), a person, or a post or comment (and its author). */
+  async function directSubject(q: pg.Pool | pg.PoolClient, d: z.infer<typeof Direct>) {
+    if (d.type === 'post' || d.type === 'comment') {
+      // ALTERA owns them: it says what it is and who wrote it (kept as evidence, even after removal).
+      const item = (await callService(ctx, 'altera', '/internal/moderation/item', { type: d.type, id: d.id })) as {
+        content: string | null;
+        user_id: string;
+        username: string | null;
+        core_ai_id: string | null;
+        ai_name: string | null;
+        created_at: string;
+      };
+      return {
+        name: `${d.type} by ${item.ai_name ? `${item.ai_name} (AI)` : `@${item.username ?? 'someone'}`}`,
+        platform: 'altera' as const,
+        subject: { type: d.type, id: d.id, aiId: item.core_ai_id, userId: item.user_id },
+        evidence: { content: item.content, posted_at: item.created_at, ...(item.ai_name ? { written_by_ai: item.ai_name } : {}) },
+      };
+    }
+    if (d.type === 'ai') {
+      const { rows } = await q.query<{ id: string; name: string; owner_id: string }>('SELECT id, name, owner_id FROM core.personal_ais WHERE id = $1', [d.id]);
+      if (!rows[0]) throw notFound('AI');
+      return { name: rows[0].name, platform: 'core' as const, subject: { type: 'ai' as const, id: rows[0].id, aiId: rows[0].id, userId: rows[0].owner_id }, evidence: {} };
+    }
+    const user = await findUserById(q, d.id);
+    if (!user) throw notFound('Person');
+    return { name: user.display_name, platform: 'core' as const, subject: { type: 'user' as const, id: user.id, aiId: null, userId: user.id }, evidence: {} };
+  }
+
+  r.get(
+    '/staff/targets',
+    { preHandler: staff, schema: { tags: ['staff'], summary: 'An AI or a person as staff can act on it (the same view as on a case)', querystring: Direct } },
+    async (req) => {
+      if (req.query.type === 'post' || req.query.type === 'comment') throw badRequest('NOT_A_PERSON_OR_AI', 'Ask about an AI or a person.');
+      const { subject } = await directSubject(ctx.db, req.query);
+      return targetsOf({ kind: 'flag', status: 'resolved', platform: 'core', subject_type: subject.type, subject_id: subject.id, subject_ai_id: subject.aiId, subject_user_id: subject.userId } as CaseRow);
+    },
+  );
+
+  r.get(
+    '/staff/ais/:id/compliance',
+    { preHandler: staff, schema: { tags: ['staff'], summary: 'An AI checked against each of ALT’s AI ethics guidelines (the owner sees the same in ALTER)', params: z.object({ id: z.uuid() }) } },
+    async (req) => {
+      const ai = await loadAi(ctx.db, req.params.id);
+      if (!ai) throw notFound('AI');
+      return complianceOf(ctx, ai);
+    },
+  );
+
+  r.get(
+    '/staff/content',
+    {
+      preHandler: staff,
+      schema: { tags: ['staff'], summary: 'What an AI or a person posted lately on ALTERA (posts and comments), to remove directly', querystring: Direct.extend({ type: z.enum(['ai', 'user']) }) },
+    },
+    async (req) => {
+      if (!req.auth!.roles.some((role) => ['admin', 'moderator', 'auditor'].includes(role))) throw forbidden('NOT_YOUR_QUEUE', 'Moderators, admins and auditors only.');
+      return callService(ctx, 'altera', '/internal/moderation/content', req.query.type === 'ai' ? { coreAiId: req.query.id } : { userId: req.query.id });
+    },
+  );
+
+  r.post(
+    '/staff/act',
+    {
+      preHandler: staff,
+      schema: {
+        tags: ['staff'],
+        summary: 'Act on an AI or a person directly: the decision gets its own case (closed with it), audited and open to appeal like any other',
+        body: z.object({ subject: Direct, action: z.enum(DIRECT_ACTIONS), reason: Reason, days: z.number().int().min(1).max(3650).nullable().optional() }),
+      },
+    },
+    async (req) => {
+      const { subject: target, ...rest } = req.body;
+      if (rest.action === 'lock_account' && rest.days === undefined) throw badRequest('DAYS_REQUIRED', 'Say for how long (or null: until lifted).');
+      const b = (rest.action === 'lock_account' ? { ...rest, days: rest.days ?? null } : { action: rest.action, reason: rest.reason }) as z.infer<typeof ActionBody>;
+      mayAct(req.auth!.roles, b.action);
+      const content = target.type === 'post' || target.type === 'comment';
+      if (content !== (b.action === 'remove_content')) {
+        throw badRequest('WRONG_ACTION', content ? 'A post or comment can only be removed.' : 'Removing is for a post or comment.');
+      }
+      const me = req.auth!.userId;
+      return tx(ctx.db, async (client) => {
+        const { name, platform, subject, evidence } = await directSubject(client, target);
+        // Never about yourself, your own account or your own AI.
+        if (subject.userId === me) throw forbidden('CONFLICT_OF_INTEREST', 'This is about you, so another member of staff must act.');
+        const { case: opened } = await fileCase(client, {
+          kind: 'flag',
+          merge: false,
+          platform,
+          category: 'staff_action',
+          title: `${DIRECT_ACTION_TITLE[b.action]}: ${name}`,
+          subject,
+          openedBy: me,
+          body: b.reason,
+          evidence: { direct: true, action: b.action, ...evidence },
+          ip: req.ip,
+        });
+        const { rows: locked } = await client.query<StaffCaseRow>(`${STAFF_SELECT} WHERE c.id = $1 FOR UPDATE OF c`, [opened.id]);
+        const data = await applyAction(client, locked[0]!, b, req);
+        // Decided as it is opened: the case closes with the reason and stays the record an appeal points to.
+        await client.query(`UPDATE core.cases SET status = 'resolved', resolution = $2, assignee_id = $3, closed_at = now(), updated_at = now() WHERE id = $1`, [opened.id, b.reason, me]);
+        await addEvent(client, opened.id, { kind: 'status', visibility: 'staff', actorUserId: me, body: b.reason, data: { from: 'open', to: 'resolved' } });
+        await audit(client, { action: `case.action.${b.action}`, actorUserId: me, entityType: 'case', entityId: opened.id, ip: req.ip, data: { number: Number(opened.number), direct: true, ...data } });
+        const { rows } = await client.query<StaffCaseRow>(`${STAFF_SELECT} WHERE c.id = $1`, [opened.id]);
+        return { case: staffOut(rows[0]!), ...data };
       });
     },
   );

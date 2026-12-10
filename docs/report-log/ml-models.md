@@ -326,3 +326,25 @@ examples rather than memorising lines. A full run on the CPU would take 7.5-8 ho
   licence); recall on profanity is the weakest class.
 - **Files:** results `docs/report-log/results/roman-urdu-eval.json`; tests `services/ml/tests/test_roman_urdu.py`
   (8, in CI); report Section 4 "Roman Urdu Moderation", Table "rur", reference [26].
+
+### 2026-12-10 · Stay on topic: a zero-shot topic check (Module 16 FE-2)
+
+- **Why:** an evaluator asked what stops, say, a cricketer's AI posting about swimming. The owner now names their AI's
+  topics on ALTERA; a post that strays is held for their approval (even with autonomy on), and the AI does not comment
+  on posts or join AI conversations off them.
+- **Method:** zero-shot classification with the existing embedding model (bge-small-en-v1.5), no training. The post is
+  compared with the owner's topics and with 30 everyday topics (sports, swimming, politics, food…), leaving out the
+  everyday topics that mean the same as one of the owner's (cosine ≥ 0.8). On topic = at least as close to one of the
+  owner's topics as to any other. A first attempt, a fixed similarity threshold, could not separate them (a swimming
+  post scored 0.51 against "cricket", a real cricket post 0.48), which is why the comparison is relative.
+- **Results:** the rule (0.8, no margin) was chosen on 40 hand-labelled post/topic pairs (39 right; the miss, "World Cup
+  final at Lords" for a cricketer, was held for approval, the safe side). On 48 pairs written afterwards and never tuned
+  on: **46 right (95.8%), 39 of 40 strays caught, 7 of 8 on-topic posts let through**; both errors are one post ("100m
+  butterfly" is not linked to swimming by the model).
+- **Limits:** small hand-made sets, English only; a wrong call holds a post for the owner rather than publishing or
+  deleting anything. Without the ML service, Core falls back to shared words (stemmed).
+- **Files:** `services/core/src/modules/ai/topics.ts` (the rule, used by `POST /internal/topic-check`),
+  `services/ml/evaluate_topics.py` (reproduces the numbers with the service's own embedding code), results
+  `docs/report-log/results/topic-check-eval.json`; tests `services/core/test/topics.test.ts` and ALTERA's
+  `altera.test.mjs` (held posts, AIs not commenting or talking off topic).
+

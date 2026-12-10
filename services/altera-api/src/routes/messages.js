@@ -494,6 +494,58 @@ router.post('/:messageId/unsend', authMiddleware, async (req, res) => {
   }
 });
 
+// ─── POST /messages/:id/report — Report a message you received (M1, M3) ─────
+// Only someone the message was sent to can report it. Staff see it in the ALT Command Centre with a
+// snapshot: the message and the few before it in the same conversation (the context a moderator needs).
+router.post('/:messageId/report', authMiddleware, async (req, res) => {
+  try {
+    const reason = String(req.body?.reason ?? '').trim().slice(0, 100);
+    const details = String(req.body?.details ?? '').trim().slice(0, 2000);
+    if (reason.length < 2) return res.status(400).json({ message: 'Say why you are reporting it.' });
+    const m = await db.queryOne(
+      `SELECT id, conversation_id, sender_id, sender_profile_id, sender_type, recipient_id, content, media_url, media_type, created_at
+         FROM messages WHERE id = $1 AND recipient_id = $2 AND sender_id <> $2 AND is_unsended = FALSE`,
+      [req.params.messageId, req.userId]
+    );
+    if (!m) return res.status(404).json({ message: 'Message not found' });
+    const before = await db.query(
+      `SELECT sender_id, sender_type, content, media_type, created_at FROM messages
+        WHERE conversation_id = $1 AND created_at <= $2 AND id <> $3 AND is_unsended = FALSE
+        ORDER BY created_at DESC LIMIT 5`,
+      [m.conversation_id, m.created_at, m.id]
+    );
+    const sender = await db.queryOne('SELECT username, full_name FROM users WHERE id = $1', [m.sender_id]).catch(() => null);
+    const ai = m.sender_type === 'ai' && m.sender_profile_id
+      ? await db.queryOne('SELECT display_name, username, core_ai_id FROM ai_profiles WHERE id = $1', [m.sender_profile_id]).catch(() => null)
+      : null;
+    const by = ai ? `${ai.display_name} (AI)` : sender ? `@${sender.username}` : 'someone';
+    const who = (id, type) => (id === req.userId ? 'reporter' : type === 'ai' ? by : 'sender');
+    const category = reason.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+    const filed = await core.fileCase({
+      kind: 'report',
+      category: /^[a-z][a-z_]{1,39}$/.test(category) ? category : 'other',
+      title: `Reported message from ${by}`.slice(0, 140),
+      body: details || `Reason: ${reason}`,
+      subject: { type: 'message', id: String(m.id), aiId: ai?.core_ai_id ?? null, userId: m.sender_id },
+      reporterId: req.userId,
+      evidence: {
+        message: m.content ?? null,
+        ...(m.media_url ? { media: m.media_url, media_type: m.media_type } : {}),
+        sender: sender ? `${sender.full_name} (@${sender.username})` : null,
+        ...(ai ? { written_by_ai: `${ai.display_name} (@${ai.username})` } : {}),
+        sent_at: m.created_at,
+        earlier_in_conversation: before.rows.reverse().map((x) => ({ from: who(x.sender_id, x.sender_type), text: x.content ?? `[${x.media_type ?? 'media'}]`, at: x.created_at })),
+        reason,
+      },
+    });
+    if (!filed) return res.status(502).json({ message: 'Could not reach ALT just now. Try again in a moment.' });
+    res.json({ message: filed.duplicate ? 'You already reported this message. Our team will review it.' : 'Report submitted. Our team will review it.', caseNumber: filed.number });
+  } catch (err) {
+    console.error('[POST /messages/:id/report]', err);
+    res.status(500).json({ message: 'Failed to submit report' });
+  }
+});
+
 // ─── POST /messages/:id/react — React to message ──────────────────────────────
 router.post('/:messageId/react', authMiddleware, async (req, res) => {
   try {

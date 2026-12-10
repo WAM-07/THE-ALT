@@ -35,6 +35,21 @@ export const sha256Hex = (bytes: Uint8Array) => createHash('sha256').update(byte
 const rawCid = async (bytes: Uint8Array) => CID.create(1, raw.code, await sha256.digest(bytes));
 
 /** True when the bytes are exactly the content this CID names (raw-codec CIDs; others can't be checked here). */
+/**
+ * Whether these bytes are what the CID names: true or false for raw SHA-256 CIDs (all of ALT's), null for other kinds,
+ * which this server can't recompute.
+ */
+export async function bytesMatchCid(cid: string, bytes: Uint8Array): Promise<boolean | null> {
+  let parsed: CID;
+  try {
+    parsed = CID.parse(cid);
+  } catch {
+    return false;
+  }
+  if (parsed.code !== raw.code || parsed.multihash.code !== sha256.code) return null;
+  return matchesCid(parsed, bytes);
+}
+
 async function matchesCid(cid: CID, bytes: Uint8Array) {
   return cid.code === raw.code && cid.multihash.code === sha256.code && (await rawCid(bytes)).equals(cid);
 }

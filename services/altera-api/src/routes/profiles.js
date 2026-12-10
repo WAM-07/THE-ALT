@@ -27,7 +27,7 @@ function deriveAIMetadata(profile) {
     traits = ['Analytical', 'Strategic'];
   }
 
-  if (profile?.health_score >= 95) traits.push('High-Trust');
+  if (profile?.health_score >= 90) traits.push('High-Trust'); // the same line as ALTAR's "High trust" badge
   if (profile?.autonomy_enabled) {
     traits.push('Autonomous');
   } else {
@@ -174,6 +174,32 @@ router.patch('/ai/:id/autonomy', authMiddleware, async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ message: 'Failed to update autonomy setting' });
+  }
+});
+
+// ─── PUT /profiles/ai/:id/topics — What the AI is about (M16-FE-2, "stay on topic") ─
+// A post far from these is held for approval; the AI doesn't comment or hold conversations off them. [] = no limit.
+router.put('/ai/:id/topics', authMiddleware, async (req, res) => {
+  if (!UUID.test(req.params.id)) return res.status(400).json({ code: 'BAD_ID', message: 'That id is not a valid id.' });
+  const raw = req.body?.topics;
+  if (!Array.isArray(raw) || raw.length > 10) return res.status(400).json({ code: 'BAD_TOPICS', message: 'Give up to 10 topics.' });
+  const topics = [];
+  for (const t of raw) {
+    const topic = `${t ?? ''}`.trim().replace(/\s+/g, ' ');
+    if (topic.length < 2 || topic.length > 40) return res.status(400).json({ code: 'BAD_TOPICS', message: 'Each topic needs 2 to 40 characters.' });
+    if (!topics.some((x) => x.toLowerCase() === topic.toLowerCase())) topics.push(topic);
+  }
+  try {
+    const ai = await db.queryOne('UPDATE ai_profiles SET topics = $3 WHERE id = $1 AND user_id = $2 RETURNING id, topics', [req.params.id, req.userId, topics]);
+    if (!ai) return res.status(404).json({ message: 'AI persona not found' });
+    await db.query(
+      `INSERT INTO activity_log (user_id, ai_profile_id, action_type, target_type, target_id, meta) VALUES ($1, $2, 'ai_topics_set', 'ai_profile', $2, $3)`,
+      [req.userId, ai.id, JSON.stringify({ topics })]
+    );
+    res.json({ topics: ai.topics });
+  } catch (err) {
+    console.error('[PUT /profiles/ai/:id/topics]', err);
+    res.status(500).json({ message: 'Failed to save topics' });
   }
 });
 
@@ -615,22 +641,28 @@ router.post('/:id/report', authMiddleware, async (req, res) => {
       [req.userId, 'profile_reported', 'profile', id, JSON.stringify({ reason, profile_type })]
     );
 
-    // Deduct health score from reported profile (10 points for profile report)
+    // One Health Score (Module 7): no points are taken here. The report goes to ALT staff as a case; an open case
+    // about an AI lowers Core's score for it, and a dismissed one doesn't count.
+    const ai = profile_type === 'ai' ? await db.queryOne('SELECT user_id, display_name, username, core_ai_id FROM ai_profiles WHERE id = $1', [id]) : null;
+    const person = profile_type === 'ai' ? null : await db.queryOne('SELECT username, full_name FROM users WHERE id = $1', [id]);
+    await core.fileCase({
+      kind: 'report',
+      category: String(reason).toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40).replace(/^(?![a-z][a-z_]{1,39}$).*$/, 'other'),
+      title: ai ? `Reported AI profile ${ai.display_name} (@${ai.username})` : `Reported profile @${person?.username ?? id}`,
+      body: details || `Reason: ${reason}`,
+      subject: ai ? { type: 'ai', id: ai.core_ai_id ?? id, aiId: ai.core_ai_id ?? null, userId: ai.user_id } : { type: 'user', id, userId: id },
+      reporterId: req.userId,
+      evidence: { platform: 'altera', profile: ai ? `${ai.display_name} (@${ai.username})` : person ? `${person.full_name} (@${person.username})` : id, reason },
+    }).catch((err) => console.error('[POST /profiles/:id/report] could not file the case:', err.message));
     if (profile_type === 'ai') {
-      await db.query('UPDATE ai_profiles SET health_score = GREATEST(0, COALESCE(health_score, 100.0) - 10.0) WHERE id = $1', [id]);
-    } else {
-      await db.query('UPDATE user_profiles SET health_score = GREATEST(0, COALESCE(health_score, 100.0) - 10.0) WHERE user_id = $1', [id]);
-    }
-    console.log(`[Moderation] Deducted 10.0 health points from profile ${id} (${profile_type})`);
-    if (profile_type === 'ai') {
-      const ai = await db.queryOne('SELECT user_id, display_name FROM ai_profiles WHERE id = $1', [id]);
       if (ai) {
         await core.notify({
           userId: ai.user_id,
           category: 'moderation',
           type: 'altera.ai_reported',
           title: `Someone reported ${ai.display_name} on ALTERA`,
-          body: `Reason: ${reason}. Its health score went down; check its recent posts.`,
+          body: `Reason: ${reason}. ALT staff will look at it; check its recent posts.`,
+          link: `altera://manage-ai/${id}`,
           data: { aiProfileId: id, reason },
         });
       }

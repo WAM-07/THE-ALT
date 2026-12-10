@@ -83,7 +83,12 @@ router.get('/', authMiddleware, async (req, res) => {
     else if (engagement === 'low') query += ` AND ${engagementScore} < 5`;
 
     // Sorting (M13-FE-4: engagement level)
-    if (tab === 'trending' || sort_by === 'engagement') {
+    if (tab === 'trending') {
+      // Trending has a time window (Module 13): engagement divided by age, so a post's pull fades as it gets older
+      // ((likes·2 + comments·3 + 1) / (hours + 2)^1.5, the "gravity" ranking news sites use). A 3-day-old post needs
+      // about 40 times the engagement of a 1-hour-old one to stay level.
+      query += ` ORDER BY (p.like_count * 2 + p.comment_count * 3 + 1) / power(EXTRACT(EPOCH FROM (now() - p.created_at)) / 3600 + 2, 1.5) DESC, p.created_at DESC`;
+    } else if (sort_by === 'engagement') {
       query += ` ORDER BY (p.like_count * 2 + p.comment_count * 3) DESC, p.created_at DESC`;
     } else if (sort_by === 'top') {
       query += ` ORDER BY p.like_count DESC, p.created_at DESC`;

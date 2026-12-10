@@ -30,6 +30,9 @@ bool _isVideoMediaUrl(String url) {
       RegExp(r'\.(mp4|mov|m4v|webm)$', caseSensitive: false).hasMatch(url);
 }
 
+/// The voice-note recorder: starting (asking the microphone), recording, or paused (hands-free only).
+enum _Voice { idle, starting, recording, paused }
+
 bool _isAudioMediaType(String? mediaType) => mediaType == 'audio';
 bool _isVideoMediaType(String? mediaType) => mediaType == 'video';
 
@@ -52,12 +55,21 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   final _scrollCtrl = ScrollController();
   bool _isSending = false;
 
-  // Voice recording
+  bool _hasText = false;
+
+  // Voice notes. Hold the mic to record and release to send (slide left to cancel, up to lock it), or tap it
+  // to record hands-free with delete, pause/resume and send. Notes are 1 s to 5 min.
   final AudioRecorder _recorder = AudioRecorder();
-  bool _isRecording = false;
+  final Stopwatch _voiceClock = Stopwatch();
+  _Voice _voice = _Voice.idle;
+  bool _voiceLocked = false; // tapped (or slid up): the controls stay until send or delete
+  bool _voiceReleasePending = false; // the finger lifted while the recorder was still starting
+  bool _voiceLimitReached = false;
+  double _voiceDragDx = 0;
   String? _recordingPath;
-  Duration _recordingDuration = Duration.zero;
   Timer? _recordingTimer;
+  static const _maxVoiceNote = Duration(minutes: 5);
+  static const _minVoiceNote = Duration(seconds: 1);
 
   // Selection mode
   bool _isSelectionMode = false;
@@ -66,6 +78,8 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   @override
   void initState() {
     super.initState();
+    // The send button replaces the mic as soon as there is text (and the mic comes back when it is cleared).
+    _messageCtrl.addListener(_onTextChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final notifier = ref.read(messagingProvider.notifier);
       notifier.reconnectSocket();
@@ -77,10 +91,12 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   @override
   void dispose() {
     ref.read(messagingProvider.notifier).setActiveConversation('');
+    _messageCtrl.removeListener(_onTextChanged);
     _messageCtrl.dispose();
     _scrollCtrl.dispose();
-    _recorder.dispose();
     _recordingTimer?.cancel();
+    _recorder.dispose(); // also stops a recording left open
+    _deleteQuietly(_recordingPath);
     super.dispose();
   }
 
@@ -180,73 +196,195 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     );
   }
 
-  Future<void> _startRecording() async {
-    if (_isRecording) return;
-    final granted = await Permission.microphone.request();
-    if (!granted.isGranted) {
+  void _onTextChanged() {
+    final hasText = _messageCtrl.text.trim().isNotEmpty;
+    if (hasText != _hasText) setState(() => _hasText = hasText);
+  }
+
+  void _showVoiceHint(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+  }
+
+  void _deleteQuietly(String? path) {
+    if (path == null) return;
+    unawaited(File(path).delete().then((_) {}, onError: (Object _) {}));
+  }
+
+  /// Whether recording may start now. The first time, Android asks for the microphone; during a hold the
+  /// finger has lifted by the time the person answers, so they are asked to hold (or tap) again.
+  Future<bool> _micReady({required bool hold}) async {
+    if (await Permission.microphone.isGranted) return true;
+    final status = await Permission.microphone.request();
+    if (!status.isGranted) {
       _showPermissionDenied('Microphone');
+      return false;
+    }
+    if (hold) {
+      _showVoiceHint('Microphone allowed. Hold the mic to record, or tap it to record hands-free.');
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _startRecording({required bool locked}) async {
+    if (_voice != _Voice.idle || _isSending) return;
+    setState(() {
+      _voice = _Voice.starting;
+      _voiceLocked = locked;
+      _voiceReleasePending = false;
+      _voiceLimitReached = false;
+      _voiceDragDx = 0;
+    });
+    if (!await _micReady(hold: !locked)) {
+      if (mounted) setState(() => _voice = _Voice.idle);
       return;
     }
     try {
       final dir = await getTemporaryDirectory();
-      _recordingPath =
-          '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      _recordingPath = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      // Mono AAC at 64 kbit/s: clear speech, and a 5-minute note stays under 3 MB.
       await _recorder.start(
-        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 128000),
+        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, numChannels: 1),
         path: _recordingPath!,
       );
-      _recordingDuration = Duration.zero;
-      _recordingTimer =
-          Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) {
-          setState(() {
-            _recordingDuration += const Duration(seconds: 1);
-          });
-        }
-      });
-      HapticFeedback.mediumImpact();
-      if (mounted) setState(() => _isRecording = true);
     } catch (e) {
       debugPrint('Recording error: $e');
+      if (mounted) setState(() => _voice = _Voice.idle);
+      _showVoiceHint('The microphone could not start. Try again.');
+      return;
+    }
+    if (!mounted) return;
+    _voiceClock
+      ..reset()
+      ..start();
+    _recordingTimer = Timer.periodic(const Duration(milliseconds: 250), (_) => _onVoiceTick());
+    HapticFeedback.mediumImpact();
+    setState(() => _voice = _Voice.recording);
+    if (_voiceReleasePending) await _sendRecording(); // released while starting
+  }
+
+  void _onVoiceTick() {
+    if (!mounted) return;
+    if (_voice == _Voice.recording && _voiceClock.elapsed >= _maxVoiceNote) {
+      // The limit: the note is kept, paused, and the controls stay so it can be sent or deleted.
+      _voiceLimitReached = true;
+      _voiceLocked = true;
+      unawaited(_pauseRecording());
+    }
+    setState(() {});
+  }
+
+  Future<void> _pauseRecording() async {
+    if (_voice != _Voice.recording) return;
+    try {
+      await _recorder.pause();
+      _voiceClock.stop();
+      if (mounted) setState(() => _voice = _Voice.paused);
+    } catch (e) {
+      debugPrint('Pause error: $e');
+      _showVoiceHint('This phone cannot pause a recording; send it or delete it.');
     }
   }
 
-  Future<void> _stopAndSendRecording() async {
-    if (!_isRecording) return;
-    _recordingTimer?.cancel();
+  Future<void> _resumeRecording() async {
+    if (_voice != _Voice.paused || _voiceLimitReached) return;
     try {
-      final path = await _recorder.stop();
-      if (mounted) setState(() => _isRecording = false);
-      if (path == null || _recordingDuration.inSeconds < 1) return;
-
-      final file = File(path);
-      final bytes = await file.readAsBytes();
-      final base64Data = base64Encode(bytes);
-      final mediaUrl = 'data:audio/m4a;base64,$base64Data';
-
-      setState(() => _isSending = true);
-      try {
-        await ref.read(messagingProvider.notifier).sendMessage(
-              widget.conversation,
-              '',
-              mediaUrl: mediaUrl,
-              mediaType: 'audio',
-            );
-      } finally {
-        if (mounted) setState(() => _isSending = false);
-      }
+      await _recorder.resume();
+      _voiceClock.start();
+      if (mounted) setState(() => _voice = _Voice.recording);
     } catch (e) {
-      if (mounted) setState(() => _isRecording = false);
+      debugPrint('Resume error: $e');
+    }
+  }
+
+  /// Stops the recorder and puts the composer back. Returns the recorded file, if any.
+  Future<String?> _finishRecording() async {
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+    _voiceClock.stop();
+    String? path;
+    try {
+      path = await _recorder.stop();
+    } catch (e) {
       debugPrint('Stop recording error: $e');
     }
+    path ??= _recordingPath;
+    _recordingPath = null;
+    if (mounted) {
+      setState(() {
+        _voice = _Voice.idle;
+        _voiceLocked = false;
+        _voiceDragDx = 0;
+      });
+    }
+    return path;
   }
 
   Future<void> _cancelRecording() async {
-    if (!_isRecording) return;
-    _recordingTimer?.cancel();
-    await _recorder.stop();
-    if (mounted) setState(() => _isRecording = false);
+    if (_voice != _Voice.recording && _voice != _Voice.paused) return;
+    _deleteQuietly(await _finishRecording());
     HapticFeedback.lightImpact();
+  }
+
+  Future<void> _sendRecording() async {
+    if (_voice == _Voice.starting) {
+      _voiceReleasePending = true;
+      return;
+    }
+    if (_voice != _Voice.recording && _voice != _Voice.paused) return;
+    final length = _voiceClock.elapsed;
+    final path = await _finishRecording();
+    if (path == null) return;
+    if (length < _minVoiceNote) {
+      _deleteQuietly(path);
+      _showVoiceHint('Too short to send. Hold the mic while you speak, or tap it to record hands-free.');
+      return;
+    }
+    setState(() => _isSending = true);
+    try {
+      final bytes = await File(path).readAsBytes();
+      final sent = await ref.read(messagingProvider.notifier).sendMessage(
+            widget.conversation,
+            '',
+            mediaUrl: 'data:audio/m4a;base64,${base64Encode(bytes)}',
+            mediaType: 'audio',
+          );
+      if (!sent) _showVoiceHint('The voice note was not sent. Check your connection and try again.');
+    } catch (e) {
+      debugPrint('Voice note error: $e');
+      _showVoiceHint('The voice note was not sent. Try again.');
+    } finally {
+      _deleteQuietly(path);
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
+
+  // Hold gestures on the mic: slide left past this to delete, up past this to lock.
+  static const _slideToCancel = 90.0;
+  static const _slideToLock = 70.0;
+
+  void _onMicHoldMove(LongPressMoveUpdateDetails d) {
+    if (_voice != _Voice.recording || _voiceLocked) return;
+    final dx = d.offsetFromOrigin.dx.clamp(-_slideToCancel * 1.5, 0.0);
+    if (d.offsetFromOrigin.dx <= -_slideToCancel) {
+      unawaited(_cancelRecording());
+      return;
+    }
+    if (d.offsetFromOrigin.dy <= -_slideToLock) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _voiceLocked = true;
+        _voiceDragDx = 0;
+      });
+      return;
+    }
+    setState(() => _voiceDragDx = dx);
+  }
+
+  void _onMicHoldEnd() {
+    if (_voiceLocked) return; // locked: the person sends or deletes with the buttons
+    unawaited(_sendRecording());
   }
 
   void _showAttachmentSheet() {
@@ -392,6 +530,16 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                   _toggleSelectionMode(message);
                 },
               ),
+              // Something someone sent you: ALT staff can review it (and remove it).
+              if (!isMe && !message.isUnsended)
+                ListTile(
+                  leading: const Icon(Icons.flag_outlined, color: Colors.red),
+                  title: const Text('Report', style: TextStyle(color: Colors.red)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _reportMessage(message);
+                  },
+                ),
               if (isMe)
                 ListTile(
                   leading: const Icon(Icons.undo_rounded, color: Colors.red),
@@ -415,6 +563,41 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
         ),
       ),
     );
+  }
+
+  static const _reportReasons = ['Harassment or bullying', 'Threats or violence', 'Hate speech', 'Sexual content', 'Spam or scam', 'Something else'];
+
+  Future<void> _reportMessage(Message message) async {
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 20, 20, 4),
+              child: Text('Report this message', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('ALT staff will see it, with the few messages before it. The sender is not told who reported it.'),
+            ),
+            for (final r in _reportReasons) ListTile(title: Text(r), onTap: () => Navigator.pop(ctx, r)),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (reason == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final answer = await ref.read(messagingServiceProvider).reportMessage(message.id, reason);
+      messenger.showSnackBar(SnackBar(content: Text(answer), behavior: SnackBarBehavior.floating));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), behavior: SnackBarBehavior.floating));
+    }
   }
 
   void _toggleSelectionMode(Message? message) {
@@ -585,147 +768,220 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
               top: 12,
               bottom: MediaQuery.of(context).viewInsets.bottom + 12,
             ),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: _isSending ? null : _showAttachmentSheet,
-                  icon: const Icon(
-                    Icons.add_circle_outline_rounded,
-                    color: AppColors.textSecondary,
-                  ),
-                  tooltip: 'Attach',
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _messageCtrl,
-                    enabled: !_isSending,
-                    maxLines: null,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: _isSending ? null : (_) => _sendMessage(),
-                    decoration: InputDecoration(
-                      hintText: 'Message...',
-                      hintStyle: const TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 14,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide(color: Theme.of(context).dividerColor),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide(color: Theme.of(context).dividerColor),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: const BorderSide(
-                          color: AppColors.primary,
-                          width: 1.5,
-                        ),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                if (_messageCtrl.text.trim().isEmpty)
-                  _isRecording
-                    ? _buildRecordingRow()
-                    : Listener(
-                        onPointerDown: (_) => _startRecording(),
-                        onPointerUp: (_) => _stopAndSendRecording(),
-                        onPointerCancel: (_) => _cancelRecording(),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Tooltip(
-                            message: 'Hold to record',
-                            child: Icon(
-                              Icons.mic_rounded,
-                              size: 20,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      )
-                else
-                  GestureDetector(
-                    onTap: _isSending ? null : _sendMessage,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: _isSending
-                            ? AppColors.textTertiary
-                            : AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: _isSending
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(Colors.white),
-                              ),
-                            )
-                          : const Icon(Icons.send, size: 18, color: Colors.white),
-                    ),
-                  ),
-              ],
+            child: _buildComposer(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String get _voiceTime {
+    final seconds = _voiceClock.elapsed.inSeconds;
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  Widget _roundButton({required IconData icon, required String tooltip, required VoidCallback? onTap, Color? color, Color? iconColor}) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: color ?? AppColors.primary,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(width: 40, height: 40, child: Icon(icon, size: 20, color: iconColor ?? Colors.white)),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComposer() {
+    final active = _voice == _Voice.recording || _voice == _Voice.paused;
+    // Hands-free (tapped, slid up, or at the 5-minute limit): delete · time · pause/resume · send.
+    if (active && _voiceLocked) return _buildLockedRecorder();
+    return Row(
+      children: [
+        if (!active)
+          IconButton(
+            onPressed: _isSending ? null : _showAttachmentSheet,
+            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.textSecondary),
+            tooltip: 'Attach',
+          ),
+        Expanded(child: active ? _buildHoldIndicator() : _buildTextField()),
+        const SizedBox(width: 8),
+        if (_hasText && !active) _buildSendButton() else _buildMicButton(),
+      ],
+    );
+  }
+
+  Widget _buildTextField() {
+    return TextField(
+      controller: _messageCtrl,
+      enabled: !_isSending,
+      maxLines: 5,
+      minLines: 1,
+      textInputAction: TextInputAction.send,
+      onSubmitted: _isSending ? null : (_) => _sendMessage(),
+      decoration: InputDecoration(
+        hintText: 'Message...',
+        hintStyle: const TextStyle(color: AppColors.textTertiary, fontSize: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(24),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(24),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(24),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      ),
+    );
+  }
+
+  Widget _buildSendButton() {
+    if (_isSending) {
+      return const SizedBox(
+        width: 40,
+        height: 40,
+        child: Padding(
+          padding: EdgeInsets.all(10),
+          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+        ),
+      );
+    }
+    return _roundButton(icon: Icons.send_rounded, tooltip: 'Send', onTap: _sendMessage);
+  }
+
+  /// The mic: tap = record hands-free, hold = record while held. It stays in place during a hold so the
+  /// gesture (release, slide) keeps reaching it.
+  Widget _buildMicButton() {
+    final holding = _voice == _Voice.recording && !_voiceLocked;
+    final starting = _voice == _Voice.starting;
+    return GestureDetector(
+      onTap: _isSending ? null : () => _startRecording(locked: true),
+      onLongPressStart: _isSending ? null : (_) => _startRecording(locked: false),
+      onLongPressMoveUpdate: _onMicHoldMove,
+      onLongPressEnd: (_) => _onMicHoldEnd(),
+      child: Tooltip(
+        message: 'Tap to record, or hold',
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: holding ? 52 : 40,
+          height: holding ? 52 : 40,
+          decoration: BoxDecoration(color: holding ? AppColors.error : AppColors.primary, shape: BoxShape.circle),
+          child: starting
+              ? const Padding(
+                  padding: EdgeInsets.all(11),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : Icon(Icons.mic_rounded, size: holding ? 26 : 20, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  Widget _recordingDot({required bool live}) {
+    if (!live) return const Icon(Icons.pause_circle_filled_rounded, color: AppColors.textSecondary, size: 16);
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(_voiceClock.elapsed.inSeconds), // pulses once a second
+      tween: Tween(begin: 0.3, end: 1.0),
+      duration: const Duration(milliseconds: 600),
+      builder: (_, v, __) => Opacity(opacity: v, child: const Icon(Icons.circle, color: AppColors.error, size: 12)),
+    );
+  }
+
+  /// While holding: the time on the left, and how to cancel or lock.
+  Widget _buildHoldIndicator() {
+    final cancelling = _voiceDragDx <= -_slideToCancel * 0.5;
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Theme.of(context).dividerColor),
+      ),
+      child: Row(
+        children: [
+          _recordingDot(live: true),
+          const SizedBox(width: 8),
+          Text(_voiceTime, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Transform.translate(
+              offset: Offset(_voiceDragDx / 2, 0),
+              child: Text(
+                cancelling ? 'Release to delete' : '‹ Slide to delete · ↑ lock',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: TextStyle(fontSize: 12, color: cancelling ? AppColors.error : AppColors.textSecondary),
+              ),
             ),
           ),
         ],
       ),
     );
   }
-  /// Compact recording indicator shown inside the input row while recording
-  Widget _buildRecordingRow() {
-    final seconds = _recordingDuration.inSeconds;
-    final mins = (seconds ~/ 60).toString().padLeft(2, '0');
-    final secs = (seconds % 60).toString().padLeft(2, '0');
 
+  /// Hands-free recording: delete, the time (and whether it is paused), pause/resume, send.
+  Widget _buildLockedRecorder() {
+    final paused = _voice == _Voice.paused;
+    final label = _voiceLimitReached
+        ? '5-minute limit'
+        : paused
+            ? 'Paused'
+            : 'Recording';
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        // Cancel
-        GestureDetector(
-          onTap: _cancelRecording,
-          child: const Icon(Icons.close, color: AppColors.error, size: 22),
+        IconButton(
+          onPressed: _isSending ? null : _cancelRecording,
+          icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+          tooltip: 'Delete recording',
         ),
-        const SizedBox(width: 6),
-        // Pulsing red dot
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0.4, end: 1.0),
-          duration: const Duration(milliseconds: 600),
-          builder: (_, v, __) => Opacity(
-            opacity: v,
-            child: const Icon(Icons.circle, color: AppColors.error, size: 10),
+        Expanded(
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Theme.of(context).dividerColor),
+            ),
+            child: Row(
+              children: [
+                _recordingDot(live: !paused),
+                const SizedBox(width: 8),
+                Text(_voiceTime, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(width: 4),
-        Text(
-          '$mins:$secs',
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.error,
+        const SizedBox(width: 8),
+        if (!_voiceLimitReached) ...[
+          _roundButton(
+            icon: paused ? Icons.mic_rounded : Icons.pause_rounded,
+            tooltip: paused ? 'Resume recording' : 'Pause recording',
+            onTap: _isSending ? null : (paused ? _resumeRecording : _pauseRecording),
+            color: Theme.of(context).dividerColor,
+            iconColor: Theme.of(context).colorScheme.onSurface,
           ),
-        ),
-        const SizedBox(width: 6),
-        // Release to send hint
-        const Text(
-          'Release to send',
-          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-        ),
+          const SizedBox(width: 8),
+        ],
+        _isSending
+            ? _buildSendButton()
+            : _roundButton(icon: Icons.send_rounded, tooltip: 'Send voice note', onTap: _sendRecording),
       ],
     );
   }

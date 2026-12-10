@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useAI } from "../contexts/AIContext";
+import { fetchAiPage as fetchPage } from "../contexts/AIContext";
 import { useTheme } from "../contexts/ThemeContext";
 import AICard from "../components/AICard";
 import AitArt from "../components/AitArt";
@@ -11,12 +11,6 @@ import { CountUp, Reveal, useParallax } from "../components/motion";
 import { mediaUrl, publicApi } from "../lib/alt";
 import { networkName, timeAgo } from "../lib/format";
 import { PageLoader } from "../components/BrandLogo";
-
-const SORTS = {
-  newest: ["Newest", (a, b) => new Date(b.token?.mintedAt ?? b.createdAt) - new Date(a.token?.mintedAt ?? a.createdAt)],
-  health: ["Healthiest", (a, b) => (b.healthScore ?? 0) - (a.healthScore ?? 0)],
-  name: ["A–Z", (a, b) => a.name.localeCompare(b.name)],
-};
 
 export default function HomePage() {
   return (
@@ -27,96 +21,117 @@ export default function HomePage() {
 }
 
 function Home() {
-  const { aiModels, error } = useAI();
   const { theme } = useTheme();
   const params = useSearchParams();
   const router = useRouter();
   const urlQuery = params.get("q") ?? "";
   const [query, setQuery] = useState(urlQuery);
-  const [category, setCategory] = useState("All");
+  const [search, setSearch] = useState(urlQuery.trim());
+  const [category, setCategory] = useState("");
   const [sort, setSort] = useState("newest");
+  const [showAll, setShowAll] = useState(false);
+  const [feed, setFeed] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [top, setTop] = useState(null);
+  const [creators, setCreators] = useState(null);
+  const [error, setError] = useState(null);
 
   // The header's search box sends people here with ?q=…
   const [lastUrlQuery, setLastUrlQuery] = useState(urlQuery);
   if (urlQuery !== lastUrlQuery) {
     setLastUrlQuery(urlQuery);
     setQuery(urlQuery);
+    setSearch(urlQuery.trim());
   }
-
-  const models = useMemo(() => aiModels ?? [], [aiModels]);
-  const byNewest = useMemo(() => [...models].sort(SORTS.newest[1]), [models]);
-  const categories = useMemo(() => ["All", ...new Set(models.map((m) => m.category))], [models]);
-  const creators = useMemo(() => {
-    const map = new Map();
-    for (const m of byNewest) {
-      if (!m.creator) continue;
-      const entry = map.get(m.creator.id) ?? { person: m.creator, ais: [] };
-      entry.ais.push(m);
-      map.set(m.creator.id, entry);
-    }
-    return [...map.values()].sort((a, b) => b.ais.length - a.ais.length);
-  }, [byNewest]);
-
-  // ALT's embedding model also finds AIs by what they are about ("help with maths"), not only by name.
-  const [byMeaning, setByMeaning] = useState({ q: "", ids: new Set() });
+  // Typing waits a moment before asking the server (it searches by name and, with ALT's model, by meaning).
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < 3) return;
-    const timer = setTimeout(() => {
-      publicApi(`/core/public/search/ais?q=${encodeURIComponent(q)}&platform=altar`)
-        .then((r) => setByMeaning({ q, ids: new Set(r.by === "meaning" ? r.results.map((x) => x.id) : []) }))
-        .catch(() => {});
-    }, 350);
+    const timer = setTimeout(() => setSearch(query.trim()), 350);
     return () => clearTimeout(timer);
   }, [query]);
 
-  const { shown, matchedByMeaning } = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const meaning = byMeaning.q.toLowerCase() === q ? byMeaning.ids : new Set();
-    const byText = (m) => [m.name, m.handle, m.category, m.description, m.creatorName, m.ownerName, m.creator?.handle].some((v) => String(v ?? "").toLowerCase().includes(q));
-    const list = models
-      .filter((m) => category === "All" || m.category === category)
-      .filter((m) => !q || byText(m) || meaning.has(m.id))
-      .sort(SORTS[sort][1]);
-    return { shown: list, matchedByMeaning: q ? list.filter((m) => !byText(m)).length : 0 };
-  }, [models, category, query, sort, byMeaning]);
+  // The newest mints (hero, ticker) and the creators: one small page each, never the whole catalogue.
+  useEffect(() => {
+    let live = true;
+    Promise.all([fetchPage({ page: 1, limit: 12, sort: "newest", show: "all" }), publicApi("/core/public/creators?page=1&limit=8")])
+      .then(([newest, people]) => {
+        if (!live) return;
+        setTop(newest);
+        setCreators(people);
+      })
+      .catch((err) => live && setError(err));
+    return () => {
+      live = false;
+    };
+  }, []);
 
-  const network = models.find((m) => m.token)?.token.chainId;
+  // Explore: the first page again whenever the filters change.
+  const filters = useMemo(() => ({ sort, show: showAll ? "all" : "listed", q: search, category }), [sort, showAll, search, category]);
+  useEffect(() => {
+    let live = true;
+    fetchPage({ ...filters, page: 1 })
+      .then((p) => live && (setFeed(p), setError(null)))
+      .catch((err) => live && (setError(err), setFeed((prev) => prev ?? { items: [], total: 0, unlisted: 0, more: false })));
+    return () => {
+      live = false;
+    };
+  }, [filters]);
+
+  async function loadMore() {
+    if (!feed?.more || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const next = await fetchPage({ ...filters, page: feed.page + 1 });
+      setFeed((prev) => ({ ...next, items: [...prev.items, ...next.items.filter((m) => !prev.items.some((x) => x.id === m.id))] }));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const newest = top?.items ?? [];
+  const shown = feed?.items ?? [];
+  const matchedByMeaning = shown.filter((m) => m.matchedBy === "meaning").length;
+  const categories = feed?.categories ?? top?.categories ?? [];
+  const sorts = feed?.sorts ?? { newest: { label: "Newest" } };
+  const network = newest.find((m) => m.token)?.token.chainId;
   const clearSearch = () => {
     setQuery("");
+    setSearch("");
+    setCategory("");
     if (urlQuery) router.replace("/#explore", { scroll: false });
   };
 
   return (
     <>
-      <Hero models={byNewest} count={models.length} creators={creators.length} network={network} />
-      <Ticker models={byNewest} />
+      <Hero models={newest} count={top?.total ?? 0} creators={creators?.total ?? 0} network={network} />
+      <Ticker models={newest} />
 
-      {aiModels === null ? (
+      {top === null && feed === null ? (
         <PageLoader className="py-24" />
       ) : (
         <>
-          {byNewest.length > 0 && <NewlyMinted models={byNewest.slice(0, 5)} />}
+          {newest.length > 0 && <NewlyMinted models={newest.slice(0, 5)} />}
 
           <WaysToHold dark={theme === "studio"} />
 
           <section id="explore" className="mx-auto max-w-[1320px] scroll-mt-20 px-4 py-16 sm:px-6 lg:py-24">
             <Reveal>
-              <SectionHead eyebrow="Explore" title="Verified AIs" />
+              <SectionHead eyebrow="Explore" title="Verified AIs" action={<Link href="/rules#ranking" className="text-sm font-semibold text-ink-2 underline decoration-line underline-offset-4 hover:text-ink">How ALTAR ranks AIs</Link>} />
             </Reveal>
             <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-center">
               <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-1 lg:px-0">
-                {categories.map((c) => (
+                {[{ category: "", count: null }, ...categories].map((c) => (
                   <button
-                    key={c}
-                    onClick={() => setCategory(c)}
-                    className={`h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition ${category === c ? "bg-pop text-pop-ink" : "border border-line bg-surface text-ink-2 hover:border-ink/30"}`}
+                    key={c.category || "all"}
+                    onClick={() => setCategory(c.category)}
+                    className={`h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition ${category === c.category ? "bg-pop text-pop-ink" : "border border-line bg-surface text-ink-2 hover:border-ink/30"}`}
                   >
-                    {c}
+                    {c.category ? c.category[0].toUpperCase() + c.category.slice(1) : "All"}
                   </button>
                 ))}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -130,12 +145,16 @@ function Home() {
                   aria-label="Sort"
                   className="h-10 rounded-full border border-line bg-surface px-4 text-sm font-semibold outline-none focus:border-ink/30"
                 >
-                  {Object.entries(SORTS).map(([k, [label]]) => (
-                    <option key={k} value={k}>
-                      {label}
+                  {Object.entries(sorts).map(([k, v]) => (
+                    <option key={k} value={k} title={v.rule}>
+                      {v.label}
                     </option>
                   ))}
                 </select>
+                <label className="flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink-2">
+                  <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="accent-[var(--accent)]" />
+                  Show unlisted
+                </label>
               </div>
             </div>
 
@@ -144,30 +163,49 @@ function Home() {
                 {matchedByMeaning === 1 ? "1 AI matches" : `${matchedByMeaning} AIs match`} by meaning (ALT&apos;s search model), not by name.
               </p>
             )}
-            {error && models.length === 0 ? (
+            {feed === null ? (
+              <PageLoader className="py-16" />
+            ) : error && shown.length === 0 ? (
               <Empty title="Couldn't reach ALT">Check that the ALT services are running, then refresh the page.</Empty>
             ) : shown.length === 0 ? (
-              models.length === 0 ? (
+              (top?.total ?? 0) === 0 ? (
                 <Empty title="No verified AIs yet" action={<Button href="/list-ai">How to list yours</Button>}>
                   AIs appear here once they&apos;re built in ALTER and verified with an AI Identity Token.
                 </Empty>
+              ) : !showAll && feed.unlisted > 0 && !search && !category ? (
+                <Empty title="Nothing is listed right now" action={<Button kind="outline" onClick={() => setShowAll(true)}>Show unlisted AIs ({feed.unlisted})</Button>}>
+                  Verified AIs that aren&apos;t for sale, rent or subscription yet are hidden.
+                </Empty>
               ) : (
                 <Empty title="Nothing matches" action={<Button kind="outline" onClick={clearSearch}>Clear the search</Button>}>
-                  Try another name, handle or category.
+                  Try another name, handle or category{showAll ? "" : ", or show unlisted AIs too"}.
                 </Empty>
               )
             ) : (
-              <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-                {shown.map((m, i) => (
-                  <Reveal key={m.id} delay={(i % 4) * 70}>
-                    <AICard model={m} />
-                  </Reveal>
-                ))}
-              </div>
+              <>
+                <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+                  {shown.map((m, i) => (
+                    <Reveal key={m.id} delay={(i % 4) * 70}>
+                      <AICard model={m} />
+                    </Reveal>
+                  ))}
+                </div>
+                <div className="mt-10 flex flex-col items-center gap-2 text-sm text-ink-3">
+                  <p>
+                    Showing {shown.length} of {feed.total}
+                    {!showAll && feed.unlisted > 0 ? ` listed (${feed.unlisted} more not listed)` : ""}
+                  </p>
+                  {feed.more && (
+                    <Button kind="outline" onClick={loadMore} disabled={loadingMore}>
+                      {loadingMore ? "Loading…" : "Load more"}
+                    </Button>
+                  )}
+                </div>
+              </>
             )}
           </section>
 
-          {creators.length > 0 && <Creators creators={creators.slice(0, 8)} />}
+          {creators?.items?.length > 0 && <Creators creators={creators.items} />}
           <SellBand />
         </>
       )}
@@ -456,11 +494,11 @@ function Creators({ creators }) {
     <Reveal as="section" className="mx-auto max-w-[1320px] px-4 pb-16 sm:px-6 lg:pb-24">
       <SectionHead eyebrow="The people behind them" title="Creators" />
       <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
-        {creators.map(({ person, ais }) => (
+        {creators.map((person) => (
           <Link key={person.id} href={`/creator/${person.handle}`} className="group overflow-hidden rounded-3xl border border-line bg-surface transition hover:-translate-y-1 hover:shadow-card">
             <div className="flex h-20">
-              {ais.slice(0, 3).map((m) => (
-                <AitArt key={m.id} seed={m.artSeed} grain={false} className="h-full flex-1" />
+              {[1, 2, 3].slice(0, Math.min(3, person.ais)).map((n) => (
+                <AitArt key={n} seed={`${person.handle}:${n}`} grain={false} className="h-full flex-1" />
               ))}
             </div>
             <div className="px-5 pb-5">
@@ -468,7 +506,7 @@ function Creators({ creators }) {
               <p className="mt-2 truncate font-display text-lg font-bold">{person.displayName}</p>
               <p className="truncate text-sm text-ink-3">@{person.handle}</p>
               <p className="mt-3 text-sm font-semibold text-ink-2">
-                {ais.length} verified {ais.length === 1 ? "AI" : "AIs"}
+                {person.ais} verified {person.ais === 1 ? "AI" : "AIs"}
               </p>
             </div>
           </Link>

@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Button, Card, Chip, Spinner } from "../../components/ui";
 import { useAuth } from "../../contexts/AuthContext";
 import { altar, continueWithAlt, support } from "../../lib/alt";
@@ -20,13 +21,26 @@ const KIND = { support: "Request", report: "Report", dispute: "Dispute", appeal:
 const caseNo = (n) => `#${String(n).padStart(4, "0")}`;
 
 // Help & support: questions to ALT staff and the reports a person made, answered in the ALT
-// Command Centre. The same cases show in every ALT app.
+// Command Centre. The same cases show in every ALT app. A notification links here with ?case=<n>
+// (opens that case) or ?appeal=<n> (an appeal of that decision, already filled in).
 export default function HelpPage() {
+  return (
+    <Suspense fallback={null}>
+      <Help />
+    </Suspense>
+  );
+}
+
+function Help() {
   const { user } = useAuth();
+  const params = useSearchParams();
+  const caseLink = Number(params.get("case")) || null;
+  const appealLink = Number(params.get("appeal")) || null;
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(Boolean(appealLink));
+  const [linked, setLinked] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -43,12 +57,19 @@ export default function HelpPage() {
     if (user) load();
   }, [user, load]);
 
+  // Opens the case a notification named, once the list has loaded.
+  if (caseLink && items && !linked) {
+    setLinked(true);
+    const c = items.find((x) => x.number === caseLink);
+    if (c) setOpen(c.id);
+  }
+
   if (!user)
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-sm flex-col items-center justify-center px-4 text-center">
         <p className="font-display text-2xl font-bold">Help &amp; support</p>
         <p className="mt-2 text-ink-2">Sign in to ask ALT for help or follow up on a report.</p>
-        <Button className="mt-6" onClick={() => continueWithAlt("signin", "/help").catch(() => {})}>
+        <Button className="mt-6" onClick={() => continueWithAlt("signin", `/help${typeof window === "undefined" ? "" : window.location.search}`).catch(() => {})}>
           Continue with ALT
         </Button>
       </div>
@@ -66,9 +87,13 @@ export default function HelpPage() {
         </div>
         {!asking && <Button onClick={() => setAsking(true)}>Ask for help</Button>}
       </div>
+      <p className="mt-3 text-sm text-ink-3">
+        Wondering what is allowed? Read <Link href="/rules" className="font-semibold text-ink-2 underline hover:text-ink">ALT&apos;s rules</Link>.
+      </p>
 
       {asking && (
         <NewRequest
+          appealOf={appealLink}
           onClose={() => setAsking(false)}
           onSent={async (c) => {
             setAsking(false);
@@ -113,8 +138,8 @@ export default function HelpPage() {
 
 const ROLE = { bought: "You bought", rented: "You rented", subscribed: "You subscribed to", sold: "You sold", rented_out: "You rented out", subscribed_out: "Subscription to", royalty: "Royalty from" };
 
-function NewRequest({ onClose, onSent }) {
-  const [topic, setTopic] = useState(TOPICS[0]);
+function NewRequest({ appealOf = null, onClose, onSent }) {
+  const [topic, setTopic] = useState(appealOf ? TOPICS.find((t) => t.kind === "appeal") : TOPICS[0]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,10 +150,23 @@ function NewRequest({ onClose, onSent }) {
   const [decision, setDecision] = useState(null);
   const [payment, setPayment] = useState(null);
 
+  const pickDecision = (d) => {
+    setDecision(d);
+    setTitle(`Appeal of #${String(d.caseNumber).padStart(4, "0")}: ${d.label}`);
+  };
   useEffect(() => {
-    if (topic.kind === "appeal" && !decisions) support.decisions().then((r) => setDecisions(r.items)).catch(() => setDecisions([]));
+    if (topic.kind === "appeal" && !decisions)
+      support
+        .decisions()
+        .then((r) => {
+          setDecisions(r.items);
+          // From a decision's notification: that decision, picked; the person writes why.
+          const d = appealOf && r.items.find((x) => x.caseNumber === appealOf && !x.appealed);
+          if (d) pickDecision(d);
+        })
+        .catch(() => setDecisions([]));
     if (topic.kind === "dispute" && !payments) altar.myActivity().then(setPayments).catch(() => setPayments([]));
-  }, [topic, decisions, payments]);
+  }, [topic, decisions, payments, appealOf]);
 
   async function send(e) {
     e.preventDefault();
@@ -176,10 +214,7 @@ function NewRequest({ onClose, onSent }) {
             empty="ALT staff haven't decided anything about you. You can still tell us what happened."
             items={decisions}
             selected={decision}
-            onPick={(d) => {
-              setDecision(d);
-              setTitle(`Appeal of #${String(d.caseNumber).padStart(4, "0")}: ${d.label}`);
-            }}
+            onPick={pickDecision}
             render={(d) => (
               <>
                 <span className="font-semibold">{d.label}</span> · {timeAgo(d.at)}

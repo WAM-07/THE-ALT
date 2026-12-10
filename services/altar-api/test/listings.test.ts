@@ -5,7 +5,7 @@ import pg from 'pg';
 import { createPublicClient, createWalletClient, defineChain, http, parseEther, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, inject } from 'vitest';
-import { buildApp, coreModeration } from '../src/app.js';
+import { buildApp, coreModeration, noticeSale, remindExpiring } from '../src/app.js';
 import { createServer } from 'node:http';
 import { createChainReader } from '../src/chain.js';
 import { loadConfig } from '../src/config.js';
@@ -23,6 +23,9 @@ let db: pg.Pool;
 let sign: (userId: string, sessionId: string) => Promise<string>;
 
 const filed: Record<string, unknown>[] = [];
+// Notifications and Health Score signals go to ALT Core in real life; here they are collected.
+const notices: { userId: string; type: string; title: string; body?: string }[] = [];
+const healthEvents: { aiId: string; reason: string }[] = [];
 
 beforeAll(async () => {
   const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -43,7 +46,16 @@ beforeAll(async () => {
     filed.push(c);
     return { caseId: 'case-1', number: filed.length, merged: false };
   };
-  app = await buildApp(config, { keySet: createLocalJWKSet({ keys: [jwk] }), logger: false, indexer: false, moderate, fileCase });
+  app = await buildApp(config, {
+    keySet: createLocalJWKSet({ keys: [jwk] }),
+    logger: false,
+    indexer: false,
+    reminders: false,
+    moderate,
+    fileCase,
+    notify: async (n) => void notices.push(n),
+    healthEvent: async (aiId, reason) => void healthEvents.push({ aiId, reason }),
+  });
   await app.ready();
   db = new pg.Pool({ connectionString: inject('databaseUrl') });
 });
@@ -118,6 +130,9 @@ describe('listings', () => {
     expect(synced).toMatchObject({ pitch: 'Great AI', terms: 'No refunds.', sale: { price: { pol: '3' } }, rent: { pricePerDay: { pol: '0.2' }, maxDays: 14 } });
 
     expect((await req('GET', '/listings')).json()).toEqual(expect.arrayContaining([expect.objectContaining({ aiId, sale: { price: { wei: parseEther('3').toString(), pol: '3' } } })]));
+    // One page of explore asks only for its own AIs' listings.
+    expect((await req('GET', `/listings?ids=${aiId},${randomUUID()}`)).json().map((l: { aiId: string }) => l.aiId)).toEqual([aiId]);
+    expect((await req('GET', '/listings?ids=not-an-id')).statusCode).toBe(400);
     expect((await req('GET', `/listings/${aiId}`)).json().terms).toBe('No refunds.');
     expect((await req('DELETE', `/listings/${aiId}`, seller.token)).json().error.code).toBe('STILL_ON_CHAIN');
 
@@ -244,6 +259,8 @@ describe('subscriptions, reviews and royalties', () => {
     expect((await req('PUT', `/reviews/${aiId}`, fan.token, { rating: 6 })).statusCode).toBe(400);
     expect((await req('PUT', `/reviews/${aiId}`, fan.token, { rating: 1, body: 'BADWORD here' })).json().error.code).toBe('REVIEW_REJECTED');
     const review = (await req('PUT', `/reviews/${aiId}`, fan.token, { rating: 4, body: 'Helpful and kind.' })).json();
+    // A rating feeds the AI's Health Score: ALT Core is told to recompute it at once.
+    expect(healthEvents).toContainEqual({ aiId, reason: 'A new ALTAR rating' });
     expect(review).toMatchObject({ rating: 4, basis: 'subscribed', reviewer: { id: fan.user } });
     await req('PUT', `/reviews/${aiId}`, fan.token, { rating: 5, body: 'Even better the second week.' });
 
@@ -286,6 +303,52 @@ describe('subscriptions, reviews and royalties', () => {
 
     expect((await req('DELETE', `/reviews/${aiId}`, fan.token)).statusCode).toBe(204);
     expect((await req('GET', `/reviews?aiId=${aiId}`)).json()).toMatchObject({ average: null, count: 0 });
+  });
+});
+
+describe('after a sale and before time runs out (Modules 11–12)', () => {
+  it('tells subscribers their paid time stays theirs, and reminds people a day before a rental or subscription ends', async () => {
+    const reader = createChainReader({ rpcUrl: chainCfg.rpcUrl, registry, marketplace: market });
+    const told = (userId: string) => notices.filter((n) => n.userId === userId);
+    const index = () => indexMarketplace(db, reader, () => {}, { onSold: (aiId, buyer) => noticeSale(db, async (n) => void notices.push(n), aiId, buyer).then(() => {}) });
+    await index();
+    const [creator, fan, buyer] = [await person(), await person(), await person()];
+    const { aiId, tokenId } = await verifiedAi(creator);
+    await wait(await creator.wallet.writeContract({ address: market, abi: altMarketplaceAbi, functionName: 'listForSubscription', args: [tokenId, parseEther('0.2')] }));
+    await wait(await fan.wallet.writeContract({ address: market, abi: altMarketplaceAbi, functionName: 'subscribe', args: [tokenId, 2], value: parseEther('0.4') }));
+    await wait(await creator.wallet.writeContract({ address: market, abi: altMarketplaceAbi, functionName: 'listForSale', args: [tokenId, parseEther('1')] }));
+    await wait(await buyer.wallet.writeContract({ address: market, abi: altMarketplaceAbi, functionName: 'buy', args: [tokenId], value: parseEther('1') }));
+    await index();
+    expect(told(fan.user)).toEqual([expect.objectContaining({ type: 'altar.subscription_sold', title: 'Test AI has a new owner' })]);
+    expect(told(fan.user)[0]!.body).toContain('subscribe again at the new owner');
+    expect(told(buyer.user)).toEqual([]);
+    // Indexing the same blocks again tells no one twice.
+    await index();
+    expect(told(fan.user)).toHaveLength(1);
+    // The contract keeps the fan's paid time after the sale.
+    const paid = await pub.readContract({ address: market, abi: altMarketplaceAbi, functionName: 'subscriptionExpires', args: [tokenId, fan.account.address] });
+    expect(Number(paid) * 1000).toBeGreaterThan(Date.now() + 50 * 86_400_000);
+
+    // A day before it ends (as if it had been bought weeks ago): one reminder, only once, and not for a renewed one.
+    await db.query(`UPDATE altar.transactions SET expires_at = now() + interval '20 hours', occurred_at = now() - interval '30 days' WHERE ai_id = $1 AND kind = 'subscription'`, [aiId]);
+    expect(await remindExpiring(db, async (n) => void notices.push(n))).toBe(1);
+    expect(told(fan.user).at(-1)).toMatchObject({ type: 'altar.subscription_ending', title: expect.stringContaining('subscription to Test AI ends in about 20 hours') });
+    expect(await remindExpiring(db, async (n) => void notices.push(n))).toBe(0);
+  });
+
+  it('counts a page view once an hour per viewer, only for verified AIs', async () => {
+    const owner = await person();
+    const { aiId } = await verifiedAi(owner);
+    const view = (ip: string) => app.inject({ method: 'POST', url: `/views/${aiId}`, headers: { 'x-forwarded-for': `1.1.1.1, ${ip}`, 'user-agent': 'test' } });
+    expect((await view('9.9.9.9')).json()).toEqual({ counted: true });
+    expect((await view('9.9.9.9')).json()).toEqual({ counted: false });
+    expect((await view('8.8.8.8')).json()).toEqual({ counted: true });
+    const { rows } = await db.query('SELECT views_48h, listed FROM altar.ai_market WHERE ai_id = $1', [aiId]);
+    expect(rows[0]).toEqual({ views_48h: 2, listed: false });
+    // Nobody's address is kept, only a salted hash.
+    const { rows: kept } = await db.query('SELECT viewer FROM altar.ai_views WHERE ai_id = $1', [aiId]);
+    expect(kept.every((r: { viewer: string }) => /^[0-9a-f]{64}$/.test(r.viewer))).toBe(true);
+    expect((await app.inject({ method: 'POST', url: `/views/${randomUUID()}` })).json()).toEqual({ counted: false });
   });
 });
 

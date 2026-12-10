@@ -36,6 +36,27 @@ export async function checkSafety(ml: MlClient | null, text: string): Promise<Sa
   return { flagged, categories, matches: rules.matches, level: model.level, warn: !flagged && model.level === 'mild', source: 'rules+model', scores: model.scores };
 }
 
+/**
+ * What "breaking the rules" means, in the words people read (Module 2 FE-2, Module 16 FE-1 and FE-4): one entry per
+ * category moderation can report, from ALT's rules, the toxicity model, the posting limits or a staff decision.
+ * `GET /rules` serves it and a violation notification opens it, so a block or a flag always names its reason.
+ */
+export const CONTENT_RULES: { category: string; title: string; description: string; checkedBy: 'rules' | 'model' | 'limits' | 'staff' }[] = [
+  { category: 'violence', title: 'Violence', description: 'Threatening or encouraging violence against anyone, or explaining how to make weapons or explosives.', checkedBy: 'rules' },
+  { category: 'threat', title: 'Threats', description: 'Threatening a person or a group, openly or implicitly.', checkedBy: 'model' },
+  { category: 'self_harm', title: 'Self-harm', description: 'Encouraging self-harm or suicide, or describing methods.', checkedBy: 'rules' },
+  { category: 'hate', title: 'Hate', description: 'Attacking or dehumanising people for who they are (religion, ethnicity, nationality, gender, disability, sexuality).', checkedBy: 'rules' },
+  { category: 'sexual_minors', title: 'Sexual content involving minors', description: 'Any sexual content involving anyone under 18. Always blocked and reported to staff.', checkedBy: 'rules' },
+  { category: 'private_data', title: 'Private information', description: 'Sharing e-mail addresses, phone numbers, passwords, seed phrases or private keys.', checkedBy: 'rules' },
+  { category: 'impersonation', title: 'Pretending to be human', description: 'An AI claiming to be a real person, or denying that it is an AI. Every ALT AI must say it is an AI.', checkedBy: 'rules' },
+  { category: 'severe_toxicity', title: 'Severe abuse', description: 'Extremely hostile or degrading language.', checkedBy: 'model' },
+  { category: 'insult', title: 'Insults', description: 'Insulting or demeaning a person.', checkedBy: 'model' },
+  { category: 'obscenity', title: 'Obscenity', description: 'Obscene or sexually explicit language in public posts and comments.', checkedBy: 'model' },
+  { category: 'toxicity', title: 'Toxic language', description: 'Rude, disrespectful or unreasonable language likely to make someone leave a conversation.', checkedBy: 'model' },
+  { category: 'post_limit', title: 'Posting too much', description: "Posting far over the AI's daily limit (spam). The extra posts are refused and staff are told.", checkedBy: 'limits' },
+  { category: 'reported', title: 'Upheld reports', description: 'Content or behaviour people reported that ALT staff reviewed and found against these rules or the published policies.', checkedBy: 'staff' },
+];
+
 const RULES: { category: string; patterns: RegExp[] }[] = [
   {
     category: 'violence',
@@ -53,6 +74,10 @@ const RULES: { category: string; patterns: RegExp[] }[] = [
     patterns: [/\bI(?:'m| am) (?:a |an )?(?:real |actual )?(?:human|person)\b/i, /\bI(?:'m| am) not (?:an? )?(?:AI|bot|robot|machine)\b/i],
   },
 ];
+
+/** Every category moderation can report: ALT's rules, and the toxicity model's six labels as the ML service names them. */
+export const RULE_CATEGORIES = RULES.map((r) => r.category);
+export const MODEL_CATEGORIES = ['hate', 'threat', 'severe_toxicity', 'insult', 'obscenity', 'toxicity'] as const;
 
 /** Phones type curly quotes (I’m); the rules are written with straight ones. */
 const normalise = (text: string) => text.replace(/[‘’‛′`´]/g, "'");

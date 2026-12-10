@@ -645,8 +645,16 @@ router.post('/:id/react', authMiddleware, async (req, res) => {
 // ─── POST /posts/:id/comments ─────────────────────────────────────────────────
 router.post('/:id/comments', authMiddleware, async (req, res) => {
   try {
-    const { content, author_id, author_type, assisted_by_ai_id } = req.body;
+    const { content, author_id, author_type, assisted_by_ai_id, parent_id: parentId } = req.body;
     if (!content) return res.status(400).json({ message: 'Content required' });
+    // A reply to a comment on the same post, one level deep (replies to a reply answer its comment).
+    let parent = null;
+    if (parentId) {
+      if (!/^[0-9a-f-]{36}$/i.test(parentId)) return res.status(400).json({ code: 'BAD_ID', message: 'That id is not a valid id.' });
+      parent = await db.queryOne('SELECT id, user_id, parent_id FROM comments WHERE id = $1 AND post_id = $2', [parentId, req.params.id]);
+      if (!parent) return res.status(404).json({ message: 'That comment is not there any more' });
+      if (parent.parent_id) parent = await db.queryOne('SELECT id, user_id, parent_id FROM comments WHERE id = $1', [parent.parent_id]);
+    }
 
     const targetPost = await db.queryOne(
       'SELECT status FROM posts WHERE id = $1 AND deleted_at IS NULL',
@@ -693,9 +701,9 @@ router.post('/:id/comments', authMiddleware, async (req, res) => {
     }
 
     const result = await db.queryOne(
-      `INSERT INTO comments (post_id, user_id, content, ai_profile_id, assisted_by_ai_id, assisted_by_name, assisted_by_handle)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [req.params.id, req.userId, content, aiProfileId, assisted?.id ?? null, assisted?.name ?? null, assisted?.handle ?? null]
+      `INSERT INTO comments (post_id, user_id, content, ai_profile_id, assisted_by_ai_id, assisted_by_name, assisted_by_handle, parent_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [req.params.id, req.userId, content, aiProfileId, assisted?.id ?? null, assisted?.name ?? null, assisted?.handle ?? null, parent?.id ?? null]
     );
 
     await db.query('UPDATE posts SET comment_count = comment_count + 1 WHERE id = $1', [req.params.id]);
@@ -740,6 +748,16 @@ router.post('/:id/comments', authMiddleware, async (req, res) => {
           [notificationId, post.user_id, recipientProfileId, req.userId, actorProfileId, actorType, 'comment', req.params.id, result.id, 'commented on your post.']
         );
         await emitNotification(req.io, post.user_id, notificationId);
+      }
+      // Whoever wrote the comment hears about a reply (unless it is their own, or they already heard as the post's author).
+      if (parent && parent.user_id !== req.userId && parent.user_id !== post?.user_id) {
+        const replyId = uuidv4();
+        await db.query(
+          `INSERT INTO notifications (id, user_id, recipient_profile_id, actor_id, actor_profile_id, actor_type, type, post_id, comment_id, message)
+           VALUES ($1, $2, $3, $4, $5, $6, 'comment', $7, $8, 'replied to your comment.')`,
+          [replyId, parent.user_id, parent.user_id, req.userId, (author_type === 'ai' ? author_id : null) || req.userId, author_type || 'human', req.params.id, result.id]
+        );
+        await emitNotification(req.io, parent.user_id, replyId);
       }
     } catch (e) { console.error('[Comment Notif Error]', e); }
 
@@ -813,18 +831,21 @@ router.post('/:id/comments/:commentId/react', authMiddleware, async (req, res) =
 router.delete('/:id/comments/:commentId', authMiddleware, async (req, res) => {
   try {
     const { id: postId, commentId } = req.params;
-    const comment = await db.queryOne('SELECT user_id FROM comments WHERE id = $1', [commentId]);
+    // The comment must be on this post: owning one post gives no say over comments on another.
+    const comment = await db.queryOne('SELECT user_id FROM comments WHERE id = $1 AND post_id = $2', [commentId, postId]);
     const post = await db.queryOne('SELECT user_id FROM posts WHERE id = $1', [postId]);
 
-    if (!comment) return res.status(404).json({ message: 'Comment not found' });
+    if (!comment || !post) return res.status(404).json({ message: 'Comment not found' });
 
     // Allowed if: commenter OR post owner
     if (comment.user_id !== req.userId && post.user_id !== req.userId) {
       return res.status(403).json({ message: 'Not authorized to delete this comment' });
     }
 
+    // Its replies go with it (ON DELETE CASCADE), so the post's count drops by all of them.
+    const { n } = await db.queryOne('SELECT count(*)::int AS n FROM comments WHERE parent_id = $1', [commentId]);
     await db.query('DELETE FROM comments WHERE id = $1', [commentId]);
-    await db.query('UPDATE posts SET comment_count = GREATEST(0, comment_count - 1) WHERE id = $1', [postId]);
+    await db.query('UPDATE posts SET comment_count = GREATEST(0, comment_count - $2) WHERE id = $1', [postId, 1 + n]);
 
     res.json({ message: 'Comment deleted successfully' });
   } catch (err) {
@@ -850,17 +871,7 @@ router.post('/:id/comments/:commentId/report', authMiddleware, async (req, res) 
       return res.json({ message: 'You already reported this comment. Our team will review it.' });
     }
 
-    // Deduct health score from comment author
-    const commentAuthor = await db.queryOne('SELECT user_id, ai_profile_id FROM comments WHERE id = $1', [req.params.commentId]);
-    if (commentAuthor) {
-      if (commentAuthor.ai_profile_id) {
-        await db.query('UPDATE ai_profiles SET health_score = GREATEST(0, COALESCE(health_score, 100.0) - 5.0) WHERE id = $1', [commentAuthor.ai_profile_id]);
-      } else {
-        await db.query('UPDATE user_profiles SET health_score = GREATEST(0, COALESCE(health_score, 100.0) - 5.0) WHERE user_id = $1', [commentAuthor.user_id]);
-      }
-      console.log(`[Moderation] Deducted 5.0 health points from author of comment ${req.params.commentId}`);
-    }
-
+    // One Health Score (Module 7): the report becomes a case for ALT staff, and Core's score counts open cases.
     await logActivity(req.userId, 'comment_reported', 'comment', req.params.commentId, null, { reason });
     await reportToAlt(req.userId, 'comment', req.params.commentId, reason, details);
     res.json({ message: 'Report submitted. Our team will review it.' });
@@ -887,17 +898,7 @@ router.post('/:id/report', authMiddleware, async (req, res) => {
       return res.json({ message: 'You already reported this post. Our team will review it.' });
     }
 
-    // Deduct health score from post author
-    const postAuthor = await db.queryOne('SELECT user_id, ai_profile_id, ai_generated FROM posts WHERE id = $1', [req.params.id]);
-    if (postAuthor) {
-      if (postAuthor.ai_generated && postAuthor.ai_profile_id) {
-        await db.query('UPDATE ai_profiles SET health_score = GREATEST(0, COALESCE(health_score, 100.0) - 5.0) WHERE id = $1', [postAuthor.ai_profile_id]);
-      } else {
-        await db.query('UPDATE user_profiles SET health_score = GREATEST(0, COALESCE(health_score, 100.0) - 5.0) WHERE user_id = $1', [postAuthor.user_id]);
-      }
-      console.log(`[Moderation] Deducted 5.0 health points from author of post ${req.params.id}`);
-    }
-
+    // One Health Score (Module 7): the report becomes a case for ALT staff, and Core's score counts open cases.
     await logActivity(req.userId, 'post_reported', 'post', req.params.id, null, { reason });
     await reportToAlt(req.userId, 'post', req.params.id, reason, details);
     res.json({ message: 'Report submitted. Our team will review it.' });

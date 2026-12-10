@@ -22,7 +22,7 @@ function deriveAIMetadata(profile) {
     traits = ['Analytical', 'Strategic'];
   }
 
-  if (profile?.health_score >= 95) traits.push('High-Trust');
+  if (profile?.health_score >= 90) traits.push('High-Trust'); // the same line as ALTAR's "High trust" badge
   if (profile?.autonomy_enabled) {
     traits.push('Autonomous');
   } else {

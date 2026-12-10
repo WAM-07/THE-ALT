@@ -91,7 +91,14 @@ describe('consent engine and datasets (Module 8)', () => {
     const content = await call('GET', `/ais/${ai.id}/datasets/${item.id}/content`, u.accessToken);
     expect(content.body).toBe('My favourite language is Dart.');
 
+    // A version made while it is included carries its hash; once excluded, the next version's manifest does not (M8).
+    const hashesIn = async () => {
+      const v = (await call('POST', `/ais/${ai.id}/versions`, u.accessToken)).json();
+      return (await t.app.inject({ method: 'GET', url: `/ipfs/${v.manifestCid}` })).json().data.datasets.map((d: { sha256: string }) => d.sha256);
+    };
+    expect(await hashesIn()).toEqual([item.sha256]);
     expect((await call('PATCH', `/ais/${ai.id}/datasets/${item.id}`, u.accessToken, { included: false })).json().included).toBe(false);
+    expect(await hashesIn()).toEqual([]);
     expect((await call('DELETE', `/ais/${ai.id}/datasets/${item.id}`, u.accessToken)).statusCode).toBe(200);
     expect((await call('GET', `/ais/${ai.id}/datasets`, u.accessToken)).json()).toHaveLength(0);
     expect((await call('GET', `/ais/${ai.id}/datasets/${item.id}/content`, u.accessToken)).statusCode).toBe(404);
@@ -222,6 +229,18 @@ describe('from draft to verified AI (Modules 6, 9, 17)', () => {
     expect(onchain.owner.toLowerCase()).toBe(wallet);
     expect(onchain.manifestCid).toBe(trained.manifestCid);
 
+    // Module 17 FE-4: anyone can check it, signed in or not; every check passes, and ALT's copy is compared with the chain.
+    expect(verified.token.verifyUrl).toMatch(new RegExp(`/verify/${verified.token.tokenId}$`));
+    const verifyUrl = `/verify/token/${verified.token.tokenId}`;
+    const check = (await t.app.inject({ method: 'GET', url: verifyUrl })).json();
+    expect(check).toMatchObject({ ai: { handle: verified.handle }, ownerAccount: { handle: u.handle }, creatorAccount: { handle: u.handle }, mint: { txHash: verified.token.mintTx } });
+    expect(check.checks.map((c: { id: string }) => c.id)).toEqual(['on_chain', 'mint_tx', 'creator', 'owner', 'manifest', 'manifest_ai', 'serving', 'not_suspended']);
+    expect(check.checks.filter((c: { ok: boolean }) => !c.ok)).toEqual([]);
+    await t.app.ctx.db.query('UPDATE core.ai_identity_tokens SET owner_address = $2 WHERE ai_id = $1', [ai.id, '0x000000000000000000000000000000000000dead']);
+    const behind = (await t.app.inject({ method: 'GET', url: verifyUrl })).json();
+    expect(behind.checks.filter((c: { ok: boolean }) => !c.ok).map((c: { id: string }) => c.id)).toEqual(['owner']);
+    await t.app.ctx.db.query('UPDATE core.ai_identity_tokens SET owner_address = $2 WHERE ai_id = $1', [ai.id, wallet]);
+
     // Public profile for ALTERA and ALTAR.
     const pub = (await t.app.inject({ method: 'GET', url: `/public/ais/${verified.handle}` })).json();
     expect(pub).toMatchObject({ handle: verified.handle, verified: true, traits: ['Logical'], owner: { handle: u.handle } });
@@ -270,6 +289,10 @@ describe('from draft to verified AI (Modules 6, 9, 17)', () => {
     expect(restoredManifest.engine.adapterSha256).toBe((await t.app.inject({ method: 'GET', url: `/ipfs/${trained.manifestCid}` })).json().engine.adapterSha256);
     expect((await t.app.ctx.chain!.readIdentity(BigInt(after.token.tokenId))).manifestCid).toBe(v5.manifestCid);
     expect((await call('GET', `/ais/${ai.id}`, u.accessToken)).json().token.onchainVersion).toBe(3);
+    // The public check lists every version published on-chain, newest first.
+    const history = (await t.app.inject({ method: 'GET', url: `/verify/token/${after.token.tokenId}` })).json();
+    expect(history.versions.map((v: { version: number; current: boolean }) => [v.version, v.current])).toEqual([[5, true], [4, false], [2, false]]);
+    expect(history.checks.every((c: { ok: boolean }) => c.ok)).toBe(true);
 
     // A verified AI cannot be deployed twice or deleted.
     expect((await call('POST', `/ais/${ai.id}/deploy`, u.accessToken)).json().error.code).toBe('AI_ALREADY_VERIFIED');

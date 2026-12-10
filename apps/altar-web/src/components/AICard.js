@@ -7,6 +7,9 @@ import { useWishlist } from "../contexts/WishlistContext";
 import { useTilt } from "./motion";
 import { headlinePrice } from "../lib/format";
 
+/** Badge names; the rules behind them are published on /rules (Module 7 FE-4). */
+const BADGES = { trending: "Trending", hot: "Hot", top_rated: "Top rated", high_trust: "High trust", new: "New" };
+
 // One verified AI in a grid: its token's artwork with the AI's own picture on top, like a
 // collectible. Prices appear when listings open (ALTAR step 2); until then it says so.
 export default function AICard({ model }) {
@@ -41,6 +44,15 @@ export default function AICard({ model }) {
               </span>
             )}
           </p>
+          {model.badges?.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {model.badges.map((b) => (
+                <Chip key={b} tone={b === "trending" || b === "hot" ? "accent" : "plain"} className="py-0.5 text-[11px]">
+                  {BADGES[b] ?? b}
+                </Chip>
+              ))}
+            </div>
+          )}
           <div className="mt-3 flex items-end justify-between rounded-2xl bg-sunken px-3 py-2">
             <div>
               <p className="text-[11px] font-medium text-ink-3">{price?.label ?? "Price"}</p>

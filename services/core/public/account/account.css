@@ -76,7 +76,8 @@ h1 { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 6px
 
 label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 14px; }
 label small { display: block; font-weight: 400; color: var(--faint); margin-top: 5px; font-size: 12px; }
-input {
+input,
+textarea {
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -89,7 +90,9 @@ input {
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-input:focus { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus) 12%, transparent); }
+textarea { resize: vertical; min-height: 110px; }
+input:focus,
+textarea:focus { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus) 12%, transparent); }
 .pw { position: relative; display: block; }
 .pw input { padding-right: 48px; }
 .reveal { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); margin-top: 3px; border: 0; background: none; color: var(--muted); padding: 8px; cursor: pointer; display: grid; place-items: center; border-radius: 8px; }

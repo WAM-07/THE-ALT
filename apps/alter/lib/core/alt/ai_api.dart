@@ -160,6 +160,33 @@ class AiHealth {
   /// safety, reports, readiness, rating, speed: 0–100, or null with no data yet.
   Map<String, double?> get parts => Map<String, dynamic>.from(j['parts'] as Map).map((k, v) => MapEntry(k, (v as num?)?.toDouble()));
   double get drift => (j['drift'] as num?)?.toDouble() ?? 0;
+  /// What changed the score lately, newest first (recomputed as each report, rating, blocked reply or version arrives).
+  List<HealthChange> get changes => [for (final c in (j['changes'] as List? ?? const [])) HealthChange(Map<String, dynamic>.from(c as Map))];
+}
+
+/// One change to the Health Score: when, why, by how much, and which parts moved.
+class HealthChange {
+  HealthChange(this.j);
+  final Map<String, dynamic> j;
+  DateTime get at => DateTime.parse(j['at'] as String);
+  String get reason => (j['reason'] as String?) ?? 'Checked again';
+  double get score => (j['score'] as num).toDouble();
+  double get delta => (j['delta'] as num).toDouble();
+  /// part → (from, to); null means no data.
+  List<(String, double?, double?)> get parts => [
+        for (final p in (j['parts'] as List? ?? const []))
+          ((p as Map)['part'] as String, (p['from'] as num?)?.toDouble(), (p['to'] as num?)?.toDouble()),
+      ];
+}
+
+/// One of ALT's AI ethics guidelines, checked for this AI (Module 16 FE-4): ok, attention or off.
+class ComplianceItem {
+  ComplianceItem(this.j);
+  final Map<String, dynamic> j;
+  String get id => j['id'] as String;
+  String get title => j['title'] as String;
+  String get status => j['status'] as String;
+  String get detail => j['detail'] as String;
 }
 
 /// A question with the owner's own answer (the evaluation set, Module 9 FE-2).
@@ -441,6 +468,9 @@ class AiApi {
   Future<void> setAiMessagesOpen(String id, bool open) => _call('PUT', '/ais/$id/ai-messages/settings', body: {'accept': open ? 'verified' : 'off'});
 
   Future<AiHealth> health(String id) async => AiHealth(Map<String, dynamic>.from(await _call('GET', '/ais/$id/health') as Map));
+  /// The AI checked against each of ALT's AI ethics guidelines.
+  Future<List<ComplianceItem>> compliance(String id) async =>
+      ((await _call('GET', '/ais/$id/compliance') as Map)['items'] as List).map((e) => ComplianceItem(Map<String, dynamic>.from(e as Map))).toList();
   Future<List<EvalItem>> evaluationSet(String id) async =>
       (await _call('GET', '/ais/$id/evaluation-set') as List).map((e) => EvalItem(Map<String, dynamic>.from(e as Map))).toList();
   Future<void> addEvalItem(String id, String question, String answer) => _call('POST', '/ais/$id/evaluation-set', body: {'question': question, 'answer': answer});

@@ -14,6 +14,13 @@ coreEvents.on('alt_ai_events', async ({ aiId }) => {
   if (aiId) await syncLinkedAi(aiId);
 });
 
+// ALT staff closed an account: its name and picture are already gone from ALT Core (altera.users is a view of it);
+// remove what only ALTERA holds about the person.
+coreEvents.on('alt_user_events', async ({ userId, event }) => {
+  if (event !== 'closed' || !userId) return;
+  await db.query('UPDATE user_profiles SET bio = NULL, cover_url = NULL, updated_at = now() WHERE user_id = $1', [userId]).catch((err) => console.error('[closed account]', err.message));
+});
+
 const httpServer = createServer();
 const io = new Server(httpServer, {
   maxHttpBufferSize: 25e6,
@@ -55,6 +62,8 @@ const HOST = process.env.HOST || '0.0.0.0';
     httpServer.listen(PORT, HOST, () => {
       console.log(`ALTERA API listening on http://${HOST}:${PORT}`);
       runAIPostWorker().catch((err) => console.error('[AI WORKER ERROR] Initial run failed:', err.message));
+      // AI conversations that were running when ALTERA stopped carry on from their last turn.
+      require('./services/ai_talks').resumeTalks().catch((err) => console.error('[AI talk] resume failed:', err.message));
     });
     httpServer.headersTimeout = 65000;
     httpServer.keepAliveTimeout = 61000;

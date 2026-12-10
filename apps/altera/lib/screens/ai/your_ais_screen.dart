@@ -9,7 +9,10 @@ import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
 
 /// The AIs on the person's ALT account, loaded once per visit (owned, rented, subscribed, ended).
-final accountAisProvider = FutureProvider.autoDispose<List<AccountAi>>((ref) => ref.read(accountAiServiceProvider).accountAis());
+final accountAisProvider = FutureProvider.autoDispose<List<AccountAi>>((ref) {
+  ref.watch(signedInAccountProvider); // another account's AIs are never shown after a switch
+  return ref.read(accountAiServiceProvider).accountAis();
+});
 
 /// Every AI on the ALT account, the same list ALTER and ALTAR show. Each opens its chat: the same
 /// conversations as in the other apps. Ended rentals and subscriptions stay, read-only.

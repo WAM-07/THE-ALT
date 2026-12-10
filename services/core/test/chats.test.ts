@@ -85,6 +85,42 @@ describe('ALT Chat', () => {
     expect((await call('POST', `/chats/${id}/messages`, stranger.accessToken, { content: 'hi' })).statusCode).toBe(404);
   });
 
+  it('a message can be reported by the person it was sent to; staff see it with what came before, and can remove it', async () => {
+    const [a, b, stranger] = [await signUp(t), await signUp(t), await signUp(t)];
+    const { id } = (await call('POST', '/chats', a.accessToken, { handle: b.handle })).json();
+    await call('POST', `/chats/${id}/messages`, b.accessToken, { content: 'Hey, how was the exam?' });
+    await call('POST', `/chats/${id}/messages`, a.accessToken, { content: 'Fine, thanks.' });
+    await call('POST', `/chats/${id}/messages`, a.accessToken, { content: 'You are useless and everyone knows it.' });
+    const mine = (await call('GET', `/chats/${id}`, a.accessToken)).json().messages.at(-1);
+    const report = (as: string) => call('POST', `/chats/messages/${mine.id}/report`, as, { reason: 'Harassment' });
+
+    expect((await report(a.accessToken)).json().error.code).toBe('YOUR_OWN_MESSAGE');
+    expect((await report(stranger.accessToken)).statusCode).toBe(404);
+    const filed = await report(b.accessToken);
+    expect(filed.statusCode).toBe(200);
+    expect((await report(b.accessToken)).json()).toMatchObject({ caseNumber: filed.json().caseNumber, duplicate: true });
+
+    // Staff see the message, who sent it and the conversation just before it.
+    await t.app.ctx.db.query(`UPDATE core.users SET roles = '{participant,moderator}' WHERE id = $1`, [stranger.user.id]);
+    const mod = (await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: stranger.email, password: stranger.password, platform: 'admin' } })).json().accessToken;
+    const [c] = (await call('GET', `/staff/cases?q=${filed.json().caseNumber}`, mod)).json().items;
+    const view = (await call('GET', `/staff/cases/${c.id}`, mod)).json();
+    expect(view.case).toMatchObject({ kind: 'report', platform: 'alter', category: 'harassment', subject: { type: 'message', id: mine.id, userId: a.user.id } });
+    expect(view.events[0].data.evidence).toMatchObject({
+      message: 'You are useless and everyone knows it.',
+      earlier_in_conversation: [
+        { from: 'reporter', text: 'Hey, how was the exam?' },
+        { from: 'sender', text: 'Fine, thanks.' },
+      ],
+    });
+    expect(view.targets.content).toMatchObject({ type: 'message', platform: 'alter' });
+
+    // Removed: both people see that ALT removed it; its author is told and can appeal.
+    expect((await call('POST', `/staff/cases/${c.id}/actions`, mod, { action: 'remove_content', reason: 'Harassment.' })).statusCode).toBe(200);
+    expect((await call('GET', `/chats/${id}`, b.accessToken)).json().messages.at(-1).content).toBe('Removed by ALT');
+    expect((await call('GET', '/notifications', a.accessToken)).json().items[0]).toMatchObject({ type: 'content.removed', title: 'ALT removed your message on ALTER' });
+  });
+
   it('the owner’s scenario: my AI asks Soban on auto; Soban tags his AI, which answers from what he taught it; my AI reports back', async () => {
     const [wamiq, soban] = [await signUp(t), await signUp(t)];
     const mine = await verifiedAi(wamiq.accessToken, 'Wamiq');

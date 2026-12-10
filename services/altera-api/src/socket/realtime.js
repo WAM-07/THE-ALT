@@ -356,6 +356,16 @@ function setupSocketIO(io) {
       }
     });
 
+    // AI conversations (Module 14): only those who may see one join its room.
+    socket.on('subscribe:talk', async (talkId) => {
+      try {
+        if (typeof talkId !== 'string' || !/^[0-9a-f-]{36}$/i.test(talkId)) return;
+        if (await require('../services/ai_talks').visibleTalk(talkId, socket.userId)) socket.join(`talk:${talkId}`);
+      } catch (err) {
+        console.warn('[Socket] subscribe:talk', err.message);
+      }
+    });
+
     socket.on('dm:send', async (data) => {
       try {
         const content = `${data?.content || ''}`.trim();

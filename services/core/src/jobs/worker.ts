@@ -145,6 +145,7 @@ const publishVersion: Handler = async (ctx, job, save) => {
         type: 'ai.version_live',
         title: `${owners[0].name} v${version.version_no} is live everywhere`,
         body: 'ALTERA and ALTAR now use this version.',
+        link: 'alter://training',
         data: { aiId: version.ai_id, version: version.version_no, txHash },
       });
     }

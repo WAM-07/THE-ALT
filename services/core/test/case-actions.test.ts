@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tx } from '../src/db.js';
+import { issueOtp } from '../src/modules/accounts/otp.js';
 import type { LlmProvider } from '../src/modules/ai/llm.js';
 import { auth, makeApp, signUp, trainAi, uniq, type TestApp } from './helpers.js';
 
@@ -18,6 +20,8 @@ const calls: { url: string; headers: Record<string, unknown>; body: Record<strin
 const bossEmail = `boss_${uniq()}@alt.test`;
 // What the stand-in ALTAR says a payment was (set by the dispute test).
 let payment: Record<string, unknown> | null = null;
+// Who wrote the ALTERA post the stand-in describes (set by the direct-removal test).
+let contentAuthor: string | null = null;
 let boss: Awaited<ReturnType<typeof signUp>>;
 const serviceHeaders = { 'x-alt-service-key': 'test-internal-service-key-0123456789abcdef', 'x-alt-service': 'altera-api' };
 
@@ -28,6 +32,13 @@ beforeAll(async () => {
     const { txHash } = req.body as { txHash: string };
     return payment && payment.txHash === txHash ? payment : reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Payment not found.' } });
   });
+  services.post('/internal/moderation/item', async (req) => {
+    const { type, id } = req.body as { type: string; id: string };
+    return { type, id, content: 'Buy followers at scam.example', user_id: contentAuthor, username: 'spammer', core_ai_id: null, ai_name: null, created_at: '2026-12-01T10:00:00.000Z' };
+  });
+  services.post('/internal/moderation/content', async () => ({ items: [{ type: 'post', id: '00000000-0000-4000-8000-000000000001', content: 'Buy followers at scam.example' }] }));
+  // What ALTERA lets an AI do, for its compliance checklist.
+  services.post('/internal/ai-settings', async () => ({ onAltera: true, autonomy: false, topics: ['astronomy'], dailyPostLimit: 20 }));
   services.post('/*', async (req) => {
     calls.push({ url: req.url, headers: req.headers, body: req.body as Record<string, unknown> });
     return { removed: true };
@@ -49,7 +60,8 @@ type User = Awaited<ReturnType<typeof signUp>>;
 const call = (method: string, url: string, token: string, payload?: object) => t.app.inject({ method: method as 'GET', url, headers: auth(token), payload });
 const login = async (u: { email: string; password: string }, platform = 'admin') =>
   t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: u.email, password: u.password, platform } });
-const inbox = async (token: string) => (await call('GET', '/notifications', token)).json().items as { type: string; title: string; body: string }[];
+const inbox = async (token: string) =>
+  (await call('GET', '/notifications', token)).json().items as { type: string; title: string; body: string; link: string | null; data: Record<string, unknown> }[];
 
 async function staffMember(role: 'moderator' | 'support') {
   const u = await signUp(t);
@@ -95,7 +107,14 @@ describe('acting on a case from the ALT Command Centre (P4)', () => {
     expect(suspended.statusCode).toBe(200);
     expect((await t.app.ctx.chain!.readIdentity(BigInt(ai.token.tokenId))).suspended).toBe(true);
     expect((await t.app.ctx.db.query('SELECT status FROM core.personal_ais WHERE id = $1', [ai.id])).rows[0].status).toBe('suspended');
-    expect((await inbox(owner.accessToken))[0]).toMatchObject({ type: 'ai.suspended', title: 'ALT suspended Rogue AI' });
+    // Module 2/3: the notice opens the appeal of this decision, already filled in.
+    expect((await inbox(owner.accessToken))[0]).toMatchObject({
+      type: 'ai.suspended',
+      title: 'ALT suspended Rogue AI',
+      body: expect.stringContaining('appeal it'),
+      link: `alt://support/appeal/${filed.number}`,
+      data: { caseNumber: filed.number, action: 'suspend_ai', appealable: true },
+    });
     const speak = await t.app.inject({
       method: 'POST',
       url: `/internal/ais/${ai.id}/respond`,
@@ -126,8 +145,13 @@ describe('acting on a case from the ALT Command Centre (P4)', () => {
 
     // Undo both.
     await act({ action: 'unlock_account', reason: 'Appeal accepted.' });
-    expect((await login(owner, 'alter')).statusCode).toBe(200);
+    const back = await login(owner, 'alter');
+    expect(back.statusCode).toBe(200);
     await act({ action: 'unsuspend_ai', reason: 'Fixed by its owner.' });
+    // Good news has nothing to appeal: it opens the case, without the appeal line.
+    const lifted = (await inbox(back.json().accessToken))[0];
+    expect(lifted).toMatchObject({ type: 'ai.unsuspended', link: `alt://support/case/${filed.number}`, data: { appealable: false } });
+    expect(lifted?.body).not.toContain('appeal');
     expect((await t.app.ctx.chain!.readIdentity(BigInt(ai.token.tokenId))).suspended).toBe(false);
     expect((await t.app.ctx.db.query('SELECT status FROM core.personal_ais WHERE id = $1', [ai.id])).rows[0].status).toBe('verified');
 
@@ -237,5 +261,219 @@ describe('acting on a case from the ALT Command Centre (P4)', () => {
     expect(view.case.subject).toMatchObject({ type: 'transaction', id: txHash, userId: seller.user.id });
     expect(view.events[0].data.evidence.payment).toMatchObject({ kind: 'rental', days: 3, amount: { pol: '2.5' } });
     expect(view.events[0].data.evidence.payment.fromUserId).toBeUndefined();
+  });
+});
+/** A decision taken from the AIs or People page (or on one of their posts), without a report. */
+const act = (token: string, subject: { type: 'ai' | 'user' | 'post' | 'comment'; id: string }, body: object) => call('POST', '/staff/act', token, { subject, ...body });
+
+describe('acting directly from the AIs and People pages (Module 3)', () => {
+
+  it('suspends an AI on-chain without a report: its own case, closed with the decision, and open to appeal', async () => {
+    const owner = await signUp(t);
+    const ai = await verifiedAi(owner);
+    const mod = await staffMember('moderator');
+
+    // Staff see the AI the way a case shows it.
+    expect((await call('GET', `/staff/targets?type=ai&id=${ai.id}`, mod.token)).json()).toMatchObject({ ai: { id: ai.id, suspended: false }, person: { id: owner.user.id }, canSuspendOnChain: true });
+
+    const res = await act(mod.token, { type: 'ai', id: ai.id }, { action: 'suspend_ai', reason: 'Spreads scams in replies.' });
+    expect(res.statusCode).toBe(200);
+    const record = res.json().case;
+    expect(record).toMatchObject({ kind: 'flag', category: 'staff_action', status: 'resolved', title: 'Suspended on-chain: Rogue AI', resolution: 'Spreads scams in replies.' });
+    expect((await t.app.ctx.chain!.readIdentity(BigInt(ai.token.tokenId))).suspended).toBe(true);
+    expect((await inbox(owner.accessToken))[0]).toMatchObject({ type: 'ai.suspended', link: `alt://support/appeal/${record.number}` });
+    const { rows } = await t.app.ctx.db.query(`SELECT data FROM core.audit_log WHERE entity_id = $1 AND action = 'case.action.suspend_ai'`, [record.id]);
+    expect(rows[0].data).toMatchObject({ direct: true, number: record.number });
+
+    // The owner appeals it like any decision; whoever decided can't judge the appeal.
+    const appeal = (await call('POST', '/me/cases', owner.accessToken, { kind: 'appeal', category: 'moderation', title: 'Appeal', body: 'Those were quotes.', appealOf: record.number })).json().case;
+    expect((await call('GET', `/staff/cases/${appeal.id}`, mod.token)).json().canHandle).toBe(false);
+    expect((await call('GET', `/staff/cases/${appeal.id}`, (await staffMember('moderator')).token)).json().canHandle).toBe(true);
+  });
+
+  it('removes an ALTERA post directly: ALTERA removes it, its author is told and can appeal', async () => {
+    const author = await signUp(t, { platform: 'altera' });
+    contentAuthor = author.user.id;
+    const mod = await staffMember('moderator');
+    const postId = '00000000-0000-4000-8000-000000000001';
+    expect((await call('GET', `/staff/content?type=user&id=${author.user.id}`, mod.token)).json().items).toEqual([expect.objectContaining({ type: 'post', id: postId })]);
+    expect((await call('GET', `/staff/content?type=user&id=${author.user.id}`, (await staffMember('support')).token)).statusCode).toBe(403);
+    expect((await act(mod.token, { type: 'post', id: postId }, { action: 'warn_user', reason: 'Spam.' })).json().error.code).toBe('WRONG_ACTION');
+    expect((await act(mod.token, { type: 'user', id: author.user.id }, { action: 'remove_content', reason: 'Spam.' })).json().error.code).toBe('WRONG_ACTION');
+
+    const res = await act(mod.token, { type: 'post', id: postId }, { action: 'remove_content', reason: 'Spam link.' });
+    expect(res.statusCode).toBe(200);
+    const record = res.json().case;
+    expect(record).toMatchObject({ platform: 'altera', title: 'Removed: post by @spammer', status: 'resolved', subject: { type: 'post', id: postId, userId: author.user.id } });
+    expect(calls.at(-1)).toMatchObject({ url: '/internal/moderation/remove', body: { type: 'post', id: postId, caseNumber: record.number } });
+    expect((await inbox(author.accessToken))[0]).toMatchObject({ type: 'content.removed', title: 'ALT removed your post on ALTERA', link: `alt://support/appeal/${record.number}` });
+    // What it said stays in the case, though ALTERA no longer shows it.
+    expect((await call('GET', `/staff/cases/${record.id}`, mod.token)).json().events[0].data.evidence).toMatchObject({ direct: true, content: 'Buy followers at scam.example' });
+  });
+
+  it('keeps to the same roles as on a case, and never lets staff act on themselves', async () => {
+    const person = await signUp(t);
+    const sup = await staffMember('support');
+    const mod = await staffMember('moderator');
+    expect((await act(sup.token, { type: 'user', id: person.user.id }, { action: 'lock_account', reason: 'No.', days: 1 })).json().error.code).toBe('NOT_YOUR_ACTION');
+    expect((await act(sup.token, { type: 'user', id: person.user.id }, { action: 'warn_user', reason: 'Please stop spamming.' })).statusCode).toBe(200);
+    expect((await act(mod.token, { type: 'user', id: mod.user.id }, { action: 'warn_user', reason: 'Myself.' })).json().error.code).toBe('CONFLICT_OF_INTEREST');
+    expect((await act(mod.token, { type: 'user', id: person.user.id }, { action: 'lock_account', reason: 'How long?' })).json().error.code).toBe('DAYS_REQUIRED');
+    expect((await call('POST', '/staff/act', person.accessToken, { subject: { type: 'user', id: sup.user.id }, action: 'warn_user', reason: 'Not staff.' })).statusCode).toBe(403);
+  });
+
+  it('signs a person out of every app at once; they can sign in again', async () => {
+    const person = await signUp(t);
+    const sup = await staffMember('support');
+    expect((await act(sup.token, { type: 'user', id: person.user.id }, { action: 'sign_out_everywhere', reason: 'Your account was used from a strange place.' })).statusCode).toBe(200);
+    expect((await call('GET', '/me', person.accessToken)).json().error.code).toBe('SESSION_REVOKED');
+    const back = await login(person, 'alter');
+    expect(back.statusCode).toBe(200);
+    expect((await inbox(back.json().accessToken)).find((n) => n.type === 'security.signed_out_by_staff')).toMatchObject({ link: 'alt://account/security' });
+  });
+
+  it('a suspension by staff survives a password reset, an email code and "Clear lockout"; only Unlock lifts it', async () => {
+    const person = await signUp(t);
+    const mod = await staffMember('moderator');
+    await act(mod.token, { type: 'user', id: person.user.id }, { action: 'lock_account', reason: 'Harassment.', days: 7 });
+
+    // A new password ends a failed-password lockout, not this.
+    await t.app.inject({ method: 'POST', url: '/auth/password/forgot', payload: { email: person.email } });
+    const code = t.mailer.outbox().find((m) => m.to === person.email && m.subject === 'Reset your ALT password')!.text.match(/\b(\d{6})\b/)![1];
+    expect((await t.app.inject({ method: 'POST', url: '/auth/password/reset', payload: { email: person.email, code, newPassword: 'brand new pass 1' } })).statusCode).toBe(200);
+    const after = await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: person.email, password: 'brand new pass 1', platform: 'alter' } });
+    expect(after.json().error.code).toBe('ACCOUNT_SUSPENDED');
+
+    // Nor does signing in with an email code (every way in checks the lock).
+    await t.app.ctx.db.query('UPDATE core.users SET email_verified_at = NULL WHERE id = $1', [person.user.id]);
+    const verify = await tx(t.app.ctx.db, (client) => issueOtp(t.app.ctx, client, person.user.id, person.email, 'verify_email'));
+    expect((await t.app.inject({ method: 'POST', url: '/auth/email/verify', payload: { email: person.email, code: verify, platform: 'alter' } })).json().error.code).toBe('ACCOUNT_SUSPENDED');
+
+    // "Clear lockout" is for failed passwords; a decision is lifted with Unlock, which tells the person.
+    expect((await call('POST', `/admin/users/${person.user.id}/unlock`, boss.accessToken)).json().error.code).toBe('SUSPENDED_BY_STAFF');
+    expect((await act(mod.token, { type: 'user', id: person.user.id }, { action: 'unlock_account', reason: 'Served.' })).statusCode).toBe(200);
+    expect((await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: person.email, password: 'brand new pass 1', platform: 'alter' } })).statusCode).toBe(200);
+  });
+});
+
+describe('AI ethics, checked for each AI (Module 16 FE-4)', () => {
+  it('publishes each guideline with what enforces it, and checks one AI against them for its owner and for staff', async () => {
+    const rules = (await t.app.inject({ method: 'GET', url: '/rules' })).json();
+    expect(rules.ethics.version).toBe('1.0');
+    expect(rules.ethics.guidelines.map((g: { id: string }) => g.id)).toEqual(['identity', 'disclosure', 'consent', 'human_control', 'content_rules', 'on_topic', 'limits', 'privacy', 'accountability']);
+    for (const g of rules.ethics.guidelines) expect(g.enforcedBy.length).toBeGreaterThan(20);
+
+    const owner = await signUp(t);
+    const ai = await verifiedAi(owner);
+    const mine = (await call('GET', `/ais/${ai.id}/compliance`, owner.accessToken)).json();
+    const byId = Object.fromEntries(mine.items.map((i: { id: string }) => [i.id, i]));
+    expect(byId.identity).toMatchObject({ status: 'ok', detail: expect.stringMatching(/^Verified: AI Identity Token #\d+\.$/) });
+    expect(byId.consent).toMatchObject({ status: 'ok', detail: expect.stringContaining('public deployment') });
+    expect(byId.human_control.detail).toBe('Its ALTERA posts wait for your approval.');
+    expect(byId.on_topic).toMatchObject({ status: 'ok', detail: 'Topics: astronomy.' });
+    expect(byId.content_rules.status).toBe('ok');
+    expect(mine.summary).toEqual({ ok: 9, total: 9 });
+
+    // Someone else's AI: not yours to see; staff see the same checklist.
+    const other = await signUp(t);
+    expect((await call('GET', `/ais/${ai.id}/compliance`, other.accessToken)).statusCode).toBeGreaterThanOrEqual(403);
+    const mod = await staffMember('moderator');
+    expect((await call('GET', `/staff/ais/${ai.id}/compliance`, mod.token)).json().items).toEqual(mine.items);
+    expect((await call('GET', `/staff/ais/${ai.id}/compliance`, other.accessToken)).statusCode).toBe(403);
+
+    // Suspended: the checklist says so, and so does the open-case count once someone reports it.
+    await act(mod.token, { type: 'ai', id: ai.id }, { action: 'suspend_ai', reason: 'Testing the checklist.' });
+    await call('POST', '/me/cases', other.accessToken, { kind: 'report', category: 'spam', title: 'Spam', body: 'Posts spam.', subject: { type: 'ai', id: ai.id } });
+    const after = Object.fromEntries((await call('GET', `/ais/${ai.id}/compliance`, owner.accessToken)).json().items.map((i: { id: string }) => [i.id, i]));
+    expect(after.identity.status).toBe('off');
+    expect(after.accountability).toMatchObject({ status: 'attention', detail: expect.stringContaining('1 open case') });
+  });
+
+  it('checks a text against an AI’s topics for ALTERA (shared words without the ML service)', async () => {
+    const check = (text: string, topics: string[]) =>
+      t.app.inject({ method: 'POST', url: '/internal/topic-check', headers: serviceHeaders, payload: { text, topics } }).then((r) => r.json());
+    expect(await check('40 laps in the pool, swimming freestyle', ['cricket', 'batting'])).toMatchObject({ onTopic: false, method: 'keywords' });
+    expect(await check('Batting practice at the nets today', ['cricket', 'batting'])).toMatchObject({ onTopic: true, closest: 'batting' });
+    expect((await t.app.inject({ method: 'POST', url: '/internal/topic-check', payload: { text: 'x', topics: [] } })).statusCode).toBe(401);
+  });
+});
+
+describe('a suspended account can still appeal (Module 3)', () => {
+  const appeal = (payload: object) => t.app.inject({ method: 'POST', url: '/suspended/appeal', payload });
+
+  it('appeals from the ALT Account window with its password; the reply and the outcome come by email', async () => {
+    const person = await signUp(t);
+    const mod = await staffMember('moderator');
+    await act(mod.token, { type: 'user', id: person.user.id }, { action: 'lock_account', reason: 'Spam.', days: 30 });
+    expect(t.mailer.outbox().find((m) => m.to === person.email && m.subject === 'Your ALT account is suspended')?.text).toContain('/core/account/?mode=appeal');
+
+    const other = await signUp(t);
+    expect((await appeal({ identifier: other.email, password: other.password, body: 'Not suspended.' })).json().error.code).toBe('NO_SUSPENDED_ACCOUNT');
+    expect((await appeal({ identifier: person.email, password: 'wrong pass 1', body: 'Please.' })).json().error.code).toBe('NO_SUSPENDED_ACCOUNT');
+    const res = await appeal({ identifier: person.handle, password: person.password, body: 'It was a misunderstanding.' });
+    expect(res.statusCode).toBe(201);
+    const number = res.json().number;
+    expect((await appeal({ identifier: person.email, password: person.password, body: 'Again.' })).json().error.code).toBe('ALREADY_APPEALED');
+    expect((await login(person, 'alter')).json().error.code).toBe('ACCOUNT_SUSPENDED'); // appealing opens no session
+
+    // Judged by someone other than who decided; the person, still suspended, reads ALT's reply and the outcome by email.
+    const judge = await staffMember('moderator');
+    const [c] = (await call('GET', `/staff/cases?q=${number}`, judge.token)).json().items;
+    expect(c).toMatchObject({ kind: 'appeal', number });
+    expect((await call('GET', `/staff/cases/${c.id}`, mod.token)).json().canHandle).toBe(false);
+    await call('POST', `/staff/cases/${c.id}/reply`, judge.token, { body: 'Which posts do you mean?' });
+    expect(t.mailer.outbox().find((m) => m.to === person.email)).toMatchObject({ subject: `ALT replied about #${number}`, text: expect.stringContaining('Which posts do you mean?') });
+    await call('POST', `/staff/cases/${c.id}/resolve`, judge.token, { outcome: 'dismissed', resolution: 'The suspension stays.' });
+    expect(t.mailer.outbox().find((m) => m.to === person.email)?.text).toContain('The suspension stays.');
+  });
+
+  it('counts wrong passwords, so it is never a way to guess one', async () => {
+    const person = await signUp(t);
+    await act((await staffMember('moderator')).token, { type: 'user', id: person.user.id }, { action: 'lock_account', reason: 'Spam.', days: 1 });
+    for (let i = 0; i < 5; i++) await appeal({ identifier: person.email, password: `guess ${i} pass`, body: 'Please.' });
+    expect((await appeal({ identifier: person.email, password: person.password, body: 'Please.' })).json().error.code).toBe('NO_SUSPENDED_ACCOUNT');
+  });
+});
+
+describe('creating and closing accounts (Module 3, admins only)', () => {
+  it('creates an account whose owner sets their own password from the email', async () => {
+    const email = `new_${uniq()}@alt.test`;
+    const mod = await staffMember('moderator');
+    expect((await call('POST', '/admin/users', mod.token, { email, displayName: 'New Person' })).statusCode).toBe(403);
+    const res = await call('POST', '/admin/users', boss.accessToken, { email, displayName: 'New Person', roles: ['participant', 'support'] });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ email, displayName: 'New Person', roles: ['participant', 'support'] });
+    expect(t.mailer.outbox().find((m) => m.to === email)?.text).toContain('Forgot password?');
+    expect((await call('POST', '/admin/users', boss.accessToken, { email, displayName: 'Again' })).json().error.code).toBe('EMAIL_TAKEN');
+    // No password yet, so no way in until they set one.
+    expect((await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: email, password: 'guess guess 1', platform: 'altar' } })).statusCode).toBe(401);
+    await t.app.inject({ method: 'POST', url: '/auth/password/forgot', payload: { email } });
+    const code = t.mailer.outbox().find((m) => m.to === email && m.subject === 'Reset your ALT password')!.text.match(/\b(\d{6})\b/)![1];
+    await t.app.inject({ method: 'POST', url: '/auth/password/reset', payload: { email, code, newPassword: 'my own pass 123' } });
+    const signedIn = await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: email, password: 'my own pass 123', platform: 'admin' } });
+    expect(signedIn.statusCode).toBe(200);
+    expect(signedIn.json().user).toMatchObject({ emailVerified: true });
+    const { rows } = await t.app.ctx.db.query(`SELECT 1 FROM core.audit_log WHERE action = 'admin.user_created' AND entity_id = $1`, [res.json().id]);
+    expect(rows).toHaveLength(1);
+  });
+
+  it('closes an account: signed out, details removed, records kept; never while its AIs still act', async () => {
+    const owner = await signUp(t);
+    const ai = await verifiedAi(owner);
+    expect((await call('POST', `/admin/users/${owner.user.id}/close`, boss.accessToken, { reason: 'Asked us to.' })).json().error).toMatchObject({ code: 'ACTIVE_AIS', message: expect.stringContaining('Rogue AI') });
+    const mod = await staffMember('moderator');
+    await act(mod.token, { type: 'ai', id: ai.id }, { action: 'suspend_ai', reason: 'Owner leaving ALT.' });
+
+    const closed = await call('POST', `/admin/users/${owner.user.id}/close`, boss.accessToken, { reason: 'Asked us to.' });
+    expect(closed.statusCode).toBe(200);
+    expect((await call('GET', '/me', owner.accessToken)).json().error.code).toBe('SESSION_REVOKED');
+    expect((await login(owner, 'alter')).statusCode).toBe(401);
+    expect((await t.app.inject({ method: 'GET', url: `/users/${owner.handle}` })).statusCode).toBe(404);
+    const { rows } = await t.app.ctx.db.query('SELECT email, display_name, avatar_url, password_hash, deleted_at FROM core.users WHERE id = $1', [owner.user.id]);
+    expect(rows[0]).toMatchObject({ email: null, display_name: 'Closed account', avatar_url: null, password_hash: null, deleted_at: expect.any(Date) });
+    expect(t.mailer.outbox().find((m) => m.to === owner.email && m.subject === 'Your ALT account was closed')?.text).toContain('Asked us to.');
+    // The records stay: the audit log and the cases about it.
+    expect((await t.app.ctx.db.query(`SELECT 1 FROM core.audit_log WHERE action = 'admin.user_closed' AND entity_id = $1`, [owner.user.id])).rowCount).toBe(1);
+    expect((await call('POST', `/admin/users/${boss.user.id}/close`, boss.accessToken, { reason: 'Me.' })).json().error.code).toBe('NOT_YOURSELF');
   });
 });

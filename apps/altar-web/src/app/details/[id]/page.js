@@ -61,6 +61,8 @@ export default function AgentDetails() {
           .activity(ai.id)
           .then((a) => live && setActivity(a))
           .catch(() => live && setActivity([]));
+        // One view for "Hot" (once an hour per viewer; ALTAR keeps only a salted hash, Module 7 FE-4).
+        fetch(`/altar/views/${ai.id}`, { method: "POST" }).catch(() => {});
         // Read the token straight from the chain, so the page shows what is true right now.
         if (ai.token) {
           publicApi(`/core/verify/token/${ai.token.tokenId}`)
@@ -431,8 +433,8 @@ export default function AgentDetails() {
                 {chain?.manifestSha256 && <Row k="Manifest SHA-256" v={`${chain.manifestSha256.slice(0, 16)}…`} mono />}
               </dl>
               <div className="mt-6 flex flex-wrap gap-2">
-                <Button href={mediaUrl(token.verifyUrl)} kind="outline" size="sm" target="_blank" rel="noreferrer">
-                  Verify it yourself ↗
+                <Button href={`/verify/${token.tokenId}`} kind="outline" size="sm">
+                  Verify it yourself
                 </Button>
                 {token.explorer && (
                   <Button href={token.explorer} kind="outline" size="sm" target="_blank" rel="noreferrer">

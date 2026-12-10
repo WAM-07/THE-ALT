@@ -114,10 +114,16 @@ final goRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) => AltInboxScreen(
         inbox: altInbox,
-        onOpen: (n) {
-          final link = n.link;
-          if (link != null && link.startsWith('alter://')) context.go('/${link.substring('alter://'.length)}');
-        },
+        // ALTER's own screens here; Help & support, appeals and the rules (ALT account screens);
+        // ALTAR's pages on its website; ALTERA opened, signed in.
+        onOpen: (n) => openAltLink(
+          context,
+          link: n.link,
+          client: altAccount,
+          goInApp: openAlterPath,
+          openAccount: () => context.push('/account'),
+          openOtherApp: openAltAppOrSite(altAccount, altHandoff),
+        ),
       ),
     ),
     StatefulShellRoute.indexedStack(
@@ -141,3 +147,10 @@ final goRouter = GoRouter(
     ),
   ],
 );
+
+/// Opens one of ALTER's own paths from a notification link: a tab (or where one used to be) is switched to;
+/// anything else opens on top.
+void openAlterPath(String path) {
+  const tabs = {'/chats', '/studio', '/you', '/home', '/chat', '/dataset', '/training'};
+  tabs.contains(Uri.parse(path).path) ? goRouter.go(path) : goRouter.push(path);
+}

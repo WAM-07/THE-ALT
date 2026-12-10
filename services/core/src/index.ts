@@ -3,7 +3,7 @@ import { loadConfig } from './config.js';
 import { replayLocalChain } from './jobs/replay-local-chain.js';
 import { assignDefaultAvatars } from './jobs/default-avatars.js';
 import { startBehaviourScans } from './modules/accounts/behaviour.js';
-import { startHealthScores } from './modules/ai/health.js';
+import { HealthEvents, startHealthScores } from './modules/ai/health.js';
 import { datasetTexts } from './modules/ai/repo.js';
 import { indexBacklog } from './modules/ai/semantic.js';
 import { startDigests } from './modules/notifications/settings.js';
@@ -53,7 +53,14 @@ if (config.jobsEnabled) {
     app.log.warn({ err }, 'semantic index backlog failed'),
   );
   // Module 7: every live AI's Health Score, hourly.
-  stopHealth = startHealthScores(app.ctx, (msg) => app.log.warn(msg));
+  const stopHourly = startHealthScores(app.ctx, (msg) => app.log.warn(msg));
+  // ...and at once when a report, a blocked reply, a new version or an ALTAR review changes it.
+  const healthEvents = new HealthEvents(app.ctx, (msg) => app.log.warn(msg));
+  await healthEvents.start();
+  stopHealth = () => {
+    stopHourly();
+    void healthEvents.stop();
+  };
   // Module 2: e-mail digests of unread notifications, for those who asked for one.
   stopDigests = startDigests(app.ctx, (msg) => app.log.warn(msg));
 }

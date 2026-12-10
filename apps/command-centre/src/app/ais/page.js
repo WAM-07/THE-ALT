@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Empty, ErrorNote, Heading, Loader } from "../../components/ui";
 import { useStaff } from "../../components/Staff";
+import { Compliance, DirectActions, RecentContent } from "../../components/DirectActions";
 import { api } from "../../lib/alt";
 import { stamp, words } from "../../lib/format";
 
@@ -43,7 +44,7 @@ export default function Ais() {
         n="07"
         eyebrow="AIs"
         title="How an AI behaved over time"
-        lede="Least healthy first. Open one for its replies and blocked replies per day, its health score, every version (engine, readiness, the owner's verdict), the cases about it and its audit trail."
+        lede="Least healthy first. Open one to act on it (suspend it on-chain, warn or lock its owner) and for its replies and blocked replies per day, its health score, every version (engine, readiness, the owner's verdict), the cases about it and its audit trail."
       />
       <ErrorNote error={error} />
       <section className="panel">
@@ -82,6 +83,10 @@ export default function Ais() {
           </div>
         )}
       </section>
+      {/* Acting on it directly (suspend on-chain, warn or lock its owner): each action is recorded as its own case. */}
+      {open && s.has("admin", "moderator") && <DirectActions key={open} type="ai" id={open} />}
+      {open && <Compliance key={`e-${open}`} id={open} />}
+      {open && <RecentContent key={`c-${open}`} type="ai" id={open} />}
       {open && <Timeline t={timeline} />}
     </>
   );

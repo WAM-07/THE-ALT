@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { HealthEvents } from '../src/modules/ai/health.js';
 import { auth, makeApp, signUp, uniq, type TestApp } from './helpers.js';
 
 // Module 7: the AI Health Score, from what ALT records about how the AI behaves.
@@ -49,6 +50,52 @@ describe('the Health Score (Module 7)', () => {
     // Dismissed reports don't count against it.
     await db.query(`UPDATE core.cases SET status = 'dismissed' WHERE subject_ai_id = $1`, [ai.id]);
     expect((await health(ai.id, u.accessToken)).parts.reports).toBe(100);
+  });
+
+  it('moves at once when something feeds it, and says what changed and why', async () => {
+    const events = new HealthEvents(t.app.ctx, () => {}, 0);
+    await events.start();
+    try {
+      const u = await signUp(t);
+      const ai = (await t.app.inject({ method: 'POST', url: '/ais', headers: auth(u.accessToken), payload: { name: 'Pulse', handle: `h_${uniq()}`, consents: { persona_training: true } } })).json();
+      const db = t.app.ctx.db;
+      await health(ai.id, u.accessToken); // the starting point: 100
+      const score = async () => Number((await db.query('SELECT health_score FROM core.personal_ais WHERE id = $1', [ai.id])).rows[0].health_score);
+      const settle = async () => {
+        for (let i = 0; i < 50 && !(events as unknown as { pending: Map<string, unknown> }).pending.size; i++) await new Promise((r) => setTimeout(r, 20));
+        await events.settle();
+      };
+
+      // A report (a database trigger announces it): no one has to open anything.
+      const { rows } = await db.query(
+        `INSERT INTO core.cases (kind, platform, category, title, priority, subject_type, subject_id, subject_ai_id) VALUES ('report', 'altera', 'spam', 'Report', 'normal', 'ai', $1::text, $1::uuid) RETURNING id`,
+        [ai.id],
+      );
+      await settle();
+      expect(await score()).toBe(85);
+      // A review before minting is not a report: it does not count.
+      await db.query(`INSERT INTO core.cases (kind, platform, category, title, priority, subject_type, subject_id, subject_ai_id) VALUES ('review', 'alter', 'deploy_review', 'Review', 'normal', 'ai', $1::text, $1::uuid)`, [ai.id]);
+      // A blocked reply, then an ALTAR review reported through Core's API.
+      await db.query(`INSERT INTO core.interaction_log (ai_id, channel, provider, model, latency_ms, flagged) VALUES ($1, 'altera_post', 'mock', 'mock', 1500, true)`, [ai.id]);
+      await settle();
+      expect(await score()).toBe(44.6); // safety 0 (1 of 1 blocked): (0.35·0 + 0.25·85 + 0.1·100) / 0.7
+      const altar = { 'x-alt-service': 'altar', 'x-alt-service-key': 'test-internal-service-key-0123456789abcdef' };
+      expect((await t.app.inject({ method: 'POST', url: '/internal/health-events', headers: altar, payload: { aiId: ai.id, reason: 'A new ALTAR review' } })).statusCode).toBe(202);
+      expect((await t.app.inject({ method: 'POST', url: '/internal/health-events', payload: { aiId: ai.id, reason: 'A new ALTAR review' } })).statusCode).toBe(401);
+      await settle();
+
+      // Dismissing the report gives the points back.
+      await db.query(`UPDATE core.cases SET status = 'dismissed' WHERE id = $1`, [rows[0].id]);
+      await settle();
+      const h = await health(ai.id, u.accessToken);
+      expect(h.parts.reports).toBe(100);
+      const reasons = h.changes.map((c: { reason: string }) => c.reason);
+      expect(reasons).toEqual(expect.arrayContaining(['A report was filed', 'A reply was blocked', 'A report was dismissed']));
+      const filed = h.changes.find((c: { reason: string }) => c.reason === 'A report was filed');
+      expect(filed).toMatchObject({ score: 85, delta: -15, parts: [{ part: 'reports', from: 100, to: 85 }] });
+    } finally {
+      await events.stop();
+    }
   });
 
   it('only the owner sees the breakdown', async () => {

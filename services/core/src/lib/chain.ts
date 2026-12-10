@@ -131,6 +131,16 @@ export class ChainService {
     }
   }
 
+  /** A sent transaction's outcome as the chain records it, or null if the chain doesn't know it. */
+  async receipt(hash: string) {
+    try {
+      const r = await this.publicClient.getTransactionReceipt({ hash: hash as Hash });
+      return { ok: r.status === 'success', to: r.to ?? null, blockNumber: r.blockNumber };
+    } catch {
+      return null;
+    }
+  }
+
   explorerTx(hash: string) {
     return this.explorerUrl ? `${this.explorerUrl}/tx/${hash}` : null;
   }

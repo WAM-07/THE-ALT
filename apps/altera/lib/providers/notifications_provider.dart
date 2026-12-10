@@ -40,10 +40,16 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   final Ref _ref;
   io.Socket? _socket;
 
-  NotificationsNotifier(this._service, this._authService, this._ref)
+  NotificationsNotifier(this._service, this._authService, this._ref, {bool connect = true})
       : super(NotificationsState()) {
-    _initSocket();
-    // No need to call loadNotifications here, we will do it via listener or in the UI
+    // Signed out: no socket and nothing to load (the provider makes a new notifier at the next sign-in).
+    if (connect) _initSocket();
+  }
+
+  // An answer that arrives after a sign-out or account switch is dropped, not applied to a disposed notifier.
+  @override
+  set state(NotificationsState value) {
+    if (mounted) super.state = value;
   }
 
   io.Socket? get socket => _socket;
@@ -54,7 +60,8 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
 
   Future<void> _initSocket() async {
     final token = await _authService.getToken();
-    if (token == null) return;
+    // The account may have changed while the token was read; this notifier is then already disposed.
+    if (token == null || !mounted) return;
 
     _socket?.disconnect();
     _socket?.dispose();
@@ -88,12 +95,14 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final result = await _service.getNotifications(profileId: profileId);
+      if (!mounted) return;
       state = state.copyWith(
         notifications: result.notifications,
         unreadCount: result.unreadCount,
         isLoading: false,
       );
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
@@ -141,15 +150,20 @@ final notificationsServiceProvider =
 
 final notificationsProvider =
     StateNotifierProvider<NotificationsNotifier, NotificationsState>((ref) {
+  // A new account (or signing out) starts a new notifier: the old list and the old account's socket are
+  // dropped (dispose disconnects it), so one person never sees another's notifications.
+  final account = ref.watch(signedInAccountProvider);
   final notifier = NotificationsNotifier(
     ref.watch(notificationsServiceProvider),
     ref.watch(authServiceProvider),
     ref,
+    connect: account != null,
   );
-  
-  // Reload when active profile changes
+  if (account == null) return notifier;
+
+  // Reload when the person switches between their own profiles (human and AI personas).
   ref.listen(authStateProvider.select((s) => s.activeProfileId), (prev, next) {
-    notifier.loadNotifications(profileId: next);
+    if (next != null && next != prev) notifier.loadNotifications(profileId: next);
   });
 
   // Initial load

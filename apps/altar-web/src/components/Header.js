@@ -7,6 +7,7 @@ import { useWishlist } from "../contexts/WishlistContext";
 import { continueWithAlt } from "../lib/alt";
 import { Avatar, btnClass } from "./ui";
 import { BrandLogo } from "./BrandLogo";
+import NotificationBell from "./NotificationBell";
 
 export function Logo({ className = "" }) {
   return (
@@ -90,6 +91,7 @@ export default function Header() {
         <nav className="hidden items-center lg:flex">
           {navLink("/#explore", "Explore")}
           {navLink("/list-ai", "Sell")}
+          {user && navLink("/creator-panel", "Creator panel")}
         </nav>
         <div className="mx-auto hidden w-full max-w-md md:block">
           <Search />
@@ -106,6 +108,7 @@ export default function Header() {
                   <span className="absolute right-0.5 top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-ink">{wishlist.length}</span>
                 )}
               </Link>
+              <NotificationBell />
               <Link href="/wallet" className="hidden h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:border-ink/30 sm:flex">
                 <Svg className="h-4.5 w-4.5">{Icon.wallet}</Svg>
                 Wallet

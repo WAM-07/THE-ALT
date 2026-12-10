@@ -129,6 +129,38 @@ class AltPayment {
 }
 
 /// Help & support through ALT Core (`/me/cases`).
+/// One of ALT's content rules (`GET /rules`).
+class AltRule {
+  AltRule(this.category, this.title, this.description, this.checkedBy);
+  factory AltRule.fromJson(Map<String, dynamic> j) =>
+      AltRule(j['category'] as String, j['title'] as String, j['description'] as String, j['checkedBy'] as String? ?? 'staff');
+  final String category;
+  final String title;
+  final String description;
+
+  /// rules, model, limits or staff.
+  final String checkedBy;
+}
+
+/// One of ALT's AI ethics guidelines, with what enforces it (Module 16 FE-4).
+class AltEthicsGuideline {
+  AltEthicsGuideline(this.id, this.title, this.description, this.enforcedBy);
+  factory AltEthicsGuideline.fromJson(Map<String, dynamic> j) =>
+      AltEthicsGuideline(j['id'] as String, j['title'] as String, j['description'] as String, j['enforcedBy'] as String);
+  final String id;
+  final String title;
+  final String description;
+  final String enforcedBy;
+}
+
+class AltRules {
+  AltRules(this.rules, this.consequences, {this.ethics = const [], this.ethicsVersion});
+  final List<AltRule> rules;
+  final List<String> consequences;
+  final List<AltEthicsGuideline> ethics;
+  final String? ethicsVersion;
+}
+
 class AltSupport {
   AltSupport(this.client);
 
@@ -176,6 +208,18 @@ class AltSupport {
   }
 
   Future<void> reply(String id, String body) => _json('POST', '/me/cases/$id/messages', {'body': body});
+
+  /// What counts as breaking ALT's rules, and what happens then.
+  Future<AltRules> rules() async {
+    final body = await _json('GET', '/rules');
+    final ethics = body['ethics'] is Map ? Map<String, dynamic>.from(body['ethics'] as Map) : null;
+    return AltRules(
+      [for (final r in body['rules'] as List) AltRule.fromJson(Map<String, dynamic>.from(r as Map))],
+      [for (final c in body['consequences'] as List? ?? const []) c as String],
+      ethics: [for (final g in ethics?['guidelines'] as List? ?? const []) AltEthicsGuideline.fromJson(Map<String, dynamic>.from(g as Map))],
+      ethicsVersion: ethics?['version'] as String?,
+    );
+  }
 
   /// What ALT staff decided about this person (what they can appeal).
   Future<List<AltDecision>> decisions() async {

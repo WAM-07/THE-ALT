@@ -253,3 +253,10 @@ final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 final authStateProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   return AuthNotifier(ref.watch(authServiceProvider));
 });
+
+/// The signed-in ALT account's id, or null when signed out. Every provider that holds one person's data
+/// (notifications, messages, feed, saved posts…) watches it, so signing out or switching account rebuilds
+/// them from scratch: no list, cache or live socket of the previous account survives the switch.
+final signedInAccountProvider = Provider<String?>(
+  (ref) => ref.watch(authStateProvider.select((s) => s.isLoggedIn ? s.user?.id : null)),
+);

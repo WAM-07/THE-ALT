@@ -6,6 +6,9 @@ import { tx } from '../../db.js';
 import { audit } from '../../lib/audit.js';
 import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { NOTIFICATIONS_CHANNEL } from '../../lib/notify.js';
+import { ETHICS_POLICY } from '../../modules/ai/ethics.js';
+import { BADGE_RULES, SORTS } from '../../modules/market/ranking.js';
+import { CONTENT_RULES } from '../../modules/ai/moderation.js';
 import { requireStaff, requireUser } from '../auth-guard.js';
 
 const SLUGS = ['terms', 'privacy', 'ai-content'] as const;
@@ -42,6 +45,20 @@ export async function policyRoutes(app: FastifyInstance, ctx: Ctx) {
   const staff = requireStaff(ctx);
 
   // ---------------------------------------------------------------- anyone
+
+  // Module 2 FE-2 / Module 16: what counts as breaking the rules (public; the apps show it, violation notices link it).
+  r.get('/rules', { schema: { tags: ['policies'], summary: 'What counts as breaking ALT’s content rules, and what checks each one' } }, async () => ({
+    rules: CONTENT_RULES,
+    consequences: [
+      'What breaks a rule is not published: a post or comment is refused, an AI’s reply is replaced, a private message is held back.',
+      'An AI’s owner is told in their ALT inbox when something their AI wrote was blocked, when it is reported, and when its Health Score falls below 60.',
+      'Repeated or serious breaks go to ALT staff, who can remove content, warn, suspend an AI on the blockchain or lock an account.',
+      'Every staff decision can be appealed once, from the notification or under Help & support.',
+    ],
+    ethics: ETHICS_POLICY,
+    // Module 7 FE-4: how ALTAR ranks and badges AIs, as the code applies it (modules/market/ranking.ts).
+    ranking: { badges: BADGE_RULES, sorts: Object.entries(SORTS).map(([id, s]) => ({ id, ...s })) },
+  }));
 
   r.get('/policies', { schema: { tags: ['policies'], summary: 'The current version of each ALT policy' } }, async () => {
     const { rows } = await ctx.db.query<PolicyRow>(LATEST);

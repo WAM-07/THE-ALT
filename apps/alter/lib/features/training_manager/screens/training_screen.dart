@@ -240,14 +240,20 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
     }
     if (!mounted) return;
     const names = {'safety': 'Safe replies', 'reports': 'Reports', 'readiness': 'Readiness', 'rating': 'ALTAR rating', 'speed': 'Speed'};
+    String num1(double? v) => v == null ? 'no data' : '${v.round()}';
+    String when(DateTime t) {
+      final d = DateTime.now().difference(t.toLocal());
+      return d.inMinutes < 1 ? 'just now' : d.inHours < 1 ? '${d.inMinutes} min ago' : d.inDays < 1 ? '${d.inHours} h ago' : '${d.inDays} d ago';
+    }
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true, // above the tab bar
+      isScrollControlled: true,
       backgroundColor: Ds.sheet,
       builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 20, 20, 12), children: [
             Text('Health ${h.score.round()}', style: Ds.title2),
             const SizedBox(height: 4),
             Text('From what ALT records about how your AI behaves. Parts with no data yet are left out.', style: Ds.caption),
@@ -261,6 +267,86 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
                 ]),
               ),
             if (h.drift > 0) Text('−${h.drift.round()} for readiness lost since the previous version', style: Ds.caption.copyWith(color: Ds.amber)),
+            // Module 7: recomputed as soon as something feeds it, and each change says why.
+            if (h.changes.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('WHAT CHANGED', style: Ds.overline),
+              const SizedBox(height: 6),
+              for (final c in h.changes)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        c.delta == 0 ? '±0' : '${c.delta > 0 ? '+' : '−'}${c.delta.abs().toStringAsFixed(c.delta.abs() < 1 ? 1 : 0)}',
+                        style: Ds.bodyStrong.copyWith(color: c.delta > 0 ? Ds.mint : (c.delta < 0 ? Ds.rose : Ds.textTertiary)),
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(c.reason, style: Ds.body),
+                        Text(
+                          [when(c.at), for (final p in c.parts) '${names[p.$1] ?? p.$1} ${num1(p.$2)} → ${num1(p.$3)}'].join(' · '),
+                          style: Ds.caption,
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Module 16: the AI checked against each of ALT's ethics guidelines, with what enforces it (the rules page).
+  Future<void> _showEthics() async {
+    List<ComplianceItem> items;
+    try {
+      items = await aiApi.compliance(_ai!.id);
+    } on AltApiException catch (e) {
+      return _toast(e.message);
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true, // above the tab bar
+      isScrollControlled: true,
+      backgroundColor: Ds.sheet,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 20, 20, 12), children: [
+            Text('Ethics checklist', style: Ds.title2),
+            const SizedBox(height: 4),
+            Text('Your AI against each of ALT’s AI ethics guidelines, as it stands now.', style: Ds.caption),
+            const SizedBox(height: 12),
+            for (final i in items)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(
+                    i.status == 'ok' ? Icons.check_circle_rounded : (i.status == 'off' ? Icons.block_rounded : Icons.error_outline_rounded),
+                    size: 20,
+                    color: i.status == 'ok' ? Ds.mint : (i.status == 'off' ? Ds.rose : Ds.amber),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(i.title, style: Ds.bodyStrong),
+                      const SizedBox(height: 2),
+                      Text(i.detail, style: Ds.caption),
+                    ]),
+                  ),
+                ]),
+              ),
+            const SizedBox(height: 8),
+            Btn('What enforces each one', kind: BtnKind.secondary, expand: true, onTap: () {
+              Navigator.of(ctx).pop();
+              Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => AltRulesScreen(client: altAccount)));
+            }),
           ]),
         ),
       ),
@@ -468,6 +554,13 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
                 title: 'Health',
                 subtitle: '${ai.healthScore.round()} of 100 · how it behaves everywhere',
                 onTap: _showHealth,
+              ),
+              ListRow(
+                icon: Icons.verified_user_outlined,
+                color: Ds.sky,
+                title: 'Ethics checklist',
+                subtitle: 'Checked against each of ALT’s AI ethics guidelines',
+                onTap: _showEthics,
               ),
             ]),
             SectionLabel('Versions', action: _versions.isEmpty ? null : 'All ${_versions.length}', onAction: () => context.push('/ai/versions')),

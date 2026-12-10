@@ -7,9 +7,15 @@ import '../support.dart';
 /// Help & support, the same in every ALT app: questions to ALT staff and the reports this person
 /// made, answered in the ALT Command Centre. Replies also arrive in the ALT inbox.
 class AltSupportScreen extends StatefulWidget {
-  const AltSupportScreen({super.key, required this.client});
+  const AltSupportScreen({super.key, required this.client, this.appealOf, this.openCase});
 
   final AltAccountClient client;
+
+  /// Opens an appeal of this staff decision (its case number), already filled in: a decision's notification.
+  final int? appealOf;
+
+  /// Opens this case (its number) once the list is loaded: a reply or an outcome's notification.
+  final int? openCase;
 
   @override
   State<AltSupportScreen> createState() => _AltSupportScreenState();
@@ -20,10 +26,14 @@ class _AltSupportScreenState extends State<AltSupportScreen> {
   List<AltCase>? _cases;
   String? _error;
 
+  bool _openedFromLink = false;
+
   @override
   void initState() {
     super.initState();
     _load();
+    final appealOf = widget.appealOf;
+    if (appealOf != null) WidgetsBinding.instance.addPostFrameCallback((_) => _ask(appealOf: appealOf));
   }
 
   Future<void> _load() async {
@@ -34,6 +44,12 @@ class _AltSupportScreenState extends State<AltSupportScreen> {
         _cases = cases;
         _error = null;
       });
+      final wanted = widget.openCase;
+      if (wanted != null && !_openedFromLink) {
+        _openedFromLink = true;
+        final c = cases.where((c) => c.number == wanted).firstOrNull;
+        if (c != null) _openCase(c);
+      }
     } on AltApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -43,8 +59,8 @@ class _AltSupportScreenState extends State<AltSupportScreen> {
     }
   }
 
-  Future<void> _ask() async {
-    final created = await Navigator.of(context).push<AltCase>(MaterialPageRoute(builder: (_) => _NewRequestScreen(support: _support)));
+  Future<void> _ask({int? appealOf}) async {
+    final created = await Navigator.of(context).push<AltCase>(MaterialPageRoute(builder: (_) => _NewRequestScreen(support: _support, appealOf: appealOf)));
     await _load();
     if (created != null && mounted) _openCase(created);
   }
@@ -60,7 +76,7 @@ class _AltSupportScreenState extends State<AltSupportScreen> {
     final cases = _cases;
     return Scaffold(
       appBar: AppBar(title: const Text('Help & support')),
-      floatingActionButton: FloatingActionButton.extended(onPressed: _ask, icon: const Icon(Icons.support_agent_outlined), label: const Text('Ask for help')),
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => _ask(), icon: const Icon(Icons.support_agent_outlined), label: const Text('Ask for help')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -132,8 +148,11 @@ const _topics = [
 ];
 
 class _NewRequestScreen extends StatefulWidget {
-  const _NewRequestScreen({required this.support});
+  const _NewRequestScreen({required this.support, this.appealOf});
   final AltSupport support;
+
+  /// An appeal of this decision (case number), chosen already.
+  final int? appealOf;
 
   @override
   State<_NewRequestScreen> createState() => _NewRequestScreenState();
@@ -158,6 +177,25 @@ class _NewRequestScreenState extends State<_NewRequestScreen> {
   final _body = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final n = widget.appealOf;
+    if (n == null) return;
+    // From a decision's notification: the appeal topic and that decision, picked; the person writes why.
+    _topic = _topics.firstWhere((t) => t.$2 == 'appeal');
+    _decisions = widget.support.decisions().then((list) {
+      final d = list.where((d) => d.caseNumber == n && !d.appealed).firstOrNull;
+      if (d != null && mounted) _choose(d);
+      return list;
+    });
+  }
+
+  void _choose(AltDecision d) => setState(() {
+        _decision = d;
+        _title.text = 'Appeal of #${d.caseNumber.toString().padLeft(4, '0')}: ${d.label}';
+      });
 
   @override
   void dispose() {
@@ -220,10 +258,7 @@ class _NewRequestScreenState extends State<_NewRequestScreen> {
               title: (d) => d.label,
               subtitle: (d) => d.appealed ? 'Already appealed' : d.reason,
               enabled: (d) => !d.appealed,
-              onPick: (d) => setState(() {
-                _decision = d;
-                _title.text = 'Appeal of #${d.caseNumber.toString().padLeft(4, '0')}: ${d.label}';
-              }),
+              onPick: _choose,
             ),
           if (_topic.$2 == 'dispute')
             _Picker<AltPayment>(

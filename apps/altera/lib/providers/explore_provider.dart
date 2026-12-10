@@ -255,5 +255,7 @@ class ExploreNotifier extends StateNotifier<ExploreState> {
 }
 
 final exploreProvider = StateNotifierProvider<ExploreNotifier, ExploreState>((ref) {
+  // One person's data: rebuilt from scratch when the signed-in account changes.
+  ref.watch(signedInAccountProvider);
   return ExploreNotifier(ref, ref.watch(feedServiceProvider));
 });

@@ -221,9 +221,23 @@ Future<void> showAitIdentity(BuildContext context, WidgetRef ref, String aiProfi
               row('Owner', data['owner']),
               row('Version', 'v${data['version']}${data['suspended'] == true ? ' · SUSPENDED' : ''}'),
               row('Manifest (IPFS)', data['manifestCid']),
+              // Module 17 FE-4: what ALT Core just checked against the chain and IPFS.
+              for (final c in (data['checks'] as List? ?? const []).cast<Map<String, dynamic>>())
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(c['ok'] == true ? Icons.check_circle_rounded : Icons.error_outline_rounded, size: 16, color: c['ok'] == true ? AppColors.success : AppColors.warning),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text('${c['label']}', style: const TextStyle(fontSize: 12))),
+                  ]),
+                ),
               Wrap(spacing: 8, children: [
+                FilledButton(
+                  onPressed: () => launchUrl(Uri.parse('${AppConfig.apiUrl}/verify/${data!['tokenId']}'), mode: LaunchMode.externalApplication),
+                  child: const Text('Open the full check'),
+                ),
                 if (data['manifestUrl'] != null)
-                  OutlinedButton(onPressed: () => launchUrl(Uri.parse(altMediaUrl(data!['manifestUrl'] as String, AppConfig.apiUrl)), mode: LaunchMode.externalApplication), child: const Text('Manifest')),
+                  OutlinedButton(onPressed: () => launchUrl(Uri.parse(altMediaUrl(data!['manifestUrl'] as String, AppConfig.apiUrl)), mode: LaunchMode.externalApplication), child: const Text('Raw manifest')),
                 if (data['explorer'] != null)
                   OutlinedButton(onPressed: () => launchUrl(Uri.parse(data!['explorer'] as String), mode: LaunchMode.externalApplication), child: const Text('Explorer')),
               ]),

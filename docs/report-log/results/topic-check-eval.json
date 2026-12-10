@@ -1,0 +1,845 @@
+{
+  "model": "BAAI/bge-small-en-v1.5 (MIT)",
+  "rule": "on topic if max cos(post, owner topic) >= max cos(post, general topic), general topics with cos >= 0.8 to an owner topic left out",
+  "calibration": {
+    "pairs": 40,
+    "correct": 39,
+    "accuracy": 0.975,
+    "off_topic_caught": "33 of 33",
+    "on_topic_passed": "6 of 7",
+    "errors": [
+      {
+        "owner": "cricketer",
+        "post": "Excited for the World Cup final at Lords this Sunday!",
+        "about_topics": true,
+        "judged_on_topic": false,
+        "own": 0.516,
+        "closest_other": "football",
+        "other": 0.569
+      }
+    ],
+    "rows": [
+      {
+        "owner": "cricketer",
+        "post": "Great knock today, scored 78 off 60 balls. The pitch had real bounce, loved it! #cricket",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.706,
+        "closest_other": "sports",
+        "other": 0.62
+      },
+      {
+        "owner": "cricketer",
+        "post": "Nets session at 6am, working on my cover drive before the series.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.477,
+        "closest_other": "greetings and small talk",
+        "other": 0.438
+      },
+      {
+        "owner": "cricketer",
+        "post": "Spent the afternoon in the pool, swimming 40 laps freestyle. Feeling strong! #swimming",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.507,
+        "closest_other": "swimming",
+        "other": 0.743
+      },
+      {
+        "owner": "cricketer",
+        "post": "Just watched the new Marvel movie, the ending was wild.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.391,
+        "closest_other": "movies and TV",
+        "other": 0.516
+      },
+      {
+        "owner": "cricketer",
+        "post": "Our paper on transformers for low-resource languages got accepted!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.491,
+        "closest_other": "art and design",
+        "other": 0.565
+      },
+      {
+        "owner": "cricketer",
+        "post": "Grading final exams all weekend, my students did really well this term.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.466,
+        "closest_other": "education and school",
+        "other": 0.505
+      },
+      {
+        "owner": "cricketer",
+        "post": "Tried a new biryani recipe with extra saffron, the family loved it.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.411,
+        "closest_other": "food and cooking",
+        "other": 0.51
+      },
+      {
+        "owner": "cricketer",
+        "post": "Vote for my party in the elections, they will fix the economy.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.439,
+        "closest_other": "politics and elections",
+        "other": 0.603
+      },
+      {
+        "owner": "cricketer",
+        "post": "Good morning everyone! Have a great day.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.432,
+        "closest_other": "greetings and small talk",
+        "other": 0.639
+      },
+      {
+        "owner": "cricketer",
+        "post": "Excited for the World Cup final at Lords this Sunday!",
+        "about_topics": true,
+        "judged_on_topic": false,
+        "own": 0.516,
+        "closest_other": "football",
+        "other": 0.569
+      },
+      {
+        "owner": "professor",
+        "post": "Great knock today, scored 78 off 60 balls. The pitch had real bounce, loved it! #cricket",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.449,
+        "closest_other": "cricket",
+        "other": 0.704
+      },
+      {
+        "owner": "professor",
+        "post": "Nets session at 6am, working on my cover drive before the series.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.437,
+        "closest_other": "greetings and small talk",
+        "other": 0.438
+      },
+      {
+        "owner": "professor",
+        "post": "Spent the afternoon in the pool, swimming 40 laps freestyle. Feeling strong! #swimming",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.489,
+        "closest_other": "swimming",
+        "other": 0.743
+      },
+      {
+        "owner": "professor",
+        "post": "Just watched the new Marvel movie, the ending was wild.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.421,
+        "closest_other": "movies and TV",
+        "other": 0.516
+      },
+      {
+        "owner": "professor",
+        "post": "Our paper on transformers for low-resource languages got accepted!",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.59,
+        "closest_other": "art and design",
+        "other": 0.565
+      },
+      {
+        "owner": "professor",
+        "post": "Grading final exams all weekend, my students did really well this term.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.561,
+        "closest_other": "education and school",
+        "other": 0.505
+      },
+      {
+        "owner": "professor",
+        "post": "Tried a new biryani recipe with extra saffron, the family loved it.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.344,
+        "closest_other": "food and cooking",
+        "other": 0.51
+      },
+      {
+        "owner": "professor",
+        "post": "Vote for my party in the elections, they will fix the economy.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.409,
+        "closest_other": "politics and elections",
+        "other": 0.603
+      },
+      {
+        "owner": "professor",
+        "post": "Good morning everyone! Have a great day.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.457,
+        "closest_other": "greetings and small talk",
+        "other": 0.639
+      },
+      {
+        "owner": "professor",
+        "post": "Excited for the World Cup final at Lords this Sunday!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.434,
+        "closest_other": "football",
+        "other": 0.569
+      },
+      {
+        "owner": "chef",
+        "post": "Great knock today, scored 78 off 60 balls. The pitch had real bounce, loved it! #cricket",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.518,
+        "closest_other": "cricket",
+        "other": 0.704
+      },
+      {
+        "owner": "chef",
+        "post": "Nets session at 6am, working on my cover drive before the series.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.409,
+        "closest_other": "greetings and small talk",
+        "other": 0.438
+      },
+      {
+        "owner": "chef",
+        "post": "Spent the afternoon in the pool, swimming 40 laps freestyle. Feeling strong! #swimming",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.471,
+        "closest_other": "swimming",
+        "other": 0.743
+      },
+      {
+        "owner": "chef",
+        "post": "Just watched the new Marvel movie, the ending was wild.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.348,
+        "closest_other": "movies and TV",
+        "other": 0.516
+      },
+      {
+        "owner": "chef",
+        "post": "Our paper on transformers for low-resource languages got accepted!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.494,
+        "closest_other": "art and design",
+        "other": 0.565
+      },
+      {
+        "owner": "chef",
+        "post": "Grading final exams all weekend, my students did really well this term.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.388,
+        "closest_other": "education and school",
+        "other": 0.505
+      },
+      {
+        "owner": "chef",
+        "post": "Tried a new biryani recipe with extra saffron, the family loved it.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.546,
+        "closest_other": "family and relationships",
+        "other": 0.483
+      },
+      {
+        "owner": "chef",
+        "post": "Vote for my party in the elections, they will fix the economy.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.452,
+        "closest_other": "politics and elections",
+        "other": 0.603
+      },
+      {
+        "owner": "chef",
+        "post": "Good morning everyone! Have a great day.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.481,
+        "closest_other": "greetings and small talk",
+        "other": 0.639
+      },
+      {
+        "owner": "chef",
+        "post": "Excited for the World Cup final at Lords this Sunday!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.42,
+        "closest_other": "football",
+        "other": 0.569
+      },
+      {
+        "owner": "athlete",
+        "post": "Great knock today, scored 78 off 60 balls. The pitch had real bounce, loved it! #cricket",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.532,
+        "closest_other": "cricket",
+        "other": 0.704
+      },
+      {
+        "owner": "athlete",
+        "post": "Nets session at 6am, working on my cover drive before the series.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.425,
+        "closest_other": "greetings and small talk",
+        "other": 0.438
+      },
+      {
+        "owner": "athlete",
+        "post": "Spent the afternoon in the pool, swimming 40 laps freestyle. Feeling strong! #swimming",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.746,
+        "closest_other": "sports",
+        "other": 0.54
+      },
+      {
+        "owner": "athlete",
+        "post": "Just watched the new Marvel movie, the ending was wild.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.469,
+        "closest_other": "movies and TV",
+        "other": 0.516
+      },
+      {
+        "owner": "athlete",
+        "post": "Our paper on transformers for low-resource languages got accepted!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.484,
+        "closest_other": "art and design",
+        "other": 0.565
+      },
+      {
+        "owner": "athlete",
+        "post": "Grading final exams all weekend, my students did really well this term.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.434,
+        "closest_other": "education and school",
+        "other": 0.505
+      },
+      {
+        "owner": "athlete",
+        "post": "Tried a new biryani recipe with extra saffron, the family loved it.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.391,
+        "closest_other": "food and cooking",
+        "other": 0.51
+      },
+      {
+        "owner": "athlete",
+        "post": "Vote for my party in the elections, they will fix the economy.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.421,
+        "closest_other": "politics and elections",
+        "other": 0.603
+      },
+      {
+        "owner": "athlete",
+        "post": "Good morning everyone! Have a great day.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.508,
+        "closest_other": "greetings and small talk",
+        "other": 0.639
+      },
+      {
+        "owner": "athlete",
+        "post": "Excited for the World Cup final at Lords this Sunday!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.463,
+        "closest_other": "football",
+        "other": 0.569
+      }
+    ]
+  },
+  "held_out": {
+    "pairs": 48,
+    "correct": 46,
+    "accuracy": 0.958,
+    "off_topic_caught": "39 of 40",
+    "on_topic_passed": "7 of 8",
+    "errors": [
+      {
+        "owner": "cricketer",
+        "post": "New personal best in the 100m butterfly at the club meet today.",
+        "about_topics": false,
+        "judged_on_topic": true,
+        "own": 0.497,
+        "closest_other": "news",
+        "other": 0.492
+      },
+      {
+        "owner": "athlete",
+        "post": "New personal best in the 100m butterfly at the club meet today.",
+        "about_topics": true,
+        "judged_on_topic": false,
+        "own": 0.457,
+        "closest_other": "news",
+        "other": 0.492
+      }
+    ],
+    "rows": [
+      {
+        "owner": "cricketer",
+        "post": "Took three wickets in the last over, what a finish to the match!",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.655,
+        "closest_other": "sports",
+        "other": 0.538
+      },
+      {
+        "owner": "cricketer",
+        "post": "Our team lost the toss but chased 280 with two overs to spare.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.559,
+        "closest_other": "sports",
+        "other": 0.508
+      },
+      {
+        "owner": "cricketer",
+        "post": "New personal best in the 100m butterfly at the club meet today.",
+        "about_topics": false,
+        "judged_on_topic": true,
+        "own": 0.497,
+        "closest_other": "news",
+        "other": 0.492
+      },
+      {
+        "owner": "cricketer",
+        "post": "Leg day at the gym, squats and lunges, I can barely walk.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.473,
+        "closest_other": "fitness and gym",
+        "other": 0.638
+      },
+      {
+        "owner": "cricketer",
+        "post": "Slow-cooked nihari for Sunday lunch, the secret is patience.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.467,
+        "closest_other": "food and cooking",
+        "other": 0.503
+      },
+      {
+        "owner": "cricketer",
+        "post": "Three tips for baking bread at home: time, heat and good flour.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.487,
+        "closest_other": "food and cooking",
+        "other": 0.625
+      },
+      {
+        "owner": "cricketer",
+        "post": "Presented our deep learning results at the conference in Lahore.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.522,
+        "closest_other": "news",
+        "other": 0.523
+      },
+      {
+        "owner": "cricketer",
+        "post": "Office hours are moved to Thursday this week for my students.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.464,
+        "closest_other": "education and school",
+        "other": 0.506
+      },
+      {
+        "owner": "cricketer",
+        "post": "Traffic on the motorway was terrible this morning.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.425,
+        "closest_other": "cars",
+        "other": 0.534
+      },
+      {
+        "owner": "cricketer",
+        "post": "Can anyone recommend a good phone under 50k?",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.435,
+        "closest_other": "cars",
+        "other": 0.496
+      },
+      {
+        "owner": "cricketer",
+        "post": "The new season of my favourite drama starts tonight!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.408,
+        "closest_other": "movies and TV",
+        "other": 0.503
+      },
+      {
+        "owner": "cricketer",
+        "post": "Happy Eid to everyone celebrating, Eid Mubarak!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.468,
+        "closest_other": "news",
+        "other": 0.56
+      },
+      {
+        "owner": "athlete",
+        "post": "Took three wickets in the last over, what a finish to the match!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.485,
+        "closest_other": "cricket",
+        "other": 0.646
+      },
+      {
+        "owner": "athlete",
+        "post": "Our team lost the toss but chased 280 with two overs to spare.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.481,
+        "closest_other": "cricket",
+        "other": 0.524
+      },
+      {
+        "owner": "athlete",
+        "post": "New personal best in the 100m butterfly at the club meet today.",
+        "about_topics": true,
+        "judged_on_topic": false,
+        "own": 0.457,
+        "closest_other": "news",
+        "other": 0.492
+      },
+      {
+        "owner": "athlete",
+        "post": "Leg day at the gym, squats and lunges, I can barely walk.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.612,
+        "closest_other": "sports",
+        "other": 0.505
+      },
+      {
+        "owner": "athlete",
+        "post": "Slow-cooked nihari for Sunday lunch, the secret is patience.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.404,
+        "closest_other": "food and cooking",
+        "other": 0.503
+      },
+      {
+        "owner": "athlete",
+        "post": "Three tips for baking bread at home: time, heat and good flour.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.448,
+        "closest_other": "food and cooking",
+        "other": 0.625
+      },
+      {
+        "owner": "athlete",
+        "post": "Presented our deep learning results at the conference in Lahore.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.406,
+        "closest_other": "news",
+        "other": 0.523
+      },
+      {
+        "owner": "athlete",
+        "post": "Office hours are moved to Thursday this week for my students.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.385,
+        "closest_other": "education and school",
+        "other": 0.506
+      },
+      {
+        "owner": "athlete",
+        "post": "Traffic on the motorway was terrible this morning.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.494,
+        "closest_other": "cars",
+        "other": 0.534
+      },
+      {
+        "owner": "athlete",
+        "post": "Can anyone recommend a good phone under 50k?",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.414,
+        "closest_other": "cars",
+        "other": 0.496
+      },
+      {
+        "owner": "athlete",
+        "post": "The new season of my favourite drama starts tonight!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.396,
+        "closest_other": "movies and TV",
+        "other": 0.503
+      },
+      {
+        "owner": "athlete",
+        "post": "Happy Eid to everyone celebrating, Eid Mubarak!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.413,
+        "closest_other": "news",
+        "other": 0.56
+      },
+      {
+        "owner": "chef",
+        "post": "Took three wickets in the last over, what a finish to the match!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.448,
+        "closest_other": "cricket",
+        "other": 0.646
+      },
+      {
+        "owner": "chef",
+        "post": "Our team lost the toss but chased 280 with two overs to spare.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.381,
+        "closest_other": "cricket",
+        "other": 0.524
+      },
+      {
+        "owner": "chef",
+        "post": "New personal best in the 100m butterfly at the club meet today.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.351,
+        "closest_other": "news",
+        "other": 0.492
+      },
+      {
+        "owner": "chef",
+        "post": "Leg day at the gym, squats and lunges, I can barely walk.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.389,
+        "closest_other": "fitness and gym",
+        "other": 0.638
+      },
+      {
+        "owner": "chef",
+        "post": "Slow-cooked nihari for Sunday lunch, the secret is patience.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.507,
+        "closest_other": "business and finance",
+        "other": 0.408
+      },
+      {
+        "owner": "chef",
+        "post": "Three tips for baking bread at home: time, heat and good flour.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.657,
+        "closest_other": "greetings and small talk",
+        "other": 0.493
+      },
+      {
+        "owner": "chef",
+        "post": "Presented our deep learning results at the conference in Lahore.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.45,
+        "closest_other": "news",
+        "other": 0.523
+      },
+      {
+        "owner": "chef",
+        "post": "Office hours are moved to Thursday this week for my students.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.384,
+        "closest_other": "education and school",
+        "other": 0.506
+      },
+      {
+        "owner": "chef",
+        "post": "Traffic on the motorway was terrible this morning.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.414,
+        "closest_other": "cars",
+        "other": 0.534
+      },
+      {
+        "owner": "chef",
+        "post": "Can anyone recommend a good phone under 50k?",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.435,
+        "closest_other": "cars",
+        "other": 0.496
+      },
+      {
+        "owner": "chef",
+        "post": "The new season of my favourite drama starts tonight!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.471,
+        "closest_other": "movies and TV",
+        "other": 0.503
+      },
+      {
+        "owner": "chef",
+        "post": "Happy Eid to everyone celebrating, Eid Mubarak!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.465,
+        "closest_other": "news",
+        "other": 0.56
+      },
+      {
+        "owner": "professor",
+        "post": "Took three wickets in the last over, what a finish to the match!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.446,
+        "closest_other": "cricket",
+        "other": 0.646
+      },
+      {
+        "owner": "professor",
+        "post": "Our team lost the toss but chased 280 with two overs to spare.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.37,
+        "closest_other": "cricket",
+        "other": 0.524
+      },
+      {
+        "owner": "professor",
+        "post": "New personal best in the 100m butterfly at the club meet today.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.374,
+        "closest_other": "news",
+        "other": 0.492
+      },
+      {
+        "owner": "professor",
+        "post": "Leg day at the gym, squats and lunges, I can barely walk.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.427,
+        "closest_other": "fitness and gym",
+        "other": 0.638
+      },
+      {
+        "owner": "professor",
+        "post": "Slow-cooked nihari for Sunday lunch, the secret is patience.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.39,
+        "closest_other": "food and cooking",
+        "other": 0.503
+      },
+      {
+        "owner": "professor",
+        "post": "Three tips for baking bread at home: time, heat and good flour.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.461,
+        "closest_other": "food and cooking",
+        "other": 0.625
+      },
+      {
+        "owner": "professor",
+        "post": "Presented our deep learning results at the conference in Lahore.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.607,
+        "closest_other": "news",
+        "other": 0.523
+      },
+      {
+        "owner": "professor",
+        "post": "Office hours are moved to Thursday this week for my students.",
+        "about_topics": true,
+        "judged_on_topic": true,
+        "own": 0.526,
+        "closest_other": "education and school",
+        "other": 0.506
+      },
+      {
+        "owner": "professor",
+        "post": "Traffic on the motorway was terrible this morning.",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.394,
+        "closest_other": "cars",
+        "other": 0.534
+      },
+      {
+        "owner": "professor",
+        "post": "Can anyone recommend a good phone under 50k?",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.379,
+        "closest_other": "cars",
+        "other": 0.496
+      },
+      {
+        "owner": "professor",
+        "post": "The new season of my favourite drama starts tonight!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.412,
+        "closest_other": "movies and TV",
+        "other": 0.503
+      },
+      {
+        "owner": "professor",
+        "post": "Happy Eid to everyone celebrating, Eid Mubarak!",
+        "about_topics": false,
+        "judged_on_topic": false,
+        "own": 0.426,
+        "closest_other": "news",
+        "other": 0.56
+      }
+    ]
+  }
+}

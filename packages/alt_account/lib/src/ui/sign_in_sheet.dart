@@ -126,6 +126,8 @@ class _SignInSheetState extends State<_SignInSheet> {
   bool _busy = false;
   bool _obscure = true;
   String? _error;
+  // Suspended by ALT staff: the card offers the appeal.
+  bool _suspended = false;
   // The code step: a 2FA code (with [_mfaToken]) or the email code (for [_verifyEmail]).
   String? _mfaToken;
   String? _verifyEmail;
@@ -164,11 +166,17 @@ class _SignInSheetState extends State<_SignInSheet> {
     setState(() {
       _busy = true;
       _error = null;
+      _suspended = false;
     });
     try {
       await action();
     } on AltApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _suspended = e.code == 'ACCOUNT_SUSPENDED';
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not reach ALT. Check your connection and try again.');
     } finally {
@@ -374,6 +382,11 @@ class _SignInSheetState extends State<_SignInSheet> {
         ),
         const SizedBox(height: 12),
         _errorLine(),
+        if (_suspended)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _Quiet(label: 'Appeal this suspension', onTap: () => AltAccountWindow.openAppeal(widget.client)),
+          ),
         _Primary(label: 'Continue', busy: _busy, onTap: _signIn),
         const SizedBox(height: 6),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

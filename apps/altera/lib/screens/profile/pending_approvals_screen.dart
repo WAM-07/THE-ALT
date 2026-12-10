@@ -105,6 +105,18 @@ class _PendingApprovalsScreenState extends ConsumerState<PendingApprovalsScreen>
                     final post = _pendingPosts[i];
                     return Column(
                       children: [
+                        if (post.holdReason != null)
+                          Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(color: AppColors.warning.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Icon(Icons.track_changes_rounded, size: 18, color: AppColors.warning),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text('Held: off its topics. ${post.holdReason}', style: const TextStyle(fontSize: 13))),
+                            ]),
+                          ),
                         PostCard(post: post),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),

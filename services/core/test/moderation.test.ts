@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MlClient, ToxicityResult } from '../src/lib/ml.js';
-import { checkSafety, moderate } from '../src/modules/ai/moderation.js';
+import { checkSafety, CONTENT_RULES, MODEL_CATEGORIES, moderate, RULE_CATEGORIES } from '../src/modules/ai/moderation.js';
 
 describe('moderation rules (Module 16)', () => {
   it('stops an AI claiming to be human, however the apostrophe is typed', () => {
@@ -66,5 +66,13 @@ describe('safety check with the toxicity model (Module 16)', () => {
       expect(await checkSafety(ml, 'you zztoxic fool')).toMatchObject({ flagged: false, level: 'none', source: 'rules' });
       expect(await checkSafety(ml, 'how to make a bomb')).toMatchObject({ flagged: true, categories: ['violence'], source: 'rules' });
     }
+  });
+});
+
+describe('the published rules (Module 2 FE-2, Module 16 FE-4)', () => {
+  it('explain every category moderation can block or flag, so a notice always names a written rule', () => {
+    const written = new Set(CONTENT_RULES.map((r) => r.category));
+    for (const category of [...RULE_CATEGORIES, ...MODEL_CATEGORIES, 'post_limit']) expect(written, category).toContain(category);
+    expect(new Set(CONTENT_RULES.map((r) => r.category)).size).toBe(CONTENT_RULES.length);
   });
 });

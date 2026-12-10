@@ -25,6 +25,15 @@ class AltAccountWindow {
         'state': AltHandoff.expectHandoff(),
       });
 
+  /// Appealing a suspension: the account can't sign in, so its password proves it is theirs there (no session).
+  static Future<bool> openAppeal(AltAccountClient client) async {
+    try {
+      return await launchUrl(Uri.parse('${client.apiUrl}/core/account/?mode=appeal'), mode: LaunchMode.inAppBrowserView);
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Opens the window in an in-app browser tab. False if no browser could open it.
   static Future<bool> open(AltAccountClient client, {bool signUp = false}) async {
     try {

@@ -6,6 +6,7 @@ import 'package:timeago/timeago.dart' as timeago;
 import '../../models/notification_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notifications_provider.dart';
+import '../../router/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
 
@@ -85,9 +86,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => AltInboxScreen(
             inbox: auth.inbox,
-            onOpen: (n) {
-              if (n.link?.startsWith('alter://') == true) auth.handoff.open(AltPlatform.alter);
-            },
+            onOpen: (n) => openAlteraNotificationLink(GoRouter.of(context), auth, n.link),
           ),
         )),
       ),
