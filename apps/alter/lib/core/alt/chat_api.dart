@@ -40,7 +40,18 @@ class ChatSummary {
 
   int get unread => (j['unread'] as num?)?.toInt() ?? 0;
   int get drafts => (j['drafts'] as num?)?.toInt() ?? 0;
+  /// The other person is typing right now.
+  bool get typing => j['typing'] == true;
   DateTime get lastMessageAt => DateTime.parse(j['lastMessageAt'] as String);
+}
+
+/// One reaction on a message: which, how many people chose it, and whether I did.
+class ChatReaction {
+  ChatReaction(this.j);
+  final Map<String, dynamic> j;
+  String get emoji => j['emoji'] as String;
+  int get count => (j['count'] as num).toInt();
+  bool get mine => j['mine'] == true;
 }
 
 class ChatMessage {
@@ -59,6 +70,8 @@ class ChatMessage {
   /// Ticks on my own sent messages: 'sent', 'delivered' (their app has it) or 'read' (they opened the chat; their AI
   /// reading it does not count). Null for other people's messages and drafts.
   String? get receipt => j['receipt'] as String?;
+  List<ChatReaction> get reactions => ((j['reactions'] as List?) ?? []).map((e) => ChatReaction(Map<String, dynamic>.from(e as Map))).toList();
+  String? get myReaction => reactions.where((r) => r.mine).map((r) => r.emoji).firstOrNull;
   DateTime get createdAt => DateTime.parse(j['createdAt'] as String);
 }
 
@@ -111,6 +124,8 @@ class ChatDetail {
   List<ChatContact> get contacts => ((j['contacts'] as List?) ?? []).map((e) => ChatContact(Map<String, dynamic>.from(e as Map))).toList();
   List<TaggableAi> get taggable => ((j['taggable'] as List?) ?? []).map((e) => TaggableAi(Map<String, dynamic>.from(e as Map))).toList();
   List<ChatMessage> get messages => ((j['messages'] as List?) ?? []).map((e) => ChatMessage(Map<String, dynamic>.from(e as Map))).toList();
+  /// The other person is typing right now.
+  bool get typing => j['typing'] == true;
 }
 
 class ChatApi {
@@ -150,6 +165,18 @@ class ChatApi {
   /// Reports a message someone (or their AI) sent you to ALT staff. Returns the case number.
   Future<int> report(String messageId, String reason) async =>
       (((await _call('POST', '/chats/messages/$messageId/report', body: {'reason': reason})) as Map)['caseNumber'] as num).toInt();
+
+  /// The reactions a message can get (the same six as ALTERA's).
+  static const reactionChoices = ['❤️', '😂', '😮', '😢', '😡', '👍'];
+
+  /// Reacts to a message (a new one replaces mine); null takes mine back. Returns the message's reactions.
+  Future<List<ChatReaction>> react(String messageId, String? emoji) async {
+    final body = await _call(emoji == null ? 'DELETE' : 'PUT', '/chats/messages/$messageId/reaction', body: emoji == null ? null : {'emoji': emoji});
+    return (((body as Map)['reactions'] as List?) ?? []).map((e) => ChatReaction(Map<String, dynamic>.from(e as Map))).toList();
+  }
+
+  /// Tells the other person I am typing (it shows for a few seconds).
+  Future<void> typing(String chatId) => _call('POST', '/chats/$chatId/typing');
 
   Future<ChatProfile> profile(String chatId) async => ChatProfile(Map<String, dynamic>.from(await _call('GET', '/chats/$chatId/profile') as Map));
 

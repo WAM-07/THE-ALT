@@ -138,7 +138,70 @@ function receiptOf(m: MessageRow, me: string, seen: Seen): Receipt {
   return 'sent';
 }
 
-function messageOut(m: MessageRow, me: string, users: Map<string, Person>, ais: Map<string, AiCard>, seen: Seen = new Map()) {
+/** The reactions people can give a message (Instagram's quick six, the same as ALTERA's). */
+export const REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍'] as const;
+type Reactions = Map<string, { emoji: string; count: number; mine: boolean }[]>;
+
+/** Each message's reactions, most used first, and whether one of them is mine. */
+async function reactionsOf(q: Q, me: string, ids: string[]): Promise<Reactions> {
+  if (!ids.length) return new Map();
+  const { rows } = await q.query<{ message_id: string; emoji: string; count: number; mine: boolean }>(
+    `SELECT message_id, emoji, count(*)::int AS count, bool_or(user_id = $2) AS mine, min(created_at) AS first
+       FROM core.alt_chat_reactions WHERE message_id = ANY($1)
+      GROUP BY message_id, emoji ORDER BY message_id, count DESC, first`,
+    [ids, me],
+  );
+  const out: Reactions = new Map();
+  for (const r of rows) out.set(r.message_id, [...(out.get(r.message_id) ?? []), { emoji: r.emoji, count: r.count, mine: r.mine }]);
+  return out;
+}
+
+/**
+ * Who is typing, per chat, for a few seconds after their app last said so. Kept in this process's memory (fine for
+ * one Core instance; several would need a shared store, like spend approvals). Apps poll, so it shows within seconds.
+ */
+const TYPING_MS = 6000;
+const typingNow = new Map<string, Map<string, number>>();
+
+export async function setTyping(ctx: Ctx, userId: string, chatId: string) {
+  const chat = await loadChat(ctx.db, userId, chatId);
+  if (chat.kind !== 'direct') return { ok: true };
+  const now = Date.now();
+  const inChat = typingNow.get(chat.id) ?? new Map<string, number>();
+  for (const [who, until] of inChat) if (until < now) inChat.delete(who);
+  inChat.set(userId, now + TYPING_MS);
+  typingNow.set(chat.id, inChat);
+  return { ok: true };
+}
+
+/** Whether the other person in this chat is typing right now. */
+const otherTyping = (chat: ChatRow, userId: string) => {
+  const other = otherOf(chat, userId);
+  const until = other ? typingNow.get(chat.id)?.get(other) : undefined;
+  return until !== undefined && until > Date.now();
+};
+
+/** React to a message in one of my chats (or change my reaction); null takes it back. */
+export async function reactToMessage(ctx: Ctx, userId: string, messageId: string, emoji: string | null) {
+  const { rows } = await ctx.db.query<{ id: string }>(
+    `SELECT m.id FROM core.alt_chat_messages m JOIN core.alt_chats c ON c.id = m.chat_id
+      WHERE m.id = $1 AND m.status = 'sent' AND $2 IN (c.user_a, c.user_b)`,
+    [messageId, userId],
+  );
+  if (!rows[0]) throw notFound('Message');
+  if (emoji === null) {
+    await ctx.db.query('DELETE FROM core.alt_chat_reactions WHERE message_id = $1 AND user_id = $2', [messageId, userId]);
+  } else {
+    await ctx.db.query(
+      `INSERT INTO core.alt_chat_reactions (message_id, user_id, emoji) VALUES ($1, $2, $3)
+       ON CONFLICT (message_id, user_id) DO UPDATE SET emoji = EXCLUDED.emoji, created_at = now()`,
+      [messageId, userId, emoji],
+    );
+  }
+  return { reactions: (await reactionsOf(ctx.db, userId, [messageId])).get(messageId) ?? [] };
+}
+
+function messageOut(m: MessageRow, me: string, users: Map<string, Person>, ais: Map<string, AiCard>, seen: Seen = new Map(), reactions: Reactions = new Map()) {
   const ai = m.author_ai_id ? ais.get(m.author_ai_id) : undefined;
   return {
     id: m.id,
@@ -152,17 +215,19 @@ function messageOut(m: MessageRow, me: string, users: Map<string, Person>, ais: 
     status: m.status,
     receipt: receiptOf(m, me, seen),
     replyTo: m.reply_to,
+    reactions: reactions.get(m.id) ?? [],
     createdAt: m.created_at.toISOString(),
   };
 }
 
 async function messagesOut(q: Q, me: string, rows: MessageRow[]) {
-  const [users, ais, seen] = await Promise.all([
+  const [users, ais, seen, reactions] = await Promise.all([
     people(q, rows.map((m) => m.author_user_id)),
     aiCards(q, rows.flatMap((m) => (m.author_ai_id ? [m.author_ai_id] : []))),
     seenBy(q, me, rows),
+    reactionsOf(q, me, rows.map((m) => m.id)),
   ]);
-  return rows.map((m) => messageOut(m, me, users, ais, seen));
+  return rows.map((m) => messageOut(m, me, users, ais, seen, reactions));
 }
 
 /** This person's app fetched their chats now: what was sent to them is delivered. */
@@ -278,6 +343,7 @@ export async function listChats(ctx: Ctx, userId: string) {
     last: c.last_content ? { content: c.last_content, byAi: c.last_ai ? (ais.get(c.last_ai)?.name ?? 'AI') : null, at: c.last_at!.toISOString() } : null,
     unread: c.unread,
     drafts: c.drafts,
+    typing: c.kind === 'direct' && otherTyping(c, userId),
     lastMessageAt: c.last_message_at.toISOString(),
   }));
 }
@@ -312,6 +378,8 @@ export async function chatDetail(ctx: Ctx, userId: string, chatId: string) {
     taggable: taggable.map((a) => ({ id: a.id, handle: a.handle, name: a.name, avatarUrl: a.avatar_url, mine: a.owner_id === userId, chatMode: a.chat_mode })),
     // The private chat with my AI: the people I chat with, and their AIs that are in our chat, to tag after @.
     contacts: chat.kind === 'assistant' ? await contactsOf(ctx.db, userId) : [],
+    // The other person is typing (their app says so every few seconds while they type).
+    typing: chat.kind === 'direct' && otherTyping(chat, userId),
     messages: await messagesOut(ctx.db, userId, rows),
   };
 }
@@ -433,6 +501,8 @@ type Posted = {
 export async function postMessage(ctx: Ctx, userId: string, chatId: string, content: string, ip: string | null): Promise<Posted> {
   const chat = await loadChat(ctx.db, userId, chatId);
   if ((await checkSafety(ctx.ml, content)).flagged) throw BLOCKED();
+  // They sent it: they are no longer typing.
+  typingNow.get(chat.id)?.delete(userId);
   return chat.kind === 'direct' ? postDirect(ctx, userId, chat, content, ip) : postCommand(ctx, userId, chat, content, ip);
 }
 

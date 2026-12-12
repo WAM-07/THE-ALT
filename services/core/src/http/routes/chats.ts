@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Ctx } from '../../context.js';
-import { chatDetail, chatProfile, discardChatDraft, findPeople, listChats, openAssistant, openDirect, postMessage, reportChatMessage, sendChatDraft, setAiInChat, setChatMode } from '../../modules/chat/chats.js';
+import { chatDetail, chatProfile, discardChatDraft, findPeople, listChats, openAssistant, openDirect, postMessage, reactToMessage, REACTIONS, reportChatMessage, sendChatDraft, setAiInChat, setChatMode, setTyping } from '../../modules/chat/chats.js';
 import { requireUser } from '../auth-guard.js';
 
 /** ALT Chat (owner's request 2026-12-02): a messenger in ALTER by username, where people can tag AIs. */
@@ -87,6 +87,33 @@ export async function chatRoutes(app: FastifyInstance, ctx: Ctx) {
       },
     },
     async (req) => reportChatMessage(ctx, req.auth!.userId, req.params.messageId, req.body.reason, req.body.details, req.ip),
+  );
+
+  r.put(
+    '/chats/messages/:messageId/reaction',
+    {
+      preHandler: authed,
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: {
+        tags,
+        summary: 'React to a message in one of your chats (one reaction each; a new one replaces it)',
+        params: z.object({ messageId: z.uuid() }),
+        body: z.object({ emoji: z.enum(REACTIONS) }),
+      },
+    },
+    async (req) => reactToMessage(ctx, req.auth!.userId, req.params.messageId, req.body.emoji),
+  );
+
+  r.delete(
+    '/chats/messages/:messageId/reaction',
+    { preHandler: authed, config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { tags, summary: 'Take back your reaction', params: z.object({ messageId: z.uuid() }) } },
+    async (req) => reactToMessage(ctx, req.auth!.userId, req.params.messageId, null),
+  );
+
+  r.post(
+    '/chats/:id/typing',
+    { preHandler: authed, config: { rateLimit: { max: 40, timeWindow: '1 minute' } }, schema: { tags, summary: 'Say you are typing in this chat (shows for a few seconds)', params: ChatId } },
+    async (req) => setTyping(ctx, req.auth!.userId, req.params.id),
   );
 
   r.put(

@@ -26,7 +26,7 @@ enum _Filter { all, unread, people, ais }
 
 /// One row of the list.
 class _Entry {
-  _Entry({required this.title, required this.subtitle, required this.avatar, required this.onTap, this.at, this.unread = 0, this.drafts = 0, this.ai = false, this.ended = false, this.tag});
+  _Entry({required this.title, required this.subtitle, required this.avatar, required this.onTap, this.at, this.unread = 0, this.drafts = 0, this.ai = false, this.ended = false, this.tag, this.typing = false});
   final String title;
   final String subtitle;
   final Widget avatar;
@@ -38,10 +38,14 @@ class _Entry {
   final bool ended;
   /// "Your AI", "Rented"… after the name.
   final String? tag;
+  /// The other person is typing.
+  final bool typing;
 }
 
 class _ChatsScreenState extends State<ChatsScreen> with WidgetsBindingObserver {
   List<ChatSummary>? _chats;
+  // The rows rise in only the first time the list shows, not on every refresh.
+  bool _listShown = false;
   String? _error;
   _Filter _filter = _Filter.all;
   String _query = '';
@@ -121,6 +125,7 @@ class _ChatsScreenState extends State<ChatsScreen> with WidgetsBindingObserver {
         at: c.lastMessageAt,
         unread: c.unread,
         drafts: c.drafts,
+        typing: c.typing,
         onTap: () => _open(() async => c.id),
       ));
     }
@@ -178,6 +183,7 @@ class _ChatsScreenState extends State<ChatsScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final chats = _chats;
+    if (chats != null && !_listShown) WidgetsBinding.instance.addPostFrameCallback((_) => _listShown = true);
     return Backdrop(
       animate: false,
       intensity: 0.25,
@@ -217,7 +223,8 @@ class _ChatsScreenState extends State<ChatsScreen> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                  SliverList.builder(itemCount: shown.length, itemBuilder: (_, i) => _row(shown[i])),
+                  // The rows come in a few ms apart the first time the list shows.
+                  SliverList.builder(itemCount: shown.length, itemBuilder: (_, i) => AltEntrance(index: i, play: !_listShown, child: _row(shown[i]))),
                   const SliverToBoxAdapter(child: SizedBox(height: 96)),
                 ]),
               );
@@ -326,7 +333,15 @@ class _ChatsScreenState extends State<ChatsScreen> with WidgetsBindingObserver {
               ]),
               const SizedBox(height: 3),
               Row(children: [
-                Expanded(child: Text(e.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Ds.callout.copyWith(fontSize: 14, color: hot ? Ds.text : Ds.textSecondary))),
+                Expanded(
+                  child: e.typing
+                      ? Row(children: [
+                          Text('typing', style: Ds.callout.copyWith(fontSize: 14, color: Ds.iris, fontWeight: FontWeight.w600)),
+                          const SizedBox(width: 6),
+                          AltTypingDots(color: Ds.iris, size: 5),
+                        ])
+                      : Text(e.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Ds.callout.copyWith(fontSize: 14, color: hot ? Ds.text : Ds.textSecondary)),
+                ),
                 if (e.drafts > 0) ...[const SizedBox(width: 8), Pill('${e.drafts} to review', color: Ds.amber)],
                 if (hot) ...[
                   const SizedBox(width: 8),

@@ -346,6 +346,38 @@ describe('ALT Chat', () => {
     expect([told.message.receipt, told.replies[0].receipt]).toEqual(['sent', null]);
   });
 
+  it('reactions: one each, a new one replaces it, taken back; only people in the chat; and the other person typing', async () => {
+    const [me, mate, stranger] = [await signUp(t), await signUp(t), await signUp(t)];
+    const { id } = (await call('POST', '/chats', me.accessToken, { handle: mate.handle })).json();
+    const sent = (await call('POST', `/chats/${id}/messages`, me.accessToken, { content: 'Lunch at 2?' })).json();
+    const mid = sent.message.id;
+    expect(sent.message.reactions).toEqual([]);
+
+    const react = (token: string, emoji?: string) =>
+      emoji ? call('PUT', `/chats/messages/${mid}/reaction`, token, { emoji }) : call('DELETE', `/chats/messages/${mid}/reaction`, token);
+    expect((await react(mate.accessToken, '👍')).json().reactions).toEqual([{ emoji: '👍', count: 1, mine: true }]);
+    await react(me.accessToken, '❤️');
+    await react(mate.accessToken, '❤️'); // replaces their 👍
+    const seen = (await call('GET', `/chats/${id}`, me.accessToken)).json().messages[0].reactions;
+    expect(seen).toEqual([{ emoji: '❤️', count: 2, mine: true }]);
+    expect((await react(me.accessToken)).json().reactions).toEqual([{ emoji: '❤️', count: 1, mine: false }]);
+
+    // Only the six reactions, and only by the people in the chat.
+    expect((await react(mate.accessToken, 'lol')).statusCode).toBe(400);
+    expect((await react(stranger.accessToken, '😂')).statusCode).toBe(404);
+
+    // Typing: the other person sees it in the chat and the chat list, for a few seconds; never their own.
+    expect((await call('GET', `/chats/${id}`, me.accessToken)).json().typing).toBe(false);
+    expect((await call('POST', `/chats/${id}/typing`, mate.accessToken)).statusCode).toBe(200);
+    expect((await call('GET', `/chats/${id}`, me.accessToken)).json().typing).toBe(true);
+    expect((await call('GET', `/chats/${id}`, mate.accessToken)).json().typing).toBe(false);
+    expect((await call('GET', '/chats', me.accessToken)).json().find((c: { id: string }) => c.id === id).typing).toBe(true);
+    expect((await call('POST', `/chats/${id}/typing`, stranger.accessToken)).statusCode).toBe(404);
+    // Sending the message ends it.
+    await call('POST', `/chats/${id}/messages`, mate.accessToken, { content: 'Yes, 2 works' });
+    expect((await call('GET', `/chats/${id}`, me.accessToken)).json().typing).toBe(false);
+  });
+
   it('a chat’s profile shows the other person’s ALTER profile and the AIs in the chat; each person adds or removes only their own', async () => {
     const [me, mate] = [await signUp(t), await signUp(t)];
     const mine = await verifiedAi(me.accessToken, 'Mine', 'Me: likes tea.');

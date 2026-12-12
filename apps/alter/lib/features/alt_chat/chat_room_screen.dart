@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:alt_account/alt_account.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/alt/ai_api.dart';
 import '../../core/alt/alt_session.dart';
@@ -18,6 +19,9 @@ import 'chat_profile_sheet.dart';
 /// Sending works like a messenger (owner's request 2026-12-05): the text leaves the box at once and shows with a
 /// clock until ALT has it, then ticks: sent, delivered (their app has it), read in the accent blue (they opened the
 /// chat; their AI reading it does not count). A red mark means it was not sent: tap to try again.
+///
+/// Holding a message (owner's request 2026-12-12, like Instagram's chats) lifts it and opens Copy, Report (for what
+/// someone else sent) and the reactions. Three dots show while the other person types or an AI writes.
 class ChatRoomScreen extends StatefulWidget {
   const ChatRoomScreen({super.key, required this.chatId});
   final String chatId;
@@ -48,6 +52,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
   Timer? _poll;
   // Only an open, visible chat counts as read: no polling while the app is in the background.
   bool _visible = true;
+  // Each message's bubble, to lift it out when it is held.
+  final _bubbleKeys = <String, GlobalKey>{};
+  // Messages already on screen: only new ones rise in (the first load comes in staggered).
+  final _shown = <String>{};
+  DateTime _typingSaid = DateTime(2000);
 
   @override
   void initState() {
@@ -57,7 +66,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
     _poll = Timer.periodic(const Duration(seconds: 4), (_) {
       if (_visible) _load(quiet: true);
     });
-    _text.addListener(() => setState(() {}));
+    _text.addListener(() {
+      setState(() {});
+      _sayTyping();
+    });
+  }
+
+  /// Tells the other person I am typing, at most every three seconds.
+  void _sayTyping() {
+    final chat = _chat;
+    if (chat == null || chat.isAssistant || _text.text.trim().isEmpty) return;
+    if (DateTime.now().difference(_typingSaid) < const Duration(seconds: 3)) return;
+    _typingSaid = DateTime.now();
+    chatApi.typing(chat.id).catchError((_) {});
   }
 
   @override
@@ -137,6 +158,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
     final tagsAi = chat.taggable.any((a) => content.toLowerCase().contains('@${a.handle.toLowerCase()}'));
     final o = _Outgoing(content, {for (final m in chat.messages) m.id}, expectsAi: chat.isAssistant || tagsAi);
     _text.clear();
+    _typingSaid = DateTime(2000);
     setState(() => _outgoing.add(o));
     if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     _deliver(o);
@@ -206,6 +228,61 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
     }
   }
 
+  /// Holding a message: it lifts out and a menu grows from it, with Copy, Report and the reactions underneath.
+  void _menu(ChatDetail chat, ChatMessage m, {required bool right, required Color? tint, required List<Widget> children}) {
+    final anchor = altRectOf(_bubbleKeys[m.id]!);
+    if (anchor == null) return;
+    final removed = m.content == 'Removed by ALT';
+    final reportable = !m.fromMe && !m.draft && !chat.isAssistant && !removed;
+    showAltMessageMenu(
+      context,
+      anchor: anchor,
+      alignRight: right,
+      preview: _box(right: right, tint: tint, children: children),
+      actions: [
+        if (!removed)
+          AltMenuAction('Copy', Icons.copy_rounded, () {
+            Clipboard.setData(ClipboardData(text: m.content));
+            toast(context, 'Copied');
+          }),
+        if (reportable) AltMenuAction('Report', Icons.flag_outlined, () => _report(m), destructive: true),
+      ],
+      reactions: m.draft || removed ? const [] : ChatApi.reactionChoices,
+      chosen: m.myReaction,
+      onReact: (emoji) => _react(m, emoji),
+    );
+  }
+
+  /// Shows my reaction at once, then what ALT has.
+  Future<void> _react(ChatMessage m, String? emoji) async {
+    final raw = ((_chat?.j['messages'] as List?) ?? const []).cast<Map>().where((x) => x['id'] == m.id).firstOrNull;
+    if (raw == null) return;
+    final mine = m.myReaction;
+    final next = [
+      for (final r in m.reactions)
+        if (!r.mine) r.j else if (r.count > 1) {...r.j, 'count': r.count - 1, 'mine': false},
+    ];
+    if (emoji != null) {
+      final i = next.indexWhere((r) => r['emoji'] == emoji);
+      if (i >= 0) {
+        next[i] = {...next[i], 'count': (next[i]['count'] as num) + 1, 'mine': true};
+      } else {
+        next.add({'emoji': emoji, 'count': 1, 'mine': true});
+      }
+    }
+    if (mine == emoji) return;
+    setState(() => raw['reactions'] = next);
+    try {
+      final saved = await chatApi.react(m.id, emoji);
+      if (mounted) setState(() => raw['reactions'] = [for (final r in saved) r.j]);
+    } on AltApiException catch (e) {
+      if (mounted) toast(context, e.message);
+      await _load(quiet: true);
+    } catch (_) {
+      await _load(quiet: true);
+    }
+  }
+
   Future<void> _edit(ChatMessage m) async {
     final text = TextEditingController(text: m.content);
     final ok = await showDialog<bool>(
@@ -252,11 +329,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
     final messages = chat?.messages.reversed.toList() ?? const <ChatMessage>[];
     final waiting = chat == null ? const <_Outgoing>[] : _waiting(chat).reversed.toList();
     final writing = chat != null && _outgoing.any((o) => o.sending && o.expectsAi);
-    // Newest at the bottom: the AI writing, my unconfirmed messages, then the chat.
-    final items = <Widget Function()>[
-      if (writing) () => _writing(chat),
-      for (final o in waiting) () => _outgoingBubble(o),
-      for (final m in messages) () => _bubble(chat!, m),
+    final typing = chat != null && chat.typing && !writing;
+    // The first load comes in staggered from the newest; after that only new messages rise in (not mine, which
+    // replace the bubble that was already showing).
+    final firstLoad = _shown.isEmpty;
+    if (chat != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _shown.addAll(chat.messages.map((m) => m.id)));
+    }
+    // Newest at the bottom: the AI writing (or the other person typing), my unconfirmed messages, then the chat.
+    final items = <Widget Function(int)>[
+      if (writing) (_) => AltEntrance(key: const ValueKey('writing'), child: _writing(chat)),
+      if (typing) (_) => AltEntrance(key: const ValueKey('typing'), child: _typing(chat)),
+      for (final o in waiting) (_) => AltEntrance(key: ObjectKey(o), child: _outgoingBubble(o)),
+      for (final m in messages)
+        (i) => AltEntrance(
+              key: ValueKey(m.id),
+              index: firstLoad ? i : 0,
+              play: firstLoad || (!_shown.contains(m.id) && !(m.fromMe && !m.byAi)),
+              child: _bubble(chat!, m),
+            ),
     ];
     final ai = currentAi.value;
     return Backdrop(
@@ -293,7 +384,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
                           reverse: true,
                           padding: const EdgeInsets.fromLTRB(Ds.gutter, 8, Ds.gutter, 8),
                           itemCount: items.length,
-                          itemBuilder: (_, i) => items[i](),
+                          itemBuilder: (_, i) => items[i](i),
                         ),
             ),
             if (chat != null) _composer(chat),
@@ -432,8 +523,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
           Semantics(
             button: true,
             label: 'Send',
-            child: GestureDetector(
+            child: AltPress(
               onTap: _send,
+              scale: 0.86,
               child: Container(
                 width: 48,
                 height: 48,
@@ -449,7 +541,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
 
   /// A bubble, like a messenger's: mine on the right in the accent, everyone else's on the left, a small corner as
   /// the tail. [tint] colours AI messages and drafts.
-  Widget _shell({required bool right, Color? tint, required List<Widget> children, VoidCallback? onTap, VoidCallback? onLongPress}) {
+  /// Held, the bubble dips a little; [below] sits under it (the reactions).
+  Widget _shell({required bool right, Color? tint, required List<Widget> children, VoidCallback? onTap, VoidCallback? onLongPress, Key? bubbleKey, Widget? below}) {
+    final box = KeyedSubtree(key: bubbleKey, child: _box(right: right, tint: tint, children: children));
+    return Align(
+      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: right ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+            if (onTap == null && onLongPress == null) box else AltPress(onTap: onTap, onLongPress: onLongPress, scale: 0.97, haptic: false, child: box),
+            if (below != null) Padding(padding: const EdgeInsets.fromLTRB(8, 3, 8, 0), child: below),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _box({required bool right, Color? tint, required List<Widget> children}) {
     final base = Ds.bgRaised;
     final color = tint != null
         ? Color.alphaBlend(tint.withValues(alpha: Ds.isLight ? 0.14 : 0.18), base)
@@ -458,27 +568,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
             : base;
     const r = Radius.circular(16);
     const tail = Radius.circular(4);
-    return Align(
-      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: GestureDetector(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.only(topLeft: right ? r : tail, topRight: right ? tail : r, bottomLeft: r, bottomRight: r),
-                border: Border.all(color: Ds.hairline),
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
-            ),
-          ),
-        ),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.only(topLeft: right ? r : tail, topRight: right ? tail : r, bottomLeft: r, bottomRight: r),
+        border: Border.all(color: Ds.hairline),
       ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
     );
   }
 
@@ -529,12 +626,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
     final name = chat.isAssistant ? (chat.ai?['name'] as String? ?? 'Your AI') : 'An AI';
     return _shell(right: false, tint: Ds.mint, children: [
       Row(mainAxisSize: MainAxisSize.min, children: [
-        SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: Ds.mint)),
+        Flexible(child: Text('✦ $name is writing', style: Ds.caption.copyWith(color: Ds.mint, fontWeight: FontWeight.w700))),
         const SizedBox(width: 8),
-        Flexible(child: Text('✦ $name is writing…', style: Ds.caption.copyWith(color: Ds.mint, fontWeight: FontWeight.w700))),
+        AltTypingDots(color: Ds.mint, size: 5),
       ]),
     ]);
   }
+
+  /// The other person is typing.
+  Widget _typing(ChatDetail chat) => _shell(right: false, children: [
+        Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: AltTypingDots(color: Ds.textSecondary)),
+      ]);
 
   Widget _bubble(ChatDetail chat, ChatMessage m) {
     // The private chat with my AI reads like any chat: me on the right, my AI on the left.
@@ -545,9 +647,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
         : (m.fromMe ? null : m.person?.name);
     final label = m.draft ? 'DRAFT · ONLY YOU SEE THIS' : (m.origin == 'relay' ? 'SENT FOR ${m.person?.name.toUpperCase() ?? 'ITS OWNER'}' : null);
     final tint = m.draft ? Ds.amber : (m.byAi ? Ds.mint : (right ? Ds.iris : null));
-    // Something someone else (or their AI) sent: press and hold to report it to ALT staff.
-    final reportable = !m.fromMe && !m.draft && !chat.isAssistant && m.content != 'Removed by ALT';
-    return _shell(right: right, tint: tint, onLongPress: reportable ? () => _report(m) : null, children: [
+    final children = <Widget>[
       if (label != null) Text(label, style: Ds.overline.copyWith(fontSize: 9.5)),
       if (who != null) Text(who, style: Ds.caption.copyWith(fontWeight: FontWeight.w700, color: m.byAi ? Ds.mint : Ds.iris)),
       if (label != null || who != null) const SizedBox(height: 3),
@@ -562,6 +662,21 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
           Btn('Discard', kind: BtnKind.ghost, compact: true, onTap: () => _act(() => chatApi.discardDraft(m.id))),
         ]),
       ],
-    ]);
+    ];
+    final reactions = m.reactions;
+    return _shell(
+      right: right,
+      tint: tint,
+      bubbleKey: _bubbleKeys.putIfAbsent(m.id, GlobalKey.new),
+      // Hold for Copy, Report and the reactions.
+      onLongPress: () => _menu(chat, m, right: right, tint: tint, children: children),
+      below: reactions.isEmpty
+          ? null
+          : AltReactionChips(
+              reactions: [for (final r in reactions) (emoji: r.emoji, count: r.count, mine: r.mine)],
+              onTap: (emoji) => _react(m, m.myReaction == emoji ? null : emoji),
+            ),
+      children: children,
+    );
   }
 }
