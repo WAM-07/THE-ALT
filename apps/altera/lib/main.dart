@@ -13,6 +13,8 @@ void main() async {
 
   // The public server, or the laptop demo over USB if the server does not answer (both fixed at build time).
   await AltServer.choose(primary: AppConfig.primaryUrl, fallback: AppConfig.fallbackUrl);
+  // The design chosen on this phone (Settings → Design): Original, Motion or Skills.
+  await AltDesignController.load();
 
   // Lock orientation to portrait
   await SystemChrome.setPreferredOrientations([

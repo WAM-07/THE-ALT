@@ -63,7 +63,10 @@ class _AlteraAppState extends ConsumerState<AlteraApp> {
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeProvider);
 
-    return MaterialApp.router(
+    // A new design (Settings → Design) rebuilds the theme.
+    return ValueListenableBuilder<AltDesign>(
+      valueListenable: AltDesignController.current,
+      builder: (context, design, _) => MaterialApp.router(
       title: 'ALTERA',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messengerKey,
@@ -80,6 +83,7 @@ class _AlteraAppState extends ConsumerState<AlteraApp> {
           child: AltPolicyGate(client: ref.read(authServiceProvider).alt, child: child ?? const SizedBox.shrink()),
         ),
       ),
+    ),
     );
   }
 }

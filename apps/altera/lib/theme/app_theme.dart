@@ -1,3 +1,4 @@
+import 'package:alt_account/alt_account.dart' show AltDesign, AltDesignController;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -53,6 +54,12 @@ class AppTheme {
 
   static ThemeData _buildTheme(Brightness brightness) {
     final bool isDark = brightness == Brightness.dark;
+    // The Skills design (Settings → Design; owner, 2026-12-12), made with the design skills: Material 3's own
+    // shapes (left-aligned titles, filled fields, 8 dp chips, 28 dp dialogs and sheets), tonal surfaces instead of
+    // hairlines on dark, and buttons that tighten their corners while pressed. Original and Motion keep the theme
+    // as it was.
+    final bool skills = AltDesignController.design == AltDesign.skills;
+    final ink = isDark ? AppColors.textDark : AppColors.navy;
     
     final colorScheme = ColorScheme.fromSeed(
       seedColor: AppColors.primary,
@@ -78,9 +85,9 @@ class AppTheme {
       hintColor: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
       
       textTheme: baseTextTheme.copyWith(
-        displayMedium: GoogleFonts.inter(fontWeight: FontWeight.w800, color: isDark ? AppColors.textDark : AppColors.navy),
-        headlineMedium: GoogleFonts.inter(fontWeight: FontWeight.w700, color: isDark ? AppColors.textDark : AppColors.navy),
-        titleLarge: GoogleFonts.inter(fontWeight: FontWeight.w600, color: isDark ? AppColors.textDark : AppColors.text),
+        displayMedium: GoogleFonts.inter(fontWeight: FontWeight.w800, color: isDark ? AppColors.textDark : AppColors.navy, letterSpacing: skills ? -1.2 : null),
+        headlineMedium: GoogleFonts.inter(fontWeight: FontWeight.w700, color: isDark ? AppColors.textDark : AppColors.navy, letterSpacing: skills ? -0.6 : null),
+        titleLarge: GoogleFonts.inter(fontWeight: skills ? FontWeight.w700 : FontWeight.w600, color: isDark ? AppColors.textDark : AppColors.text, letterSpacing: skills ? -0.3 : null),
         bodyLarge: GoogleFonts.inter(fontSize: 16, color: isDark ? AppColors.textDark : AppColors.text),
         bodyMedium: GoogleFonts.inter(fontSize: 14, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary),
       ),
@@ -88,8 +95,10 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: isDark ? AppColors.backgroundDark : AppColors.surface,
         elevation: 0,
-        centerTitle: true,
-        titleTextStyle: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, color: isDark ? AppColors.textDark : AppColors.navy),
+        scrolledUnderElevation: skills ? 0 : null,
+        surfaceTintColor: skills ? Colors.transparent : null,
+        centerTitle: !skills,
+        titleTextStyle: GoogleFonts.inter(fontSize: skills ? 20 : 18, fontWeight: FontWeight.w700, letterSpacing: skills ? -0.3 : null, color: isDark ? AppColors.textDark : AppColors.navy),
         iconTheme: IconThemeData(color: isDark ? AppColors.textDark : AppColors.navy),
       ),
 
@@ -98,36 +107,58 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: isDark ? AppColors.borderDark : AppColors.border),
+          side: skills && isDark ? BorderSide.none : BorderSide(color: isDark ? AppColors.borderDark : AppColors.border),
         ),
       ),
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isDark ? Color(0xFF0F172A) : AppColors.divider,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: isDark ? BorderSide(color: AppColors.borderDark) : BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: isDark ? BorderSide(color: AppColors.borderDark) : BorderSide.none),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: isDark && !skills ? BorderSide(color: AppColors.borderDark) : BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: isDark && !skills ? BorderSide(color: AppColors.borderDark) : BorderSide.none),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: AppColors.primary, width: skills ? 2 : 1.5)),
         hintStyle: TextStyle(color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary),
         labelStyle: TextStyle(color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary),
       ),
 
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
+        style: _morph(skills, ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
-          minimumSize: const Size(double.infinity, 54),
+          minimumSize: Size(double.infinity, skills ? 52 : 54),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           elevation: 0,
           textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 16),
-        ),
+        )),
       ),
+      filledButtonTheme: FilledButtonThemeData(style: _morph(skills, FilledButton.styleFrom(textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 15)))),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: _morph(skills, OutlinedButton.styleFrom())),
+      chipTheme: skills ? ChipThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), side: BorderSide.none) : null,
+      dialogTheme: skills ? DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)), surfaceTintColor: Colors.transparent) : null,
+      bottomSheetTheme: skills
+          ? const BottomSheetThemeData(showDragHandle: true, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))))
+          : null,
+      snackBarTheme: skills
+          ? SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16))
+          : null,
+      listTileTheme: skills ? ListTileThemeData(iconColor: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary, titleTextStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600, color: ink)) : null,
       
       tabBarTheme: TabBarThemeData(
+        indicatorSize: skills ? TabBarIndicatorSize.label : null,
+        dividerColor: skills ? Colors.transparent : null,
         labelColor: AppColors.primary,
         unselectedLabelColor: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
         indicatorColor: AppColors.primary,
       ),
     );
   }
+
+  /// Skills: a pill at rest that tightens to 12 dp corners while pressed (Material 3 Expressive's shape change),
+  /// animated by Material itself. Other designs keep [base] as it is.
+  static ButtonStyle _morph(bool skills, ButtonStyle base) => skills
+      ? ButtonStyle(
+          shape: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.pressed) ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)) : const StadiumBorder()),
+          animationDuration: const Duration(milliseconds: 160),
+        ).merge(base)
+      : base;
 }

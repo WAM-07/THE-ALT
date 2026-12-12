@@ -71,15 +71,10 @@ class _BringAiScreenState extends ConsumerState<BringAiScreen> {
     }
   }
 
-  Future<void> _openAlter() async {
-    try {
-      final opened = await ref.read(authServiceProvider).handoff.open(AltPlatform.alter);
-      if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Install ALTER to create and verify your AI.')));
-      }
-    } on AltApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-    }
+  // Opens ALTER signed in, or downloads and installs it from ALT when it isn't on this phone (owner, 2026-12-12).
+  Future<void> _openAlter() {
+    final auth = ref.read(authServiceProvider);
+    return openOrGetAltApp(context, client: auth.alt, handoff: auth.handoff, app: AltPlatform.alter);
   }
 
   @override

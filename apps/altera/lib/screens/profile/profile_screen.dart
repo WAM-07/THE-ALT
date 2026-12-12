@@ -948,6 +948,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           Navigator.of(context).pop();
                           context.push('/account');
                         }),
+                    // ALTER opens signed in; when it isn't on this phone, ALTERA downloads and installs it (owner, 2026-12-12).
+                    _SettingsTile(
+                        icon: Icons.auto_awesome_outlined,
+                        title: 'ALTER',
+                        subtitle: 'Where your AI is created and verified. Opens signed in, or installs it',
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          final auth = ref.read(authServiceProvider);
+                          openOrGetAltApp(context, client: auth.alt, handoff: auth.handoff, app: AltPlatform.alter);
+                        }),
                     _SettingsTile(
                         icon: Icons.policy_outlined,
                         title: 'Moderation & Compliance',
@@ -975,6 +985,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             ref.read(themeProvider.notifier).toggleTheme(),
                         activeColor: AppColors.primary,
                       ),
+                    ),
+                    // Elements, not colours (owner, 2026-12-12): Original, Motion or Skills, so a newer design can be swapped back.
+                    _SettingsTile(
+                      icon: Icons.dashboard_customize_outlined,
+                      title: 'Design',
+                      trailing: Text(AltDesignController.design.label,
+                          style: const TextStyle(
+                              fontSize: 12, color: AppColors.textTertiary)),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        showAltDesignPicker(context);
+                      },
                     ),
                     _SettingsTile(
                       icon: Icons.language_rounded,
