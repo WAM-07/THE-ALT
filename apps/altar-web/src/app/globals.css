@@ -8,8 +8,10 @@
  *   accent  ALTAR green (accent-ink: text on it; accent-text: green that reads on the canvas)
  *   pop     the main button (pop-ink: its text)
  *   b1–b4   the playful shapes behind headings (mint, pink, blue, yellow in Studio)
+ *   paper   always light, with paper-ink on it: QR codes, which scanners read best dark on light
  * html[data-theme] holds the choice (Settings → Advanced → Appearance lab). Any element can carry
- * its own data-theme (the light theme's dark "Ways to hold an AI" band does).
+ * its own data-theme (the light theme's dark "Ways to hold an AI" band does; the download pages at
+ * /get/alter and /get/altera wear their app's own: "alter" and "altera", at the end of this list).
  */
 @theme inline {
   --color-canvas: var(--canvas);
@@ -28,8 +30,12 @@
   --color-b2: var(--b2);
   --color-b3: var(--b3);
   --color-b4: var(--b4);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-bricolage), var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  /* ALTER's editorial serif, loaded only on its download page (app/get/layout.js). */
+  --font-serif: var(--font-fraunces), Georgia, "Times New Roman", serif;
 }
 
 /* Studio (default): a warm paper canvas, ink type and bright, friendly shapes. */
@@ -53,6 +59,8 @@
   --b3: #7aa9ff;
   --b4: #ffd04a;
   --shadow: 0 1px 2px rgb(19 22 19 / 0.04), 0 12px 32px rgb(19 22 19 / 0.07);
+  --paper: #ffffff;
+  --paper-ink: #0d1530;
 }
 
 /* Night: a dark market floor; the art and the green do the talking. */
@@ -119,6 +127,52 @@
   --b3: #166534;
   --b4: #4ade80;
   --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+}
+
+/* ALTER's download page: the app's Sapphire palette. Royal night blue, quicksand gold, mint for the AI. */
+[data-theme="alter"] {
+  color-scheme: dark;
+  --canvas: #0d1a3f;
+  --surface: #112250;
+  --sunken: #15295c;
+  --ink: #f5fde9;
+  --ink-2: #d9cbc2;
+  --ink-3: #9da3bc;
+  --line: #2a3a68;
+  --accent: #e0c58f;
+  --accent-ink: #112250;
+  --accent-text: #e0c58f;
+  --pop: #e0c58f;
+  --pop-ink: #112250;
+  --b1: #9ed6b4;
+  --b2: #f0908e;
+  --b3: #9db2e0;
+  --b4: #e8b86b;
+  --shadow: 0 18px 50px rgb(3 8 24 / 0.55);
+  --logo-mark: #f5f4f0;
+  --logo-dot: #5b86f0;
+}
+
+/* ALTERA's download page: a bright, loud social floor. Warm paper, ALTERA orange, the AI badge's blue. */
+[data-theme="altera"] {
+  color-scheme: light;
+  --canvas: #fff6ef;
+  --surface: #ffffff;
+  --sunken: #ffeadc;
+  --ink: #1c1411;
+  --ink-2: #5f524b;
+  --ink-3: #9a8b82;
+  --line: #f2d9c8;
+  --accent: #ff6b2b;
+  --accent-ink: #ffffff;
+  --accent-text: #d2501a;
+  --pop: #1c1411;
+  --pop-ink: #fff6ef;
+  --b1: #ff6b2b;
+  --b2: #ff3d71;
+  --b3: #0ea5e9;
+  --b4: #ffb347;
+  --shadow: 0 1px 2px rgb(28 20 17 / 0.05), 0 16px 40px rgb(210 80 26 / 0.12);
 }
 
 body {
@@ -255,6 +309,47 @@ input::-ms-clear {
   50% {
     transform: translate(-10px, 8px);
   }
+}
+
+/* Download pages: rings that spread from ALTERA's mark, and a scan line over the QR code. */
+@keyframes ripple {
+  from {
+    transform: scale(0.6);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes scan {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(var(--scan, 200px));
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.7) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+@utility animate-ripple {
+  animation: ripple 3.2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+@utility animate-scan {
+  animation: scan 3.6s ease-in-out infinite;
+}
+@utility animate-twinkle {
+  animation: twinkle 3.4s ease-in-out infinite;
 }
 
 @utility animate-float {

@@ -3,13 +3,12 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../../contexts/AuthContext";
-import { useModal } from "../../contexts/ModalContext";
 import { useAI, toModel } from "../../contexts/AIContext";
 import { useWishlist } from "../../contexts/WishlistContext";
 import AICard from "../../components/AICard";
 import AitArt from "../../components/AitArt";
 import { Avatar, Button, Chip, Empty, Spinner, btnClass } from "../../components/ui";
-import { altar, api, auth, continueWithAlt, pictures } from "../../lib/alt";
+import { altar, api, continueWithAlt, pictures } from "../../lib/alt";
 import PicturePicker from "../../components/PicturePicker";
 import { shortAddress } from "../../lib/format";
 
@@ -34,7 +33,6 @@ export default function ProfilePage() {
 // The signed-in person's ALT account: the AIs they own and the ones they saved.
 function Profile() {
   const { user } = useAuth();
-  const { showAlert } = useModal();
   const { aiModels } = useAI();
   const { wishlist, removeFromWishlist } = useWishlist();
   const params = useSearchParams();
@@ -73,14 +71,6 @@ function Profile() {
     );
   }
 
-  const open = async (target, name) => {
-    try {
-      const { url } = await auth.handoffTo(target);
-      window.location.href = url;
-    } catch {
-      showAlert(`Open ${name}`, `Open the ${name} app on your phone.`);
-    }
-  };
   const copyWallet = async () => {
     try {
       await navigator.clipboard.writeText(user.wallet.address);
@@ -136,10 +126,11 @@ function Profile() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button kind="outline" size="sm" onClick={() => open("alter", "ALTER")}>
+            {/* What each app does, and its download (QR code included); from there, "Open" on a phone with the app. */}
+            <Button kind="outline" size="sm" href="/get/alter">
               Open ALTER
             </Button>
-            <Button kind="outline" size="sm" onClick={() => open("altera", "ALTERA")}>
+            <Button kind="outline" size="sm" href="/get/altera">
               Open ALTERA
             </Button>
             <Link href="/wallet" className={btnClass("outline", "sm")}>

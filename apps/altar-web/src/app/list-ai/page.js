@@ -7,8 +7,7 @@ import NextStep from "../../components/NextStep";
 import { Avatar, Button, Card, Chip } from "../../components/ui";
 import { useAuth } from "../../contexts/AuthContext";
 import { toModel } from "../../contexts/AIContext";
-import { useModal } from "../../contexts/ModalContext";
-import { api, auth, continueWithAlt } from "../../lib/alt";
+import { api, continueWithAlt } from "../../lib/alt";
 import { PageLoader } from "../../components/BrandLogo";
 
 const STEPS = [
@@ -27,7 +26,6 @@ export default function ListAIPage() {
 
 function ListAI() {
   const { user } = useAuth();
-  const { showAlert } = useModal();
   const params = useSearchParams();
   const [mine, setMine] = useState(null);
   const [selected, setSelected] = useState(params.get("ai"));
@@ -39,14 +37,6 @@ function ListAI() {
       .catch(() => setMine([]));
   }, [user]);
 
-  const openAlter = async () => {
-    try {
-      const { url } = await auth.handoffTo("alter");
-      window.location.href = url;
-    } catch {
-      showAlert("Open ALTER", "Open the ALTER app on your phone to create your AI.");
-    }
-  };
 
   const verified = useMemo(() => (mine ?? []).filter((a) => a.verified), [mine]);
   const current = verified.find((a) => a.id === selected) ?? verified[0];
@@ -67,7 +57,7 @@ function ListAI() {
           </Card>
         ))}
         <div className="flex flex-wrap gap-3 pt-3">
-          {user ? <Button onClick={openAlter}>Create an AI in ALTER</Button> : <Button onClick={() => continueWithAlt("signin", "/list-ai").catch(() => {})}>Continue with ALT</Button>}
+          {user ? <Button href="/get/alter">Create an AI in ALTER</Button> : <Button onClick={() => continueWithAlt("signin", "/list-ai").catch(() => {})}>Continue with ALT</Button>}
         </div>
       </NextStep>
     );

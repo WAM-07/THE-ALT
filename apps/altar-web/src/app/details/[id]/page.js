@@ -5,11 +5,10 @@ import Link from "next/link";
 import { toModel } from "../../../contexts/AIContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useWishlist } from "../../../contexts/WishlistContext";
-import { useModal } from "../../../contexts/ModalContext";
 import AitArt from "../../../components/AitArt";
 import { Avatar, Button, Card, Chip, VerifiedTick } from "../../../components/ui";
 import { useTilt } from "../../../components/motion";
-import { altar, auth, continueWithAlt, conversations, mediaUrl, pictures, publicApi, support, wallet } from "../../../lib/alt";
+import { altar, continueWithAlt, conversations, mediaUrl, pictures, publicApi, support, wallet } from "../../../lib/alt";
 import ConfirmSpend from "../../../components/ConfirmSpend";
 import Reviews from "../../../components/Reviews";
 import ReportForm, { REPORT_REASONS } from "../../../components/ReportForm";
@@ -28,7 +27,6 @@ export default function AgentDetails() {
   const { id: handle } = useParams();
   const { user } = useAuth();
   const { wishlist, addToWishlist, removeFromWishlist } = useWishlist();
-  const { showAlert } = useModal();
   const [model, setModel] = useState(null);
   const [missing, setMissing] = useState(false);
   const [chain, setChain] = useState(null);
@@ -112,14 +110,6 @@ export default function AgentDetails() {
   const token = model.token;
   const onchainOk = chain && !chain.error && token && chain.owner?.toLowerCase() === token.owner?.toLowerCase();
 
-  const openInAlter = async () => {
-    try {
-      const { url } = await auth.handoffTo("alter");
-      window.location.href = url;
-    } catch {
-      showAlert("Open ALTER", "Open the ALTER app on your phone to manage this AI.");
-    }
-  };
 
   const savePicture = async ({ url, file }) => {
     if (file) await pictures.uploadForAi(model.id, file);
@@ -269,7 +259,7 @@ export default function AgentDetails() {
                 <Button href={`/list-ai?ai=${model.id}`} kind="outline">
                   {listing ? "Edit listing" : "List it"}
                 </Button>
-                <Button kind="outline" onClick={openInAlter}>
+                <Button kind="outline" href="/get/alter">
                   Manage in ALTER
                 </Button>
                 <Button kind="outline" onClick={() => setPicking(true)}>
