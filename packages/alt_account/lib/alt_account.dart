@@ -27,6 +27,7 @@ export 'src/ui/app_lock.dart';
 export 'src/ui/code_dialog.dart';
 export 'src/ui/continue_with_alt.dart';
 export 'src/ui/inbox_screen.dart';
+export 'src/ui/motion.dart';
 export 'src/ui/picture_picker.dart';
 export 'src/ui/policy_gate.dart';
 export 'src/ui/rules_screen.dart';

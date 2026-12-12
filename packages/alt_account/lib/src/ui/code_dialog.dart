@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'motion.dart';
+
 /// Asks for a 6-digit code (email verification or authenticator app).
 /// When [allowRecoveryCode] is true the person can switch to entering a recovery code instead.
 /// Returns `(code: ..., recovery: false)`, or null if cancelled.
@@ -35,10 +37,12 @@ class _CodeDialogState extends State<_CodeDialog> {
   bool _recovery = false;
   bool _resending = false;
   String? _error;
+  final _shake = AltShakeController();
 
   @override
   void dispose() {
     _ctrl.dispose();
+    _shake.dispose();
     super.dispose();
   }
 
@@ -46,6 +50,7 @@ class _CodeDialogState extends State<_CodeDialog> {
     final value = _ctrl.text.trim();
     if (_recovery ? value.length < 8 : !RegExp(r'^\d{6}$').hasMatch(value)) {
       setState(() => _error = _recovery ? 'Enter one of your recovery codes' : 'Enter the 6-digit code');
+      _shake.shake();
       return;
     }
     Navigator.of(context).pop((code: value, recovery: _recovery));
@@ -61,15 +66,18 @@ class _CodeDialogState extends State<_CodeDialog> {
         children: [
           Text(_recovery ? 'Enter one of the recovery codes you saved when you turned on two-factor authentication.' : widget.message),
           const SizedBox(height: 16),
-          TextField(
-            controller: _ctrl,
-            autofocus: true,
-            keyboardType: _recovery ? TextInputType.text : TextInputType.number,
-            inputFormatters: _recovery ? null : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 22, letterSpacing: 6),
-            decoration: InputDecoration(hintText: _recovery ? 'xxxx-xxxx' : '000000', errorText: _error, border: const OutlineInputBorder()),
-            onSubmitted: (_) => _submit(),
+          AltShake(
+            controller: _shake,
+            child: TextField(
+              controller: _ctrl,
+              autofocus: true,
+              keyboardType: _recovery ? TextInputType.text : TextInputType.number,
+              inputFormatters: _recovery ? null : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 22, letterSpacing: 6),
+              decoration: InputDecoration(hintText: _recovery ? 'xxxx-xxxx' : '000000', errorText: _error, border: const OutlineInputBorder()),
+              onSubmitted: (_) => _submit(),
+            ),
           ),
           if (widget.allowRecoveryCode)
             TextButton(

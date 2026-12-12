@@ -9,6 +9,7 @@ import '../media.dart';
 import '../models.dart';
 import 'alt_logo.dart';
 import 'continue_with_alt.dart';
+import 'motion.dart';
 
 // ALT's own look, the same in every app (it belongs to ALT, not to the app it opens over).
 const _bg = Color(0xFF141519);
@@ -126,6 +127,8 @@ class _SignInSheetState extends State<_SignInSheet> {
   bool _busy = false;
   bool _obscure = true;
   String? _error;
+  // The card shakes when the password or code is wrong.
+  final _shake = AltShakeController();
   // Suspended by ALT staff: the card offers the appeal.
   bool _suspended = false;
   // The code step: a 2FA code (with [_mfaToken]) or the email code (for [_verifyEmail]).
@@ -153,6 +156,7 @@ class _SignInSheetState extends State<_SignInSheet> {
     for (final c in [_identifier, _password, _code]) {
       c.dispose();
     }
+    _shake.dispose();
     super.dispose();
   }
 
@@ -176,6 +180,8 @@ class _SignInSheetState extends State<_SignInSheet> {
           _error = e.message;
           _suspended = e.code == 'ACCOUNT_SUSPENDED';
         });
+        // Something entered was wrong (not a suspension, which the card explains).
+        if (!_suspended) _shake.shake();
       }
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not reach ALT. Check your connection and try again.');
@@ -222,6 +228,7 @@ class _SignInSheetState extends State<_SignInSheet> {
         final id = _picked?.identifier ?? _identifier.text.trim();
         if (id.isEmpty || _password.text.isEmpty) {
           setState(() => _error = 'Enter your email or handle and your password.');
+          _shake.shake();
           return;
         }
         await _outcome(await widget.client.signIn(id, _password.text));
@@ -269,16 +276,19 @@ class _SignInSheetState extends State<_SignInSheet> {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: _Card(
-        child: AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: switch (_step) {
-            _Step.choose => _choose(),
-            _Step.password => _passwordStep(),
-            _Step.code => _codeStep(),
-          },
+      child: AltShake(
+        controller: _shake,
+        child: _Card(
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: switch (_step) {
+              _Step.choose => _choose(),
+              _Step.password => _passwordStep(),
+              _Step.code => _codeStep(),
+            },
+          ),
         ),
       ),
     );
