@@ -29,6 +29,18 @@ class AppTheme {
       errorContainer: Color.alphaBlend(Ds.rose.withValues(alpha: 0.18), Ds.bgRaised),
     );
     final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Ds.r4));
+    // The Skills design (Profile → Advanced → Design): tonal surfaces without hairlines on dark palettes, filled
+    // fields, 8 dp chips, and Material buttons that tighten their corners while pressed, like ALTER's own Btn.
+    final skills = Ds.isSkills;
+    final edge = skills && !light ? BorderSide.none : BorderSide(color: Ds.hairline);
+    final field = skills ? (light ? Ds.glassStrong : Color.alphaBlend(Ds.glass, Ds.bgRaised)) : Ds.glass;
+    final rest = skills ? BorderSide.none : BorderSide(color: Ds.hairline);
+    ButtonStyle morph(ButtonStyle base) => skills
+        ? ButtonStyle(
+            shape: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.pressed) ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : const StadiumBorder()),
+            animationDuration: const Duration(milliseconds: 160),
+          ).merge(base)
+        : base;
     return ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
@@ -66,10 +78,10 @@ class AppTheme {
         color: Ds.glass,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Ds.r3), side: BorderSide(color: Ds.hairline)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(skills ? 20 : Ds.r3), side: edge),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
+        style: morph(FilledButton.styleFrom(
           backgroundColor: Ds.iris,
           foregroundColor: Ds.onAccent,
           disabledBackgroundColor: Ds.glassStrong,
@@ -77,36 +89,36 @@ class AppTheme {
           textStyle: Ds.button,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
-        ),
+        )),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(backgroundColor: Ds.iris, foregroundColor: Ds.onAccent, elevation: 0, textStyle: Ds.button, shape: pill, padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15)),
+        style: morph(ElevatedButton.styleFrom(backgroundColor: Ds.iris, foregroundColor: Ds.onAccent, elevation: 0, textStyle: Ds.button, shape: pill, padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15))),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
+        style: morph(OutlinedButton.styleFrom(
           foregroundColor: Ds.text,
           backgroundColor: Ds.glass,
           side: BorderSide(color: Ds.hairlineStrong),
           textStyle: Ds.button,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        ),
+        )),
       ),
       textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: Ds.iris, textStyle: Ds.button.copyWith(fontSize: 14), shape: pill)),
       iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: Ds.text)),
       floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: Ds.iris, foregroundColor: Ds.onAccent, elevation: 0, shape: StadiumBorder()),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Ds.glass,
+        fillColor: field,
         hintStyle: Ds.body.copyWith(color: Ds.textTertiary),
         labelStyle: Ds.callout,
         floatingLabelStyle: Ds.caption.copyWith(color: Ds.iris),
         prefixIconColor: Ds.textTertiary,
         suffixIconColor: Ds.textTertiary,
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.r2), borderSide: BorderSide(color: Ds.hairline)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.r2), borderSide: BorderSide(color: Ds.hairline)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.r2), borderSide: BorderSide(color: Ds.iris, width: 1.4)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.r2), borderSide: rest),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.r2), borderSide: rest),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.r2), borderSide: BorderSide(color: Ds.iris, width: skills ? 2 : 1.4)),
         errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.r2), borderSide: BorderSide(color: Ds.rose)),
         focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(Ds.r2), borderSide: BorderSide(color: Ds.rose, width: 1.4)),
         errorStyle: Ds.caption.copyWith(color: Ds.rose),
@@ -115,9 +127,9 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: Ds.glass,
         selectedColor: Color.alphaBlend(Ds.iris.withValues(alpha: 0.22), Ds.bgRaised),
-        side: BorderSide(color: Ds.hairline),
+        side: skills ? BorderSide.none : BorderSide(color: Ds.hairline),
         labelStyle: Ds.caption.copyWith(color: Ds.text),
-        shape: const StadiumBorder(),
+        shape: skills ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)) : const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         checkmarkColor: Ds.iris,
       ),
@@ -146,14 +158,14 @@ class AppTheme {
         actionTextColor: light ? Ds.palette.signature.first : Ds.iris,
         elevation: 0,
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Ds.r2), side: BorderSide(color: Ds.hairline)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(skills ? 14 : Ds.r2), side: edge),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: Ds.sheet,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: Ds.title2,
         contentTextStyle: Ds.callout,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Ds.r3), side: BorderSide(color: Ds.hairline)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(skills ? 28 : Ds.r3), side: edge),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: Ds.sheet,

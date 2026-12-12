@@ -15,6 +15,8 @@ void main() async {
   await HiveSetup.init();
   // The theme chosen on this phone (Profile → Advanced → Theme), before the first frame.
   await AlterThemeController.load();
+  // The design chosen here (Profile → Advanced → Design): Original, Motion or Skills.
+  await AltDesignController.load();
   // Which ALT mark to show (Profile → Advanced): the logo pack's hexagon or the classic bars.
   await AltBrand.load();
   // Loads the person's AI whenever someone signs in (and forgets it on sign-out).
@@ -52,6 +54,7 @@ class _AlterAppState extends State<AlterApp> {
   @override
   void dispose() {
     AlterThemeController.current.removeListener(_retheme);
+    AltDesignController.current.removeListener(_retheme);
     super.dispose();
   }
 
@@ -59,6 +62,7 @@ class _AlterAppState extends State<AlterApp> {
   void initState() {
     super.initState();
     AlterThemeController.current.addListener(_retheme);
+    AltDesignController.current.addListener(_retheme);
     // Opened from ALTERA or ALTAR with "Open in ALTER": sign in as the same ALT account.
     altHandoff.listen(
       onSignedIn: (user) {

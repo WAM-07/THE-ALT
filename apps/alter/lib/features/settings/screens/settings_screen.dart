@@ -109,12 +109,24 @@ class SettingsScreen extends StatelessWidget {
       ]),
       const SectionLabel('Across ALT'),
       Group(children: [
-        ListRow(icon: Icons.forum_outlined, color: Ds.sky, title: 'Open ALTERA', subtitle: 'Signed in automatically', onTap: () => _open(context, AltPlatform.altera)),
+        // Not on this phone yet: ALTER downloads and installs it (owner, 2026-12-12).
+        FutureBuilder<bool>(
+          future: altAppInstalled(AltPlatform.altera),
+          builder: (context, installed) => ListRow(
+            icon: Icons.forum_outlined,
+            color: Ds.sky,
+            title: installed.data == false ? 'Get ALTERA' : 'Open ALTERA',
+            subtitle: installed.data == false ? 'Download it from ALT and install it' : 'Signed in automatically',
+            onTap: () => openOrGetAltApp(context, client: altAccount, handoff: altHandoff, app: AltPlatform.altera),
+          ),
+        ),
         ListRow(icon: Icons.storefront_outlined, color: Ds.amber, title: 'Open ALTAR', subtitle: 'Signed in automatically', onTap: () => _open(context, AltPlatform.altar)),
       ]),
       const SectionLabel('Advanced'),
       Group(children: [
-        ListRow(icon: Icons.palette_outlined, color: Ds.iris, title: 'Theme', subtitle: Ds.palette.name, onTap: () => showThemePicker(context)),
+        ListRow(icon: Icons.palette_outlined, color: Ds.iris, title: 'Theme', subtitle: '${Ds.palette.name} colours', onTap: () => showThemePicker(context)),
+        // Elements, not colours (owner, 2026-12-12): Original, Motion or Skills, so a newer design can be swapped back.
+        ListRow(icon: Icons.dashboard_customize_outlined, color: Ds.sky, title: 'Design', subtitle: Ds.design.label, onTap: () => showAltDesignPicker(context)),
         ValueListenableBuilder<bool>(
           valueListenable: AltBrand.classic,
           builder: (context, classic, _) => ListRow(

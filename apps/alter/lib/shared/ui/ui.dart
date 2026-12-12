@@ -23,11 +23,13 @@ class Backdrop extends StatefulWidget {
 }
 
 class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin {
-  late final AnimationController _t = AnimationController(vsync: this, duration: const Duration(seconds: 36));
+  // Made in initState, not lazily: the Skills canvas never reads it, and a controller first made in dispose() fails.
+  late final AnimationController _t;
 
   @override
   void initState() {
     super.initState();
+    _t = AnimationController(vsync: this, duration: const Duration(seconds: 36));
     if (widget.animate) _t.repeat();
   }
 
@@ -39,6 +41,8 @@ class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
+    // Skills: a still, plain canvas; colour comes from the surfaces and the AI's card, not drifting light.
+    if (Ds.isSkills) return ColoredBox(color: Ds.bg, child: widget.child);
     final k = widget.intensity;
     return ColoredBox(
       color: Ds.bg,
@@ -140,6 +144,7 @@ class Glass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Ds.isSkills) return _solid();
     final shape = BorderRadius.circular(radius);
     // Obsidian: white frost. Other dark themes: their own tinted glass. Light themes: paper and a shadow.
     final List<Color> fill = tint != null
@@ -161,18 +166,45 @@ class Glass extends StatelessWidget {
     if (onTap == null) return body;
     return Pressable(onTap: onTap!, child: Material(type: MaterialType.transparency, borderRadius: shape, child: body));
   }
+
+  /// Skills: a solid tonal surface one step above the canvas. Dark palettes need no border; light ones get a
+  /// hairline and a soft offset shadow. Corners stop at 20 so nested pieces can sit inside them.
+  Widget _solid() {
+    final shape = BorderRadius.circular(math.min(radius, 20));
+    final fill = tint != null
+        ? Color.alphaBlend(tint!.withValues(alpha: Ds.isLight ? 0.10 : 0.14), Ds.isLight ? Ds.glass : Ds.bgRaised)
+        : Ds.isLight
+            ? Ds.glass
+            : Color.alphaBlend(Ds.glass, Ds.bgRaised);
+    final body = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: shape,
+        color: fill,
+        border: border != null ? Border.all(color: border!) : (Ds.isLight ? Border.all(color: Ds.hairline) : null),
+        boxShadow: tint == null ? Ds.lift : null,
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+    if (onTap == null) return body;
+    return Pressable(onTap: onTap!, child: Material(type: MaterialType.transparency, borderRadius: shape, child: body));
+  }
 }
 
-/// Dips quickly when pressed and springs back when let go, with a light haptic tick (ALT's [AltPress]; owner,
-/// 2026-12-12).
+/// Dips quickly when pressed and comes back when let go, with a light haptic tick (ALT's [AltPress]; owner,
+/// 2026-12-12). How far and how it comes back follow the design: Original 97.5%, Motion 96% with a spring,
+/// Skills 97% with no overshoot.
 class Pressable extends StatelessWidget {
-  const Pressable({super.key, required this.child, required this.onTap, this.scale = 0.96});
+  const Pressable({super.key, required this.child, required this.onTap, this.scale});
   final Widget child;
   final VoidCallback? onTap;
-  final double scale;
+  final double? scale;
 
   @override
-  Widget build(BuildContext context) => AltPress(onTap: onTap, scale: scale, child: child);
+  Widget build(BuildContext context) => AltPress(
+        onTap: onTap,
+        scale: scale ?? switch (Ds.design) { AltDesign.original => 0.975, AltDesign.motion => 0.96, AltDesign.skills => 0.97 },
+        child: child,
+      );
 }
 
 // ---------------------------------------------------------------- buttons
@@ -193,6 +225,7 @@ class Btn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null && !loading;
+    if (Ds.isSkills) return _skills(enabled);
     final (Color fg, Color? bg, Gradient? gradient, Color? border) = switch (kind) {
       BtnKind.primary => (Ds.onFill, Ds.fill, null, null),
       BtnKind.secondary => (Ds.text, Ds.glassStrong, null, Ds.hairlineStrong),
@@ -228,6 +261,43 @@ class Btn extends StatelessWidget {
       ),
     );
   }
+
+  /// Skills: filled, tonal or text buttons in Material 3's way. A button is a pill at rest and tightens its corners
+  /// while held (Material 3 Expressive's shape change), so a press is felt in the shape as well as the size.
+  /// The AI's gradient stays for its big moments, without a glow under it.
+  Widget _skills(bool enabled) {
+    final (Color fg, Color? bg, Gradient? gradient) = switch (kind) {
+      BtnKind.primary => (Ds.onFill, Ds.fill, null),
+      BtnKind.secondary => (Ds.text, Color.alphaBlend(Ds.iris.withValues(alpha: Ds.isLight ? 0.12 : 0.16), Ds.isLight ? Ds.glass : Ds.bgRaised), null),
+      BtnKind.ghost => (Ds.iris, null, null),
+      BtnKind.aurora => (Ds.onAccent, null, Ds.aurora),
+      BtnKind.danger => (Ds.rose, Ds.rose.withValues(alpha: Ds.isLight ? 0.10 : 0.14), null),
+    };
+    final h = compact ? 40.0 : 52.0;
+    final content = Row(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+      if (loading)
+        SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: fg))
+      else ...[
+        if (icon != null) ...[Icon(icon, size: compact ? 17 : 19, color: fg), const SizedBox(width: 8)],
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: Ds.button.copyWith(color: fg, fontSize: compact ? 14 : 15))),
+      ],
+    ]);
+    return Opacity(
+      opacity: enabled || loading ? 1 : 0.4,
+      child: AltPress(
+        onTap: enabled ? onTap : null,
+        scale: 0.98,
+        builder: (context, pressed) => AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: AltMotion.crisp,
+          height: h,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 22),
+          decoration: BoxDecoration(color: bg, gradient: gradient, borderRadius: BorderRadius.circular(pressed ? (compact ? 10 : 14) : h / 2)),
+          child: content,
+        ),
+      ),
+    );
+  }
 }
 
 /// A round glass icon button (back, close, bell…).
@@ -247,7 +317,9 @@ class RoundIconButton extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Ds.glass, border: Border.all(color: Ds.hairline)),
+        decoration: Ds.isSkills
+            ? BoxDecoration(shape: BoxShape.circle, color: Ds.isLight ? Ds.glassStrong : Color.alphaBlend(Ds.glass, Ds.bgRaised))
+            : BoxDecoration(shape: BoxShape.circle, color: Ds.glass, border: Border.all(color: Ds.hairline)),
         child: Icon(icon, size: size * 0.45, color: Ds.text),
       ),
     );
@@ -274,7 +346,8 @@ class PageHeader extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (eyebrow != null) ...[Text(eyebrow!.toUpperCase(), style: Ds.overline), const SizedBox(height: 8)],
+            // Skills drops the label above the title (the design skills' first tell of a generated page).
+            if (eyebrow != null && !Ds.isSkills) ...[Text(eyebrow!.toUpperCase(), style: Ds.overline), const SizedBox(height: 8)],
             Text(title, style: large ? Ds.display : Ds.title1),
             if (subtitle != null) ...[const SizedBox(height: 6), Text(subtitle!, style: Ds.callout)],
           ]),
@@ -297,7 +370,12 @@ class SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.only(top: top, bottom: 12, left: 4, right: 4),
         child: Row(children: [
-          Expanded(child: Text(text.toUpperCase(), style: Ds.overline)),
+          // Skills: sentence case, no tracking, a quiet heading rather than a tracked-out caps label.
+          Expanded(
+            child: Ds.isSkills
+                ? Text(text, style: Ds.headline.copyWith(fontSize: 14.5, color: Ds.textSecondary))
+                : Text(text.toUpperCase(), style: Ds.overline),
+          ),
           if (action != null) Pressable(onTap: onAction, child: Text(action!, style: Ds.caption.copyWith(color: Ds.iris, fontWeight: FontWeight.w600))),
         ]),
       );
@@ -315,7 +393,9 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(99), border: Border.all(color: color.withValues(alpha: 0.28))),
+        decoration: Ds.isSkills
+            ? BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8))
+            : BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(99), border: Border.all(color: color.withValues(alpha: 0.28))),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (dot) ...[Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)), const SizedBox(width: 6)],
           if (icon != null) ...[Icon(icon, size: 13, color: color), const SizedBox(width: 5)],
@@ -330,12 +410,15 @@ class AuroraText extends StatelessWidget {
   final String text;
   final TextStyle style;
 
+  // Skills: no gradient text (the design skills refuse it); the accent and the weight carry it.
   @override
-  Widget build(BuildContext context) => ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback: (r) => Ds.aurora.createShader(r),
-        child: Text(text, style: style.copyWith(color: Colors.white)),
-      );
+  Widget build(BuildContext context) => Ds.isSkills
+      ? Text(text, style: style.copyWith(color: Ds.iris))
+      : ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (r) => Ds.aurora.createShader(r),
+          child: Text(text, style: style.copyWith(color: Colors.white)),
+        );
 }
 
 // ---------------------------------------------------------------- rows and groups
@@ -352,7 +435,9 @@ class IconBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(size * 0.32), border: Border.all(color: color.withValues(alpha: 0.22))),
+        decoration: Ds.isSkills
+            ? BoxDecoration(color: color.withValues(alpha: Ds.isLight ? 0.12 : 0.16), borderRadius: BorderRadius.circular(size * 0.3))
+            : BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(size * 0.32), border: Border.all(color: color.withValues(alpha: 0.22))),
         child: Icon(icon, size: size * 0.5, color: color),
       );
 }
@@ -372,7 +457,7 @@ class ListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: Ds.isSkills ? 15 : 14),
       child: Row(children: [
         if (icon != null) ...[IconBadge(icon!, color: danger ? Ds.rose : color, size: 36), const SizedBox(width: 14)],
         Expanded(
@@ -518,7 +603,9 @@ class AiIdentityCard extends StatelessWidget {
         ]),
       ),
     );
-    return onTap == null ? card : Pressable(onTap: onTap, scale: 0.985, child: card);
+    // Skills: the card tilts toward a finger resting on it (the design's one bold move, from the 3D samples).
+    final shown = Ds.isSkills ? _Tilt(radius: Ds.r3 + 4, child: card) : card;
+    return onTap == null ? shown : Pressable(onTap: onTap, scale: 0.985, child: shown);
   }
 
   static Widget _field(String k, String v, Color ink) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -526,6 +613,81 @@ class AiIdentityCard extends StatelessWidget {
         const SizedBox(height: 3),
         Text(v, style: Ds.headline.copyWith(color: ink, fontFeatures: const [FontFeature.tabularFigures()])),
       ]);
+}
+
+/// Tilts its child up to 8° toward where a finger rests on it, with a soft light under the finger, and settles back
+/// when the finger lifts. It listens without taking part in gestures, so taps and scrolling work as before; it stays
+/// flat when the phone asks for less motion.
+class _Tilt extends StatefulWidget {
+  const _Tilt({required this.child, required this.radius});
+  final Widget child;
+  final double radius;
+
+  @override
+  State<_Tilt> createState() => _TiltState();
+}
+
+class _TiltState extends State<_Tilt> {
+  static const _centre = Offset(0.5, 0.5);
+  static const _most = 0.14; // radians, about 8°
+  Offset? _at;
+
+  void _point(Offset local) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return;
+    setState(() => _at = Offset((local.dx / box.size.width).clamp(0.0, 1.0), (local.dy / box.size.height).clamp(0.0, 1.0)));
+  }
+
+  void _let() => setState(() => _at = null);
+
+  @override
+  Widget build(BuildContext context) {
+    if (AltMotion.still(context)) return widget.child;
+    final held = _at != null;
+    return Listener(
+      onPointerDown: (e) => _point(e.localPosition),
+      onPointerMove: (e) => _point(e.localPosition),
+      onPointerUp: (_) => _let(),
+      onPointerCancel: (_) => _let(),
+      child: TweenAnimationBuilder<Offset>(
+        tween: Tween(end: _at ?? _centre),
+        // Follows the finger closely; settles back more slowly, with no overshoot.
+        duration: Duration(milliseconds: held ? 90 : 520),
+        curve: AltMotion.crisp,
+        child: widget.child,
+        builder: (context, at, child) {
+          final dx = at.dx - 0.5, dy = at.dy - 0.5;
+          final lean = (Offset(dx, dy).distance * 2).clamp(0.0, 1.0);
+          return Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.0012)
+              ..rotateX(-dy * 2 * _most)
+              ..rotateY(dx * 2 * _most),
+            child: Stack(children: [
+              child!,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(widget.radius),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: Alignment(dx * 2, dy * 2),
+                          radius: 0.9,
+                          colors: [Colors.white.withValues(alpha: 0.16 * lean), Colors.white.withValues(alpha: 0)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          );
+        },
+      ),
+    );
+  }
 }
 
 // ---------------------------------------------------------------- states
@@ -544,8 +706,12 @@ class EmptyState extends StatelessWidget {
           Container(
             width: 68,
             height: 68,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: Ds.glass, border: Border.all(color: Ds.hairline)),
-            child: ShaderMask(blendMode: BlendMode.srcIn, shaderCallback: (r) => Ds.aurora.createShader(r), child: Icon(icon, size: 30, color: Colors.white)),
+            decoration: Ds.isSkills
+                ? BoxDecoration(shape: BoxShape.circle, color: Ds.iris.withValues(alpha: Ds.isLight ? 0.10 : 0.14))
+                : BoxDecoration(shape: BoxShape.circle, color: Ds.glass, border: Border.all(color: Ds.hairline)),
+            child: Ds.isSkills
+                ? Icon(icon, size: 30, color: Ds.iris)
+                : ShaderMask(blendMode: BlendMode.srcIn, shaderCallback: (r) => Ds.aurora.createShader(r), child: Icon(icon, size: 30, color: Colors.white)),
           ),
           const SizedBox(height: 18),
           Text(title, textAlign: TextAlign.center, style: Ds.title2.copyWith(fontSize: 18)),

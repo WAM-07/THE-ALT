@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:alt_account/alt_account.dart' show AltDesign, AltDesignController;
 import 'package:flutter/material.dart';
 
 import 'palettes.dart';
@@ -45,6 +46,14 @@ class Ds {
   /// True for ALTER's first design, drawn exactly as it was.
   static bool get isObsidian => palette.id == 'obsidian';
 
+  /// How the elements look and move (Profile → Advanced → Design; owner, 2026-12-12): Original, Motion or Skills.
+  /// Colours stay with the palette.
+  static AltDesign get design => AltDesignController.design;
+
+  /// The third design, made with the design skills: solid tonal surfaces, sentence-case labels, no labels above
+  /// titles, buttons that tighten their corners when pressed, and the AI's card that tilts under a finger.
+  static bool get isSkills => design == AltDesign.skills;
+
   /// The AI's colours: used for identity, verification and "the AI is speaking" moments only.
   static LinearGradient get aurora => LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: palette.signature);
 
@@ -86,8 +95,9 @@ class Ds {
       );
   static FontWeight _w(double w) => FontWeight.values[((w / 100).round() - 1).clamp(0, 8)];
 
-  static TextStyle get display => _display(34, tracking: -0.5, height: 1.1);
-  static TextStyle get title1 => _display(26, tracking: -0.6, height: 1.12);
+  // Skills: a tighter, larger display step so a page's title leads (tracking stays above -0.04 em).
+  static TextStyle get display => isSkills ? _display(34, tracking: -1.1, height: 1.06) : _display(34, tracking: -0.5, height: 1.1);
+  static TextStyle get title1 => isSkills ? _display(27, tracking: -0.8, height: 1.1) : _display(26, tracking: -0.6, height: 1.12);
   static TextStyle get title2 => _display(20, tracking: -0.3, height: 1.2);
   static TextStyle get headline => _inter(16.5, 600, tracking: -0.2, height: 1.3);
   static TextStyle get body => _inter(15, 400, height: 1.5);
