@@ -168,7 +168,23 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   top right shows every app's. Same design in ALTER, ALTERA and ALTAR; Core's routes take `?platform=`.
 - **Download pages** `/get/alter` and `/get/altera` on ALTAR web: what each app does, a QR code to the APK (new public
   routes `/core/apps/:app/latest` and `/download`), checked by decoding the QR code from a screenshot.
-- Tests: backend 303, Flutter 56 (`alt_account` 43, ALTER 9, ALTERA 4). Not committed or pushed (owner's rule).
+- Tests: backend 303, Flutter 56 (`alt_account` 43, ALTER 9, ALTERA 4). Published the same day (the owner lifted the
+  evaluation's no-publish rule): beta deployed, APKs build 497375.
+
+### 2026-12-12, second batch (owner's request)
+
+- **Sign-in alerts only for new devices:** each app install keeps a random device id (browsers: an httpOnly cookie);
+  Core keeps only its SHA-256 on the session and alerts only when a device has not used the account before, or its
+  last session was ended by a revocation rather than a sign-out. Migration 0025.
+- **Hold a message** for a menu that grows out of it (Copy, Report, reactions at the bottom), like Instagram's chats,
+  in ALTER and ALTERA. ALT Chat gained reactions (migration 0026) and "typing". ALTERA's reaction route now refuses
+  people outside the conversation, a hole found while doing this.
+- **Motion** shared by the Flutter apps (`alt_account` `motion.dart`): ease-out, a press that dips and springs back,
+  staggered lists, a shake for a wrong password or code, typing dots, and fireworks for real accomplishments (an AI
+  verified, training finished; on ALTAR a purchase, rental, subscription or payout). ALTAR's review stars animate.
+- **3D and redesign samples** on a design canvas for the owner to choose from; the chosen look will become a new
+  theme, with the current ones kept.
+- Tests: backend 305 (Core 211), Flutter 62 (`alt_account` 49, ALTER 9, ALTERA 4).
 
 ## Test totals
 
@@ -185,3 +201,5 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-12-05 | 256 | 45 | 11 + 8 (ML) | 320 |
 | 2026-12-06 | 262 | 49 | 12 + 8 (ML) | 331 |
 | 2026-12-06 (later) | 266 | 49 | 14 + 8 (ML) | 337 |
+| 2026-12-12 | 303 | 56 | 14 + 8 (ML, not rerun) | 381 |
+| 2026-12-12 (second batch) | 305 | 62 | 14 + 8 (ML, not rerun) | 389 |
