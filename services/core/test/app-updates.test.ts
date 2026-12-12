@@ -43,6 +43,37 @@ describe('in-app updates', () => {
     expect(dl.rawPayload.equals(apk)).toBe(true);
   });
 
+  it('resumes a paused download from where it stopped (Range)', async () => {
+    const u = await signUp(t);
+    const apk = Buffer.from('0123456789abcdefghijklmnopqrstuvwxyz');
+    publish('alter', apk, 487001);
+    const part = await t.app.inject({ method: 'GET', url: '/apps/alter/release/apk', headers: { ...auth(u.accessToken), range: 'bytes=10-' } });
+    expect(part.statusCode).toBe(206);
+    expect(part.headers['content-range']).toBe(`bytes 10-${apk.length - 1}/${apk.length}`);
+    expect(Number(part.headers['content-length'])).toBe(apk.length - 10);
+    expect(part.rawPayload.equals(apk.subarray(10))).toBe(true);
+    const middle = await t.app.inject({ method: 'GET', url: '/apps/alter/release/apk', headers: { ...auth(u.accessToken), range: 'bytes=2-4' } });
+    expect(middle.rawPayload.toString()).toBe('234');
+    const past = await t.app.inject({ method: 'GET', url: '/apps/alter/release/apk', headers: { ...auth(u.accessToken), range: `bytes=${apk.length}-` } });
+    expect(past.statusCode).toBe(416);
+    expect(past.headers['content-range']).toBe(`bytes */${apk.length}`);
+  });
+
+  it('download pages: the newest build and its APK for anyone, so a QR code can download it', async () => {
+    const apk = Buffer.from('PK\u0003\u0004 the page download');
+    const sha256 = publish('altera', apk, 487002);
+    const latest = await t.app.inject({ method: 'GET', url: '/apps/altera/latest' });
+    expect(latest.statusCode).toBe(200);
+    expect(latest.json().release).toEqual({ app: 'altera', build: 487002, version: '1.0.0', size: apk.length, publishedAt: '2026-12-05T12:00:00Z', sha256 });
+    const dl = await t.app.inject({ method: 'GET', url: '/apps/altera/download' });
+    expect(dl.statusCode).toBe(200);
+    expect(dl.headers['content-disposition']).toBe('attachment; filename="ALTERA-487002.apk"');
+    expect(dl.rawPayload.equals(apk)).toBe(true);
+    expect((await t.app.inject({ method: 'GET', url: '/apps/command/download' })).statusCode).toBe(400);
+    rmSync(path.join(dir, 'altera'), { recursive: true, force: true });
+    expect((await t.app.inject({ method: 'GET', url: '/apps/altera/latest' })).json().release).toBeNull();
+  });
+
   it('needs an ALT account, knows only the ALT apps, and never offers a release without its APK', async () => {
     publish('alter', Buffer.from('apk'), 2);
     expect((await t.app.inject({ method: 'GET', url: '/apps/alter/release' })).statusCode).toBe(401);
