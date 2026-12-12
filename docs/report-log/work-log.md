@@ -198,6 +198,12 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **Security review of the design skills** before installing them: no prompt injection; an automatic launcher that
   downloads a binary, and its hooks, were left out; no installer scripts were run.
 - Tests: backend 305 (unchanged), Flutter 73 (`alt_account` 58, ALTER 11, ALTERA 4).
+### 2026-12-12, fourth batch: ALTAR's designs
+
+- ALTAR gained the same choice as the apps: **Original**, **Motion** and **Skills** (default) in Settings → Advanced →
+  Appearance lab, above the colour themes. Skills restyles the whole site through CSS on shared class hooks:
+  condensed headings, a tighter shape scale, no decorative blobs or idle motion, sentence-case labels, and token
+  cards with a foil sheen that follows the cursor. Every page keeps its features in all three designs.
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
