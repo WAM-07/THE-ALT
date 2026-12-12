@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import ThemePicker from "../../../components/ThemePicker";
+import DesignPicker from "../../../components/DesignPicker";
 import { AltMark, BrandLogo, setClassicMark, useClassicMark } from "../../../components/BrandLogo";
 
 // Not linked from the main screens on purpose: reached from Settings → Advanced.
@@ -13,7 +14,15 @@ export default function AppearanceLab() {
       </Link>
       <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight">Appearance lab</h1>
       <p className="mt-2 text-ink-2">Switch ALTAR&apos;s look, then browse to compare. Saved in this browser only.</p>
-      <div className="mt-8">
+      {/* Owner, 2026-12-12: the theme is colours, the design is elements; every design stays so one can go back. */}
+      <h2 className="mt-10 font-display text-xl font-bold">Design</h2>
+      <p className="mt-1 text-sm text-ink-2">How buttons, cards, type and motion look and move. Every earlier design stays here.</p>
+      <div className="mt-4">
+        <DesignPicker />
+      </div>
+      <h2 className="mt-12 font-display text-xl font-bold">Theme</h2>
+      <p className="mt-1 text-sm text-ink-2">The colours, in whichever design you use.</p>
+      <div className="mt-4">
         <ThemePicker />
       </div>
       <h2 className="mt-12 font-display text-xl font-bold">ALT mark</h2>

@@ -111,7 +111,7 @@ export default function WalletPage() {
     <div className="mx-auto max-w-[1100px] px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold text-accent-text">Wallet</p>
+          <p className="ui-eyebrow text-sm font-semibold text-accent-text">Wallet</p>
           <h1 className="font-display text-4xl font-extrabold tracking-tight">Your ALT wallet</h1>
         </div>
         <Chip className="py-1">

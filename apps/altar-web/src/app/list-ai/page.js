@@ -70,7 +70,7 @@ function ListAI() {
 
   return (
     <div className="mx-auto max-w-[1100px] px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
-      <p className="text-sm font-semibold text-accent-text">Sell on ALTAR</p>
+      <p className="ui-eyebrow text-sm font-semibold text-accent-text">Sell on ALTAR</p>
       <h1 className="font-display text-4xl font-extrabold tracking-tight">List your AI</h1>
       <p className="mt-2 max-w-2xl text-ink-2">Choose how people can hold it. Sale and rent prices are written to the blockchain by your ALT wallet; ALT pays the network fee.</p>
 

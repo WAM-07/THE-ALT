@@ -85,7 +85,7 @@ export default function Header() {
   );
 
   return (
-    <header className={`sticky top-0 z-40 border-b backdrop-blur-xl transition-[background-color,box-shadow,border-color] duration-300 ${scrolled ? "border-line bg-canvas/90 shadow-[0_6px_24px_-12px_rgb(0_0_0/0.25)]" : "border-transparent bg-canvas/60"}`}>
+    <header className={`ui-header sticky top-0 z-40 border-b backdrop-blur-xl transition-[background-color,box-shadow,border-color] duration-300 ${scrolled ? "border-line bg-canvas/90 shadow-[0_6px_24px_-12px_rgb(0_0_0/0.25)]" : "border-transparent bg-canvas/60"}`}>
       <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-3 px-4 sm:gap-5 sm:px-6">
         <Logo />
         <nav className="hidden items-center lg:flex">

@@ -77,7 +77,7 @@ export default function CreatorPanelPage() {
     <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-8 sm:px-6 sm:pt-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold text-accent-text">Creator Control Panel</p>
+          <p className="ui-eyebrow text-sm font-semibold text-accent-text">Creator Control Panel</p>
           <h1 className="font-display text-4xl font-extrabold tracking-tight">Your AIs at a glance</h1>
           <p className="mt-2 max-w-2xl text-ink-2">Earnings come from the marketplace contract&apos;s own records; health and reports from ALT; activity from ALTERA.</p>
         </div>

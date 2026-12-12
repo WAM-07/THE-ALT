@@ -6,6 +6,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+// The design chosen in the Appearance lab (DesignContext). Original is ALTAR before the motion of 12 Dec: no pops,
+// shakes or fireworks. Skills keeps them, shorter and without overshoot.
+const design = () => (typeof document === "undefined" ? "skills" : document.documentElement.dataset.design || "skills");
+const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+
 /** Calls `onShow` once, the first time the element scrolls into view. */
 function useInView(onShow, rootMargin = "0px 0px -8% 0px") {
   const ref = useRef(null);
@@ -119,13 +124,21 @@ export function useParallax() {
 
 /** Pops an element: it shrinks, overshoots and settles (a star chosen, a reaction landing). */
 export function popIn(el, delay = 0) {
-  if (!el?.animate || reducedMotion()) return;
+  if (!el?.animate || reducedMotion() || design() === "original") return;
+  if (design() === "skills") {
+    el.animate([{ scale: "0.7" }, { scale: "1" }], { duration: 240, delay, easing: EASE_OUT, fill: "backwards" });
+    return;
+  }
   el.animate([{ scale: "0.5" }, { scale: "1.3", offset: 0.55 }, { scale: "1" }], { duration: 450, delay, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" });
 }
 
 /** Shakes an element side to side (a wrong password or code). */
 export function shake(el) {
-  if (!el?.animate || reducedMotion()) return;
+  if (!el?.animate || reducedMotion() || design() === "original") return;
+  if (design() === "skills") {
+    el.animate([{ translate: "0" }, { translate: "-6px" }, { translate: "5px" }, { translate: "-3px" }, { translate: "0" }], { duration: 320, easing: EASE_OUT });
+    return;
+  }
   el.animate(
     [{ translate: "0" }, { translate: "-10px" }, { translate: "9px" }, { translate: "-6px" }, { translate: "4px" }, { translate: "-2px" }, { translate: "0" }],
     { duration: 460, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
@@ -138,7 +151,8 @@ export function shake(el) {
  * <Celebrations /> in the layout shows it, closes itself after a few seconds, or on a click or Escape.
  */
 export function celebrate(detail) {
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("altar:celebrate", { detail }));
+  // Original had no celebrations: the page's own message says it.
+  if (typeof window !== "undefined" && design() !== "original") window.dispatchEvent(new CustomEvent("altar:celebrate", { detail }));
 }
 
 export function Celebrations() {

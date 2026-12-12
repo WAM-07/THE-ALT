@@ -6,7 +6,7 @@ import { initials } from "../lib/format";
 // and their pieces from here, so every page looks like the same product.
 
 export const btn = {
-  base: "press inline-flex items-center justify-center gap-2 rounded-full font-semibold disabled:opacity-50 disabled:pointer-events-none",
+  base: "ui-btn press inline-flex items-center justify-center gap-2 rounded-full font-semibold disabled:opacity-50 disabled:pointer-events-none",
   size: { sm: "h-9 px-4 text-sm", md: "h-11 px-5 text-[15px]", lg: "h-13 px-7 text-base" },
   kind: {
     pop: "bg-pop text-pop-ink hover:opacity-90",
@@ -42,7 +42,7 @@ export function Chip({ children, tone = "plain", className = "" }) {
     warn: "bg-amber-500/15 text-amber-700 in-data-[theme=night]:text-amber-300",
     soon: "border border-dashed border-line text-ink-3",
   };
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]} ${className}`}>{children}</span>;
+  return <span className={`ui-chip inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]} ${className}`}>{children}</span>;
 }
 
 /** The green tick shown next to an AI that holds an AI Identity Token. */
@@ -75,8 +75,8 @@ export function SectionHead({ eyebrow, title, action, className = "" }) {
   return (
     <div className={`mb-6 flex flex-wrap items-end justify-between gap-3 ${className}`}>
       <div>
-        {eyebrow && <p className="mb-1 text-sm font-semibold text-accent-text">{eyebrow}</p>}
-        <h2 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{title}</h2>
+        {eyebrow && <p className="ui-eyebrow mb-1 text-sm font-semibold text-accent-text">{eyebrow}</p>}
+        <h2 className="ui-title font-display text-2xl font-bold tracking-tight sm:text-3xl">{title}</h2>
       </div>
       {action}
     </div>
@@ -85,7 +85,7 @@ export function SectionHead({ eyebrow, title, action, className = "" }) {
 
 export function Card({ className = "", children, ...rest }) {
   return (
-    <div className={`rounded-3xl border border-line bg-surface ${className}`} {...rest}>
+    <div className={`ui-card rounded-3xl border border-line bg-surface ${className}`} {...rest}>
       {children}
     </div>
   );
@@ -100,7 +100,7 @@ export function Shape({ variant = 0, className = "" }) {
     "M14 24c0-11 9-18 20-18h32c11 0 20 7 20 18v52c0 11-9 18-20 18H34c-11 0-20-7-20-18z",
   ];
   return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+    <svg viewBox="0 0 100 100" className={`ui-decor ${className}`} aria-hidden="true">
       <path d={paths[variant % paths.length]} fill="currentColor" fillRule="evenodd" />
     </svg>
   );

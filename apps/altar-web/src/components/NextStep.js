@@ -13,7 +13,7 @@ export default function NextStep({ eyebrow, title, intro, children }) {
           <Link href="/" className="text-sm font-semibold text-ink-3 hover:text-ink">
             ← Marketplace
           </Link>
-          {eyebrow && <p className="mt-6 text-sm font-semibold text-accent-text">{eyebrow}</p>}
+          {eyebrow && <p className="ui-eyebrow mt-6 text-sm font-semibold text-accent-text">{eyebrow}</p>}
           <h1 className="mt-1 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">{title}</h1>
           {intro && <p className="mt-4 max-w-xl text-lg text-ink-2">{intro}</p>}
         </div>

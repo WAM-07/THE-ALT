@@ -7,7 +7,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import AICard from "../components/AICard";
 import AitArt from "../components/AitArt";
 import { Avatar, Button, Chip, Empty, SectionHead, Shape, VerifiedTick } from "../components/ui";
-import { CountUp, Reveal, useParallax } from "../components/motion";
+import { CountUp, Reveal, useParallax, useTilt } from "../components/motion";
 import { mediaUrl, publicApi } from "../lib/alt";
 import { networkName, timeAgo } from "../lib/format";
 import { PageLoader } from "../components/BrandLogo";
@@ -236,7 +236,7 @@ function Hero({ models, count, creators, network }) {
             </span>
             Every AI here holds an AI Identity Token
           </Chip>
-          <h1 className="font-display text-[42px] font-extrabold leading-[0.98] tracking-tight min-[400px]:text-5xl sm:text-6xl lg:text-[76px]">
+          <h1 className="ui-hero-title font-display text-[42px] font-extrabold leading-[0.98] tracking-tight min-[400px]:text-5xl sm:text-6xl lg:text-[76px]">
             <span className="inline-block animate-rise" style={rise(60)}>
               Personal AIs,
             </span>
@@ -255,7 +255,7 @@ function Hero({ models, count, creators, network }) {
           <div className="mt-8 flex animate-rise flex-wrap gap-3" style={rise(420)}>
             <Button href="#explore" size="lg" className="group/cta">
               Explore AIs
-              <span className="transition-transform duration-300 group-hover/cta:translate-x-1" aria-hidden="true">
+              <span className="ui-arrow transition-transform duration-300 group-hover/cta:translate-x-1" aria-hidden="true">
                 →
               </span>
             </Button>
@@ -263,7 +263,7 @@ function Hero({ models, count, creators, network }) {
               Sell your AI
             </Button>
           </div>
-          <dl className="mt-10 grid max-w-md animate-rise grid-cols-3 gap-4" style={rise(500)}>
+          <dl className="ui-stats mt-10 grid max-w-md animate-rise grid-cols-3 gap-4" style={rise(500)}>
             <Stat value={count} label={count === 1 ? "Verified AI" : "Verified AIs"} />
             <Stat value={creators} label={creators === 1 ? "Creator" : "Creators"} />
             <Stat value="≤10%" label="Creator royalty" />
@@ -354,10 +354,13 @@ function Ticker({ models }) {
 }
 
 function TokenCard({ seed, title, subtitle, avatar, verified, className = "" }) {
+  // The Skills design tilts the hero's tokens under the cursor with a foil sheen (globals.css, "skills-tilt").
+  const tilt = useTilt(9);
   return (
-    <div className={`rounded-[28px] border border-line bg-surface p-2.5 shadow-card ${className}`}>
+    <div {...tilt} className={`skills-tilt rounded-[28px] border border-line bg-surface p-2.5 shadow-card ${className}`}>
       <div className="relative aspect-[4/5] overflow-hidden rounded-[20px]">
         <AitArt seed={seed} motion="always" />
+        <span className="tilt-shine skills-only absolute inset-0 z-10" />
         {avatar !== undefined && <Avatar src={avatar} name={title} size={52} className="absolute bottom-3 left-3 ring-[3px] ring-white/80" />}
       </div>
       <div className="px-1.5 pb-1 pt-3">
@@ -388,7 +391,7 @@ function NewlyMinted({ models }) {
         title="Newly minted"
         action={
           <Link href="#explore" className="text-sm font-semibold text-ink-2 hover:text-ink">
-            See all →
+            See all <span className="ui-arrow" aria-hidden="true">→</span>
           </Link>
         }
       />
@@ -464,7 +467,7 @@ function WaysToHold({ dark }) {
     <section data-theme={dark ? "night" : undefined} className={`my-12 bg-canvas text-ink ${dark ? "" : "border-y border-line"}`}>
       <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 lg:py-20">
         <div className="mb-10 max-w-2xl">
-          <p className="mb-1 text-sm font-semibold text-accent-text">How ALTAR works</p>
+          <p className="ui-eyebrow mb-1 text-sm font-semibold text-accent-text">How ALTAR works</p>
           <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Three ways to hold an AI</h2>
           <p className="mt-3 text-ink-2">An AI never leaves ALT as a file. Rights follow its token, so what you buy is enforced on-chain, not by trust.</p>
         </div>

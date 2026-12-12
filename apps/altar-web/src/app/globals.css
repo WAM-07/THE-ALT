@@ -578,3 +578,181 @@ input::-ms-clear {
   .brand-anim .wave { animation: none; }
   .brand-anim .ping { animation: none; opacity: 0; }
 }
+
+/* ---------------------------------------------------------------- designs
+ * html[data-design] holds the design (Settings → Advanced → Appearance lab; owner, 2026-12-12): how elements look and
+ * move, separate from the theme's colours, so every design works in every theme. "original" is ALTAR before the
+ * motion of 12 Dec, "motion" is that batch (the rules above, unchanged), "skills" (the default) the third design,
+ * made with the design skills (frontend-design, Impeccable's craft floor, Emil Kowalski's motion rules, the anti-slop
+ * checks). The class hooks (ui-btn, ui-chip, ui-card, ui-title, ui-eyebrow, ui-decor, ui-arrow, ui-header) come from
+ * components/ui.js and Header.js. Plain CSS outside Tailwind's layers, so it wins over utilities without !important.
+ */
+
+/* Original: the press as it was, a small dip with the same quick ease both ways. */
+[data-design="original"] .press {
+  transition-property: color, background-color, border-color, opacity, box-shadow, filter, scale, transform;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+[data-design="original"] .press:active {
+  scale: 0.98;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Skills ---------------------------------------------------------------- */
+[data-design="skills"] {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Type: the same Bricolage, at its condensed width and set tighter, so headings read as a catalogue's, not a poster's. */
+[data-design="skills"] .font-display {
+  font-variation-settings: "wdth" 86;
+  letter-spacing: -0.012em;
+}
+[data-design="skills"] h1.font-display,
+[data-design="skills"] h2.font-display {
+  font-variation-settings: "wdth" 76;
+  letter-spacing: -0.02em;
+}
+[data-design="skills"] .ui-title {
+  font-size: clamp(1.75rem, 1.15rem + 1.6vw, 2.6rem);
+  line-height: 1.02;
+}
+/* No small label above a heading, and no arrows tacked onto links (two tells of a generated page). */
+[data-design="skills"] .ui-eyebrow,
+[data-design="skills"] .ui-arrow {
+  display: none;
+}
+
+/* Shape: one tighter scale, nested corners kept concentric. */
+[data-design="skills"] .rounded-3xl {
+  border-radius: 18px;
+}
+[data-design="skills"] .rounded-\[32px\],
+[data-design="skills"] .rounded-\[36px\] {
+  border-radius: 24px;
+}
+[data-design="skills"] .rounded-\[20px\],
+[data-design="skills"] .rounded-\[18px\],
+[data-design="skills"] .rounded-2xl {
+  border-radius: 12px;
+}
+[data-design="skills"] .ui-chip {
+  border-radius: 6px;
+}
+
+/* Depth: an offset, soft shadow instead of a wide glow. */
+[data-design="skills"] .shadow-card,
+[data-design="skills"] .hover\:shadow-card:hover {
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 0.04),
+    0 12px 28px -14px rgb(0 0 0 / 0.3);
+}
+
+/* The header sits on the canvas with a hairline: no frosted glass. */
+[data-design="skills"] .ui-header {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--canvas);
+  border-bottom-color: var(--line);
+  box-shadow: none;
+}
+
+/* Quiet: no decorative blobs and no idle motion. Token art moves only under the cursor. */
+[data-design="skills"] .ui-decor {
+  display: none;
+}
+[data-design="skills"] .animate-float,
+[data-design="skills"] .animate-morph,
+[data-design="skills"] .animate-spin-slow,
+[data-design="skills"] .animate-ping {
+  animation: none;
+}
+[data-design="skills"] .ait-shape {
+  animation-play-state: paused;
+}
+[data-design="skills"] .group:hover .ait-shape {
+  animation-play-state: running;
+}
+
+/* Motion: short ease-out, no overshoot. A button dips and tightens its corners while held. */
+[data-design="skills"] .press {
+  transition-property: color, background-color, border-color, opacity, filter, scale, border-radius;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out);
+}
+[data-design="skills"] .press:active {
+  scale: 0.97;
+  transition-duration: 110ms;
+  transition-timing-function: var(--ease-out);
+}
+[data-design="skills"] .ui-btn {
+  border-radius: 26px;
+}
+[data-design="skills"] .ui-btn:active {
+  border-radius: 10px;
+}
+[data-design="skills"] .reveal {
+  transform: translateY(12px);
+  transition:
+    opacity 0.4s var(--ease-out),
+    transform 0.45s var(--ease-out);
+}
+[data-design="skills"] .reveal[data-shown] {
+  transform: none;
+}
+
+/* The one bold move: token cards catch the light like foil, following the cursor across them. */
+[data-design="skills"] .tilt {
+  transition: transform 0.5s var(--ease-out);
+}
+[data-design="skills"] .tilt-shine {
+  background:
+    radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.34), transparent 40%),
+    conic-gradient(from 200deg at var(--mx, 50%) var(--my, 50%), var(--b1), var(--b3), var(--b2), var(--b4), var(--b1));
+  mix-blend-mode: soft-light;
+}
+[data-design="skills"] .tilt[data-tilting] .tilt-shine {
+  opacity: 0.85;
+}
+
+/* Skills: the hero's headline carries the page; its figures sit on hairlines in even digits. */
+[data-design="skills"] .ui-hero-title {
+  font-size: clamp(3.1rem, 1.2rem + 6vw, 7rem);
+  line-height: 0.9;
+}
+[data-design="skills"] .ui-stats > div {
+  border-left: 1px solid var(--line);
+  padding-left: 1rem;
+}
+[data-design="skills"] .ui-stats dd {
+  font-variant-numeric: tabular-nums;
+}
+/* Labels in sentence case: no tracked-out capitals. */
+[data-design="skills"] .uppercase {
+  text-transform: none;
+  letter-spacing: normal;
+}
+/* The hero's tokens lean toward the cursor and catch the foil (Skills only; the hook is harmless elsewhere). */
+.skills-only {
+  display: none;
+}
+[data-design="skills"] .skills-only {
+  display: block;
+}
+[data-design="skills"] .skills-tilt {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.5s var(--ease-out);
+}
+[data-design="skills"] .skills-tilt[data-tilting] {
+  transition-duration: 0.08s;
+}
+[data-design="skills"] .skills-tilt[data-tilting] .tilt-shine {
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-design="skills"] .skills-tilt {
+    transform: none;
+  }
+}

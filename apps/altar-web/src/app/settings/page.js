@@ -124,7 +124,7 @@ export default function Settings() {
             <Link href="/settings/appearance" className="flex items-center justify-between rounded-2xl px-1 py-2 hover:text-accent-text">
               <span>
                 <span className="block font-semibold">Appearance lab</span>
-                <span className="text-sm text-ink-3">Try ALTAR&apos;s other looks.</span>
+                <span className="text-sm text-ink-3">Theme (colours) and design (how things look and move).</span>
               </span>
               <span aria-hidden="true">→</span>
             </Link>
