@@ -40,12 +40,30 @@ const COOKIE_PATH = '/core/auth';
 const loginLimit = { rateLimit: { max: 10, timeWindow: '1 minute' } };
 const strictLimit = { rateLimit: { max: 5, timeWindow: '1 minute' } };
 
-const deviceOf = (req: FastifyRequest, platform: PlatformT, deviceName?: string) => ({
-  platform,
-  deviceName,
-  userAgent: req.headers['user-agent'],
-  ip: req.ip,
-});
+// A device's own random id, so ALT can tell a device new to the account (sessions.ts alerts only for those).
+// Apps send theirs in this header; a browser gets one in an httpOnly cookie the first time it signs in.
+const DEVICE_HEADER = 'x-alt-device';
+export const DEVICE_COOKIE = 'alt_dev';
+const DEVICE_ID = /^[A-Za-z0-9_-]{22,128}$/;
+
+const deviceOf = (req: FastifyRequest, reply: FastifyReply, platform: PlatformT, deviceName: string | undefined, isProd: boolean) => {
+  const header = req.headers[DEVICE_HEADER];
+  const fromApp = typeof header === 'string' && DEVICE_ID.test(header) ? header : undefined;
+  const cookie = req.cookies?.[DEVICE_COOKIE];
+  let deviceId = fromApp ?? (cookie && DEVICE_ID.test(cookie) ? cookie : undefined);
+  if (!deviceId) {
+    // A browser signing in for the first time (or an app too old to send its id): from now on this is its id.
+    deviceId = randomToken(32);
+    reply.setCookie(DEVICE_COOKIE, deviceId, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: 'lax',
+      path: COOKIE_PATH,
+      maxAge: 400 * 86_400, // the longest browsers keep a cookie
+    });
+  }
+  return { platform, deviceName, userAgent: req.headers['user-agent'], ip: req.ip, deviceId };
+};
 
 export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
   const r = app.withTypeProvider<ZodTypeProvider>();
@@ -127,7 +145,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       const mfaToken = await ctx.tokens.signMfa(user.id, body.platform, body.deviceName);
       return reply.send({ mfaRequired: true, mfaToken, methods: ['totp', 'recovery_code'] });
     }
-    const pair = await tx(ctx.db, (client) => startSession(ctx, client, user, deviceOf(req, body.platform, body.deviceName), method));
+    const pair = await tx(ctx.db, (client) => startSession(ctx, client, user, deviceOf(req, reply, body.platform, body.deviceName, ctx.config.isProd), method));
     return sendTokens(reply, pair, user, body.client, 200, body.platform);
   }
 
@@ -299,7 +317,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
         throw unauthorized('MFA_CODE_INVALID', 'That code is not valid.');
       }
       const pair = await tx(ctx.db, (client) =>
-        startSession(ctx, client, user, deviceOf(req, mfa.platform as PlatformT, mfa.device), b.code ? 'password+totp' : 'password+recovery'),
+        startSession(ctx, client, user, deviceOf(req, reply, mfa.platform as PlatformT, mfa.device, ctx.config.isProd), b.code ? 'password+totp' : 'password+recovery'),
       );
       return sendTokens(reply, pair, user, b.client, 200, mfa.platform);
     },
@@ -708,7 +726,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
         const user = await findUserById(client, rows[0].user_id);
         if (!user) throw unauthorized('HANDOFF_INVALID', 'This account is no longer available.');
         assertNotLocked(user);
-        const pair = await startSession(ctx, client, user, deviceOf(req, b.platform, b.deviceName), 'handoff');
+        const pair = await startSession(ctx, client, user, deviceOf(req, reply, b.platform, b.deviceName, ctx.config.isProd), 'handoff');
         return { user, pair };
       });
       return sendTokens(reply, pair, user, b.client, 200, b.platform);

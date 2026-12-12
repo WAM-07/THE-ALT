@@ -59,6 +59,29 @@ void main() {
     expect(await client.accessToken(), 'access-1');
   });
 
+  test('names the device when signing in, with one random id per install, kept after signing out', () async {
+    final store = MemoryTokenStore();
+    final devices = <String?>[];
+    AltAccountClient make() => AltAccountClient(
+          apiUrl: 'http://gw',
+          platform: AltPlatform.alter,
+          tokenStore: store,
+          httpClient: MockClient((req) async {
+            if (req.url.path.startsWith('/core/auth/')) devices.add(req.headers['x-alt-device']);
+            if (req.url.path == '/core/me') expect(req.headers['x-alt-device'], isNull); // only sign-in names it
+            return _json(200, req.url.path == '/core/me' ? _user() : _tokens('1'));
+          }),
+        );
+    final client = make();
+    await client.signIn('wamiq', 'pw');
+    await client.signOut();
+    await client.signIn('wamiq', 'pw');
+    await make().signIn('wamiq', 'pw'); // the app opened again later
+    expect(devices.whereType<String>().toSet(), hasLength(1));
+    expect(devices.first, matches(RegExp(r'^[A-Za-z0-9_-]{43}$')));
+    expect(await store.readDeviceId(), devices.first);
+  });
+
   test('reports two-factor and unverified-email outcomes instead of throwing', () async {
     var call = 0;
     final client = AltAccountClient(

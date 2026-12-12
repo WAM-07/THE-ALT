@@ -30,9 +30,52 @@ describe('the ALT inbox (Module 2)', () => {
 
     const box = await inbox(u.accessToken);
     expect(types(box.items)).toEqual(['security.new_sign_in']);
-    expect(box.items[0]).toMatchObject({ category: 'security', title: 'New sign-in to ALTERA', read: false, platform: 'core' });
+    expect(box.items[0]).toMatchObject({ category: 'security', title: 'New device signed in to ALTERA', read: false, platform: 'core' });
     expect(box.items[0].body).toContain('Pixel 8');
     expect(box.unreadCount).toBe(1);
+  });
+
+  it('alerts only when a device new to the account signs in (owner, 2026-12-12)', async () => {
+    const u = await signUp(t);
+    const alerts = async () => (await inbox(u.accessToken, '?category=security')).items.length;
+    const login = (headers: Record<string, string> = {}, platform = 'alter') =>
+      t.app.inject({ method: 'POST', url: '/auth/login', headers, payload: { identifier: u.email, password: u.password, platform } });
+    const phone = { 'x-alt-device': 'phone-AAAAAAAAAAAAAAAAAAAAAAAAAAAA' };
+
+    // An app's first sign-in on this phone: an alert. The same phone again, in any app: none.
+    expect((await login(phone)).statusCode).toBe(200);
+    expect(await alerts()).toBe(1);
+    const again = (await login(phone, 'altera')).json();
+    expect(await alerts()).toBe(1);
+
+    // Signing out on the phone keeps it known.
+    await t.app.inject({ method: 'POST', url: '/auth/logout', headers: auth(again.accessToken) });
+    await login(phone);
+    expect(await alerts()).toBe(1);
+
+    // Another phone, or an id that is not one (too short), counts as new.
+    await login({ 'x-alt-device': 'other-BBBBBBBBBBBBBBBBBBBBBBBBBBBB' });
+    await login({ 'x-alt-device': 'short' });
+    expect(await alerts()).toBe(3);
+
+    // A browser gets its id in an httpOnly cookie on its first sign-in, and is known with it afterwards.
+    const web = await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: u.email, password: u.password, platform: 'altar', client: 'web' } });
+    const cookie = web.cookies.find((c) => c.name === 'alt_dev')!;
+    expect(cookie).toMatchObject({ httpOnly: true, path: '/core/auth' });
+    expect(await alerts()).toBe(4);
+    await t.app.inject({ method: 'POST', url: '/auth/login', cookies: { alt_dev: cookie.value }, payload: { identifier: u.email, password: u.password, platform: 'altar', client: 'web' } });
+    expect(await alerts()).toBe(4);
+
+    // A device the person removed is not trusted any more: its next sign-in alerts again.
+    const { rows } = await t.app.ctx.db.query<{ id: string }>(`SELECT id FROM core.sessions WHERE user_id = $1 AND device_hash IS NOT NULL AND revoked_at IS NULL AND platform = 'alter' AND id <> $2`, [u.user.id, u.sessionId]);
+    for (const r of rows) expect((await t.app.inject({ method: 'DELETE', url: `/me/sessions/${r.id}`, headers: auth(u.accessToken) })).statusCode).toBeLessThan(300);
+    expect(rows.length).toBeGreaterThan(0);
+    await login(phone);
+    expect(await alerts()).toBe(5);
+
+    // Every sign-in is still in the audit log, marked new or known.
+    const { rows: audits } = await t.app.ctx.db.query<{ data: { newDevice: boolean } }>(`SELECT data FROM core.audit_log WHERE actor_user_id = $1 AND action = 'auth.session.started' ORDER BY id`, [u.user.id]);
+    expect(audits.map((a) => a.data.newDevice)).toEqual([true, true, false, false, true, true, true, false, true]);
   });
 
   it('marks one or all as read', async () => {
@@ -212,7 +255,7 @@ describe('real-time delivery (Module 2 FE-4)', () => {
     await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: u.email, password: u.password, platform: 'altera', deviceName: 'Stream test' } });
     expect(await until('event: notification')).toBe(true);
     const data = JSON.parse(buffer.split('event: notification\ndata: ')[1]!.split('\n')[0]!);
-    expect(data).toMatchObject({ type: 'security.new_sign_in', title: 'New sign-in to ALTERA' });
+    expect(data).toMatchObject({ type: 'security.new_sign_in', title: 'New device signed in to ALTERA' });
     controller.abort();
   });
 });

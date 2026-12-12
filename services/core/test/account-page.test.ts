@@ -24,10 +24,12 @@ describe('ALT Account window ("Continue with ALT")', () => {
 
   it('signs in, issues a handoff code, ends its own session, and the code still works', async () => {
     const u = await signUp(t);
-    // What the window does: a short "app" session for the target platform (no cookie)…
+    // What the window does: a short "app" session for the target platform (no session cookie; only the browser's
+    // device id, so signing in again from it is not a new device)…
     const login = await t.app.inject({ method: 'POST', url: '/auth/login', payload: { identifier: u.email, password: u.password, platform: 'altar', client: 'app' } });
     expect(login.statusCode).toBe(200);
-    expect(login.headers['set-cookie']).toBeUndefined();
+    const cookies = [login.headers['set-cookie'] ?? []].flat();
+    expect(cookies.map((c) => c.split('=')[0])).toEqual(['alt_dev']);
     const w = login.json();
     // …asks for a code for that platform…
     const handoff = await t.app.inject({ method: 'POST', url: '/auth/handoff', payload: { target: 'altar' }, headers: auth(w.accessToken) });

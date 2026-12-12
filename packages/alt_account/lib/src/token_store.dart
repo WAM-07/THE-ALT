@@ -7,6 +7,11 @@ abstract class TokenStore {
   Future<String?> readRefreshToken();
   Future<void> writeRefreshToken(String token);
   Future<void> clear();
+
+  /// This install's random device id (sent when signing in, so ALT alerts only for devices new to an account).
+  /// Kept when signing out: it names the device, not the person.
+  Future<String?> readDeviceId();
+  Future<void> writeDeviceId(String id);
 }
 
 /// Keychain (iOS) / Keystore-backed encrypted storage (Android). Each ALT server keeps its own sign-in
@@ -27,6 +32,15 @@ class SecureTokenStore implements TokenStore {
 
   @override
   Future<void> clear() => _storage.delete(key: key);
+
+  // One per install, whichever ALT server it talks to.
+  static const _deviceKey = 'alt.device_id';
+
+  @override
+  Future<String?> readDeviceId() => _storage.read(key: _deviceKey);
+
+  @override
+  Future<void> writeDeviceId(String id) => _storage.write(key: _deviceKey, value: id);
 }
 
 /// For tests and previews.
@@ -41,4 +55,12 @@ class MemoryTokenStore implements TokenStore {
 
   @override
   Future<void> clear() async => _token = null;
+
+  String? _device;
+
+  @override
+  Future<String?> readDeviceId() async => _device;
+
+  @override
+  Future<void> writeDeviceId(String id) async => _device = id;
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -42,6 +43,28 @@ class AltAccountClient {
   String get coreUrl => '$apiUrl/core';
   bool get isSignedIn => currentUser.value != null;
 
+  Future<String>? _deviceIdLoad;
+
+  /// This install's random id, made once and kept in [TokenStore]. ALT Core keeps only its hash, with each session,
+  /// and alerts the person only when a device new to their account signs in.
+  Future<String> deviceId() => _deviceIdLoad ??= () async {
+        String? id;
+        try {
+          id = await _store.readDeviceId();
+        } catch (e) {
+          debugPrint('ALT device id could not be read: $e');
+        }
+        if (id != null && RegExp(r'^[A-Za-z0-9_-]{22,128}$').hasMatch(id)) return id;
+        final random = Random.secure();
+        id = base64UrlEncode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', '');
+        try {
+          await _store.writeDeviceId(id);
+        } catch (e) {
+          debugPrint('ALT device id could not be saved: $e');
+        }
+        return id;
+      }();
+
   Map<String, dynamic> get _device => {
         'platform': platform.name,
         if (deviceName != null) 'deviceName': deviceName,
@@ -58,6 +81,8 @@ class AltAccountClient {
     bool retry = true,
   }) async {
     final headers = <String, String>{'accept': 'application/json', if (body != null) 'content-type': 'application/json'};
+    // Signing in (any way) names the device, so ALT alerts only for a device new to the account.
+    if (path.startsWith('/auth/')) headers['x-alt-device'] = await deviceId();
     if (auth) {
       final token = await accessToken();
       if (token == null) throw const AltApiException(status: 401, code: 'UNAUTHORIZED', message: 'Sign in required.');

@@ -12,6 +12,27 @@ export interface DeviceInfo {
   deviceName?: string | undefined;
   userAgent?: string | undefined;
   ip?: string | undefined;
+  /** The device's own random id (apps: header x-alt-device; browsers: cookie alt_dev). Missing on old apps. */
+  deviceId?: string | undefined;
+}
+
+/**
+ * Sessions ended like this say nothing against the device; any other end (a password reset, signing out
+ * everywhere, the person removing that device, staff) means the device is no longer trusted.
+ */
+const TRUSTED_END = ['logout'];
+
+/**
+ * Whether this account has used this device before. Its latest session decides: if that one was ended for safety,
+ * the device's next sign-in is treated as new again (and after that alert it is known once more).
+ */
+async function knownDevice(client: pg.PoolClient, userId: string, deviceHash: string | null) {
+  if (!deviceHash) return false;
+  const { rows } = await client.query<{ revoke_reason: string | null }>(
+    `SELECT revoke_reason FROM core.sessions WHERE user_id = $1 AND device_hash = $2 ORDER BY created_at DESC LIMIT 1`,
+    [userId, deviceHash],
+  );
+  return rows.length > 0 && (rows[0]!.revoke_reason === null || TRUSTED_END.includes(rows[0]!.revoke_reason));
 }
 
 export interface TokenPair {
@@ -42,10 +63,12 @@ const SIGN_IN_HOW: Record<string, string> = { password: 'with a password', googl
 export async function startSession(ctx: Ctx, client: pg.PoolClient, user: UserRow, device: DeviceInfo, method: string): Promise<TokenPair> {
   const secret = randomToken(32);
   const expiresAt = new Date(Date.now() + ctx.config.refreshTokenTtlDays * 86_400_000);
+  const deviceHash = device.deviceId ? sha256(device.deviceId) : null;
+  const newDevice = !(await knownDevice(client, user.id, deviceHash));
   const { rows } = await client.query<{ id: string }>(
-    `INSERT INTO core.sessions (user_id, platform, device_name, user_agent, ip, refresh_hash, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [user.id, device.platform, device.deviceName ?? null, device.userAgent ?? null, device.ip ?? null, sha256(secret), expiresAt],
+    `INSERT INTO core.sessions (user_id, platform, device_name, user_agent, ip, refresh_hash, expires_at, device_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [user.id, device.platform, device.deviceName ?? null, device.userAgent ?? null, device.ip ?? null, sha256(secret), expiresAt, deviceHash],
   );
   const sessionId = rows[0]!.id;
   await client.query(
@@ -59,16 +82,17 @@ export async function startSession(ctx: Ctx, client: pg.PoolClient, user: UserRo
     entityType: 'session',
     entityId: sessionId,
     ip: device.ip ?? null,
-    data: { platform: device.platform, method, device: device.deviceName ?? null },
+    data: { platform: device.platform, method, device: device.deviceName ?? null, newDevice },
   });
-  // Moving between ALT apps and confirming an email are not "new sign-ins" worth an alert.
-  if (method !== 'email_verification' && method !== 'handoff') {
+  // Only a device new to the account is worth an alert (owner, 2026-12-12: one on every sign-in cluttered the
+  // inbox). Moving between ALT apps and confirming an email never are. Every sign-in is still in the audit log.
+  if (newDevice && method !== 'email_verification' && method !== 'handoff') {
     await notify(client, {
       userId: user.id,
       category: 'security',
       type: 'security.new_sign_in',
-      title: `New sign-in to ${device.platform.toUpperCase()}`,
-      body: `${device.deviceName ?? 'A device'} signed in to your ALT account ${SIGN_IN_HOW[method] ?? `(${method.replace(/_/g, ' ')})`}. If this wasn't you, sign out everywhere and change your password.`,
+      title: `New device signed in to ${device.platform.toUpperCase()}`,
+      body: `${device.deviceName ?? 'A device'} that has not used your ALT account before signed in ${SIGN_IN_HOW[method] ?? `(${method.replace(/_/g, ' ')})`}. If this wasn't you, sign out everywhere and change your password.`,
       data: { platform: device.platform, method, sessionId },
     });
   }
