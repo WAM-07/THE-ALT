@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'client.dart';
+import 'models.dart';
 import 'inbox.dart';
 
 /// A build of an ALT app published on ALT Core (`deploy/beta/publish-apks.sh`).
@@ -75,10 +76,14 @@ class AltUpdateState {
 ///
 /// [build] is this app's build number (`--dart-define=ALT_BUILD`, set by `deploy/beta/build-apks.ps1`); 0 means a
 /// development build, which never updates itself.
+///
+/// With [app] it fetches the other ALT app instead (owner, 2026-12-12: ALTER offers ALTERA in the app, and ALTERA
+/// offers ALTER), with [build] 0: any published build is offered, and Android installs it as a new app.
 class AltUpdater {
-  AltUpdater(this.client, {required this.build, this.inbox, http.Client? httpClient, Future<Directory> Function()? downloads})
+  AltUpdater(this.client, {required this.build, this.inbox, http.Client? httpClient, Future<Directory> Function()? downloads, AltPlatform? app})
       : _http = httpClient ?? http.Client(),
-        _downloads = downloads {
+        _downloads = downloads,
+        _target = app {
     state.addListener(() => inbox?.waiting.value = waitingInInbox ? 1 : 0);
   }
 
@@ -89,6 +94,9 @@ class AltUpdater {
   final AltInbox? inbox;
   final http.Client _http;
   final Future<Directory> Function()? _downloads;
+
+  /// The other ALT app this one installs, or null for this app's own updates.
+  final AltPlatform? _target;
 
   final ValueNotifier<AltUpdateState> state = ValueNotifier<AltUpdateState>(AltUpdateState.none);
 
@@ -106,10 +114,10 @@ class AltUpdater {
   // ignore: unused_field
   AppLifecycleListener? _lifecycle;
 
-  String get _app => client.platform.name;
+  String get _app => (_target ?? client.platform).name;
 
-  /// Only release builds on Android update themselves.
-  bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android && build > 0;
+  /// Only release builds on Android update themselves; any build on Android can fetch the other app.
+  bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android && (build > 0 || _target != null);
 
   /// Checks now, after sign-in and whenever the app comes back to the screen (at most every 15 minutes).
   void start() {
@@ -305,13 +313,26 @@ class AltUpdater {
 
   static Future<String> _hashOf(File file) async => (await sha256.bind(file.openRead()).first).toString();
 
+  /// Deletes every download of [app]'s builds (the other app, once it is installed).
+  Future<void> forgetDownloads() async {
+    try {
+      final dir = await _dir();
+      if (!await dir.exists()) return;
+      await for (final f in dir.list()) {
+        if (RegExp('/$_app-\\d+\\.apk(\\.part)?\$').hasMatch(f.path.replaceAll('\\', '/'))) await f.delete();
+      }
+    } catch (_) {}
+    if (state.value.phase != AltUpdatePhase.downloading) state.value = AltUpdateState.none;
+  }
+
   /// Deletes downloads of this build or older (left over after an update was installed).
   Future<void> _cleanUp() async {
     try {
       final dir = await _dir();
       if (!await dir.exists()) return;
       await for (final f in dir.list()) {
-        final m = RegExp(r'-(\d+)\.apk(\.part)?$').firstMatch(f.path);
+        // Only this app's own builds: a download of the other ALT app waits to be installed.
+        final m = RegExp('/$_app-(\\d+)\\.apk(\\.part)?\$').firstMatch(f.path.replaceAll('\\', '/'));
         if (m != null && int.parse(m.group(1)!) <= build) await f.delete();
       }
     } catch (_) {}

@@ -210,4 +210,42 @@ void main() {
     final u = await updater();
     expect(AltUpdater(u.client, build: 0).supported, isFalse);
   });
+
+  group('the other ALT app (ALTER offers ALTERA)', () {
+    Future<AltUpdater> other({int build = 300}) async {
+      final mock = MockClient((req) async {
+        if (req.url.path == '/core/auth/login') return http.Response(jsonEncode(_session()), 200);
+        expect(req.headers['authorization'], 'Bearer access-1');
+        return switch (req.url.path) {
+          '/core/apps/altera/release' => http.Response(jsonEncode({'release': {'build': build, 'version': '1.0.0', 'sha256': hash, 'size': apk.length}}), 200),
+          '/core/apps/altera/release/apk' => http.Response.bytes(apk, 200),
+          _ => http.Response('{}', 404),
+        };
+      });
+      final client = AltAccountClient(apiUrl: 'http://gw:8080', platform: AltPlatform.alter, tokenStore: MemoryTokenStore(), httpClient: mock);
+      await client.signIn('w@alt.dev', 'pw');
+      return AltUpdater(client, build: 0, app: AltPlatform.altera, httpClient: mock, downloads: () async => dir);
+    }
+
+    test('offers any published build of the other app, even from a development build, and downloads it', () async {
+      final u = await other();
+      expect(u.supported, isTrue);
+      await u.check(force: true);
+      expect(u.state.value.phase, AltUpdatePhase.available);
+      expect(u.state.value.release?.build, 300);
+      await u.download();
+      expect(u.state.value.phase, AltUpdatePhase.ready);
+      expect(File('${dir.path}/altera-300.apk').existsSync(), isTrue);
+    });
+
+    test('forgets only the other app\'s downloads once it is installed', () async {
+      final u = await other();
+      File('${dir.path}/altera-300.apk').writeAsStringSync('x');
+      File('${dir.path}/altera-301.apk.part').writeAsStringSync('x');
+      File('${dir.path}/alter-200.apk').writeAsStringSync('x');
+      await u.forgetDownloads();
+      expect(dir.listSync().map((f) => f.path.replaceAll('\\', '/').split('/').last), ['alter-200.apk']);
+      expect(u.state.value.phase, AltUpdatePhase.none);
+    });
+  });
 }

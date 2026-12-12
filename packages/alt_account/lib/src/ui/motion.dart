@@ -5,15 +5,23 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'design.dart';
+
 /// How ALT's apps move (owner, 2026-12-12): ease-out (a fast start and a soft stop), lists staggered a few ms
 /// apart, buttons that dip when pressed and spring back, menus that grow out of what opened them, a shake for a
 /// wrong code, and fireworks only for real accomplishments. Every piece honours the phone's "remove animations".
+///
+/// How much of it plays depends on the [AltDesign] chosen on the phone: Original keeps only the press dip, Motion
+/// plays all of it, Skills plays it shorter and without overshoot ([crisp]).
 abstract final class AltMotion {
   /// Fast start, soft stop: most movement.
   static const Curve out = Cubic(0.16, 1, 0.3, 1);
 
   /// Overshoots a touch, then settles: a pressed button coming back, a reaction landing.
   static const Curve spring = Cubic(0.34, 1.56, 0.64, 1);
+
+  /// The Skills design's ease-out (Emil Kowalski's): a stronger start than [out], and no overshoot.
+  static const Curve crisp = Cubic(0.23, 1, 0.32, 1);
 
   static const Duration press = Duration(milliseconds: 90);
   static const Duration release = Duration(milliseconds: 420);
@@ -25,17 +33,27 @@ abstract final class AltMotion {
   static const Duration stagger = Duration(milliseconds: 40);
   static const int staggerMax = 8;
 
-  /// The person asked their phone to remove animations.
-  static bool reduced(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  /// The person asked their phone to remove animations, or chose the Original design, which has none.
+  static bool reduced(BuildContext context) => still(context) || AltDesignController.design == AltDesign.original;
+
+  /// Only the phone's "remove animations" (the Original design still dips a pressed button).
+  static bool still(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// The Skills design: shorter, no overshoot, smaller distances.
+  static bool get crispDesign => AltDesignController.design == AltDesign.skills;
 }
 
 // ------------------------------------------------------------------ press
 
 /// Dips when pressed and springs back when let go. Taps that are too quick to see still show the dip.
 class AltPress extends StatefulWidget {
-  const AltPress({super.key, required this.child, this.onTap, this.onLongPress, this.scale = 0.95, this.haptic = true});
+  const AltPress({super.key, this.child, this.builder, this.onTap, this.onLongPress, this.scale = 0.95, this.haptic = true})
+      : assert(child != null || builder != null);
 
-  final Widget child;
+  final Widget? child;
+
+  /// Draws the child knowing whether it is held down (the Skills design's buttons tighten their corners).
+  final Widget Function(BuildContext context, bool pressed)? builder;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final double scale;
@@ -55,7 +73,8 @@ class _AltPressState extends State<AltPress> {
   }
 
   void _release() {
-    final wait = AltMotion.press - DateTime.now().difference(_at);
+    // The first design let go at once; the later ones hold the dip long enough to be seen.
+    final wait = AltDesignController.design == AltDesign.original ? Duration.zero : AltMotion.press - DateTime.now().difference(_at);
     if (wait > Duration.zero) {
       Future.delayed(wait, () {
         if (mounted) setState(() => _down = false);
@@ -68,7 +87,14 @@ class _AltPressState extends State<AltPress> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null || widget.onLongPress != null;
-    final still = AltMotion.reduced(context);
+    final still = AltMotion.still(context);
+    final (Duration duration, Curve curve) = switch (AltDesignController.design) {
+      // As ALTER's first Pressable: the same quick ease both ways.
+      AltDesign.original => (const Duration(milliseconds: 160), const Cubic(0.2, 0.8, 0.2, 1)),
+      AltDesign.motion => _down ? (AltMotion.press, AltMotion.out) : (AltMotion.release, AltMotion.spring),
+      AltDesign.skills => _down ? (const Duration(milliseconds: 120), AltMotion.crisp) : (const Duration(milliseconds: 240), AltMotion.crisp),
+    };
+    final child = widget.builder?.call(context, _down && enabled) ?? widget.child!;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: enabled ? (_) => _press() : null,
@@ -88,9 +114,9 @@ class _AltPressState extends State<AltPress> {
             },
       child: AnimatedScale(
         scale: _down && !still ? widget.scale : 1,
-        duration: _down ? AltMotion.press : AltMotion.release,
-        curve: _down ? AltMotion.out : AltMotion.spring,
-        child: widget.child,
+        duration: duration,
+        curve: curve,
+        child: child,
       ),
     );
   }
@@ -113,8 +139,9 @@ class AltEntrance extends StatefulWidget {
 }
 
 class _AltEntranceState extends State<AltEntrance> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: AltMotion.gentle);
-  late final Animation<double> _t = CurvedAnimation(parent: _c, curve: AltMotion.out);
+  final bool _crisp = AltMotion.crispDesign;
+  late final AnimationController _c = AnimationController(vsync: this, duration: _crisp ? const Duration(milliseconds: 300) : AltMotion.gentle);
+  late final Animation<double> _t = CurvedAnimation(parent: _c, curve: _crisp ? AltMotion.crisp : AltMotion.out);
   bool _started = false;
   Timer? _wait;
 
@@ -127,7 +154,8 @@ class _AltEntranceState extends State<AltEntrance> with SingleTickerProviderStat
       _c.value = 1;
       return;
     }
-    final delay = AltMotion.stagger * math.min(widget.index, AltMotion.staggerMax);
+    // Skills: 30 ms apart and only the first six wait (Emil Kowalski: 30–80 ms, never block the list).
+    final delay = _crisp ? const Duration(milliseconds: 30) * math.min(widget.index, 6) : AltMotion.stagger * math.min(widget.index, AltMotion.staggerMax);
     if (delay == Duration.zero) {
       _c.forward();
     } else {
@@ -150,7 +178,7 @@ class _AltEntranceState extends State<AltEntrance> with SingleTickerProviderStat
         child: widget.child,
         builder: (context, child) => Opacity(
           opacity: _t.value.clamp(0.0, 1.0),
-          child: Transform.translate(offset: Offset(0, (1 - _t.value) * widget.rise), child: child),
+          child: Transform.translate(offset: Offset(0, (1 - _t.value) * (_crisp ? math.min(widget.rise, 8) : widget.rise)), child: child),
         ),
       );
 }
@@ -343,12 +371,14 @@ Future<void> showAltMessageMenu(
   ValueChanged<String?>? onReact,
 }) {
   HapticFeedback.mediumImpact();
+  final design = AltDesignController.design;
   return Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
     opaque: false,
     barrierDismissible: true,
     barrierColor: Colors.transparent,
-    transitionDuration: AltMotion.base,
-    reverseTransitionDuration: AltMotion.quick,
+    // Original: no movement. Skills: a popover's 200 ms in, a quicker way out (asymmetric, Emil Kowalski).
+    transitionDuration: switch (design) { AltDesign.original => Duration.zero, AltDesign.motion => AltMotion.base, AltDesign.skills => const Duration(milliseconds: 200) },
+    reverseTransitionDuration: switch (design) { AltDesign.original => Duration.zero, AltDesign.motion => AltMotion.quick, AltDesign.skills => const Duration(milliseconds: 140) },
     pageBuilder: (context, animation, _) => _MessageMenu(
       animation: animation,
       anchor: anchor,
@@ -399,7 +429,8 @@ class _MessageMenu extends StatelessWidget {
     final media = MediaQuery.of(context);
     final size = media.size;
     final scheme = Theme.of(context).colorScheme;
-    final curve = CurvedAnimation(parent: animation, curve: AltMotion.out, reverseCurve: Curves.easeInCubic);
+    final crisp = AltMotion.crispDesign;
+    final curve = CurvedAnimation(parent: animation, curve: crisp ? AltMotion.crisp : AltMotion.out, reverseCurve: crisp ? AltMotion.crisp.flipped : Curves.easeInCubic);
     final menuHeight = actions.length * _row + (reactions.isEmpty ? 0 : _reactionsHeight + 1) + 12;
     // A long message is shown up to about half the screen.
     final previewHeight = math.min(anchor.height, size.height * 0.45);
@@ -448,7 +479,8 @@ class _MessageMenu extends StatelessWidget {
             child: FadeTransition(
               opacity: curve,
               child: ScaleTransition(
-                scale: Tween<double>(begin: 0.6, end: 1).animate(curve),
+                // Never from nothing: Skills grows from 95% (Emil Kowalski), Motion from 60%.
+                scale: Tween<double>(begin: crisp ? 0.95 : 0.6, end: 1).animate(curve),
                 alignment: alignRight ? Alignment.topRight : Alignment.topLeft,
                 child: Material(
                   color: scheme.surfaceContainerHigh,
@@ -557,6 +589,11 @@ Future<void> showAltCelebration(
   IconData icon = Icons.check_rounded,
   Duration hold = const Duration(milliseconds: 2800),
 }) {
+  if (AltDesignController.design == AltDesign.original) {
+    // The first design said it with a plain message at the bottom of the screen.
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message == null ? title : '$title. $message')));
+    return Future<void>.value();
+  }
   HapticFeedback.heavyImpact();
   return Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
     opaque: false,
