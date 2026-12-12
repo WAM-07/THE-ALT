@@ -25,15 +25,31 @@ const out = (n: Record<string, unknown>) => ({
 
 const Category = z.enum(['ai', 'security', 'moderation', 'social', 'transaction', 'system']);
 
+/**
+ * One app's notifications (owner's request 2026-12-12: ALTAR showed ALTER's and ALTERA's too). Each app shows its own,
+ * with a switch to all of ALT. Security alerts and ALT's announcements are about the account, not another app, so
+ * they show in every app. `$n` is the platform parameter; null means all of ALT.
+ */
+const PlatformView = z.enum(['alter', 'altera', 'altar']);
+type Platform = z.infer<typeof PlatformView>;
+const IN_VIEW = (param: string) => `(${param}::text IS NULL OR platform = ${param}::text OR category = 'security' OR platform = 'admin')`;
+const ViewQuery = z.object({ platform: PlatformView.optional() });
+
 /** Module 2: one inbox for ALTER, ALTAR and ALTERA, delivered in real time. */
 export async function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const authed = requireUser(ctx);
 
-  const unreadCount = async (userId: string) => {
-    const { rows } = await ctx.db.query<{ n: string }>('SELECT count(*) AS n FROM core.notifications WHERE user_id = $1 AND read_at IS NULL AND type <> ALL($2)', [userId, MESSAGE_TYPES]);
+  const unreadCount = async (userId: string, platform: Platform | null = null) => {
+    const { rows } = await ctx.db.query<{ n: string }>(
+      `SELECT count(*) AS n FROM core.notifications WHERE user_id = $1 AND read_at IS NULL AND type <> ALL($2) AND ${IN_VIEW('$3')}`,
+      [userId, MESSAGE_TYPES, platform],
+    );
     return Number(rows[0]?.n ?? 0);
   };
+  /** The unread count for the list asked for; with a platform, also the count across ALT (for the switch). */
+  const counts = async (userId: string, platform: Platform | undefined) =>
+    platform ? { unreadCount: await unreadCount(userId, platform), allUnreadCount: await unreadCount(userId) } : { unreadCount: await unreadCount(userId) };
 
   r.get(
     '/notifications',
@@ -47,6 +63,7 @@ export async function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
           category: Category.optional(),
           before: z.iso.datetime().optional(),
           limit: z.coerce.number().int().min(1).max(100).default(30),
+          platform: PlatformView.optional().describe('Only this app’s notifications (with security alerts and ALT announcements); all of ALT when absent'),
         }),
       },
     },
@@ -55,11 +72,11 @@ export async function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
       const { rows } = await ctx.db.query(
         `SELECT * FROM core.notifications
           WHERE user_id = $1 AND ($2::boolean IS NOT TRUE OR read_at IS NULL)
-            AND ($3::text IS NULL OR category = $3) AND ($4::timestamptz IS NULL OR created_at < $4) AND type <> ALL($6)
+            AND ($3::text IS NULL OR category = $3) AND ($4::timestamptz IS NULL OR created_at < $4) AND type <> ALL($6) AND ${IN_VIEW('$7')}
           ORDER BY created_at DESC LIMIT $5`,
-        [req.auth!.userId, q.unread === 'true', q.category ?? null, q.before ?? null, q.limit, MESSAGE_TYPES],
+        [req.auth!.userId, q.unread === 'true', q.category ?? null, q.before ?? null, q.limit, MESSAGE_TYPES, q.platform ?? null],
       );
-      return { items: rows.map(out), unreadCount: await unreadCount(req.auth!.userId) };
+      return { items: rows.map(out), ...(await counts(req.auth!.userId, q.platform)) };
     },
   );
 
@@ -80,33 +97,37 @@ export async function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
     async (req) => saveNotificationSettings(ctx, req.auth!.userId, req.body),
   );
 
-  r.get('/notifications/unread-count', { preHandler: authed, schema: { tags: ['notifications'], summary: 'How many unread notifications' } }, async (req) => ({
-    unreadCount: await unreadCount(req.auth!.userId),
-  }));
+  r.get('/notifications/unread-count', { preHandler: authed, schema: { tags: ['notifications'], summary: 'How many unread notifications (in one app, and across ALT)', querystring: ViewQuery } }, async (req) =>
+    counts(req.auth!.userId, req.query.platform),
+  );
 
   r.post(
     '/notifications/:id/read',
-    { preHandler: authed, schema: { tags: ['notifications'], summary: 'Mark one as read', params: z.object({ id: z.uuid() }) } },
+    { preHandler: authed, schema: { tags: ['notifications'], summary: 'Mark one as read', params: z.object({ id: z.uuid() }), querystring: ViewQuery } },
     async (req) => {
       const { rowCount } = await ctx.db.query('UPDATE core.notifications SET read_at = COALESCE(read_at, now()) WHERE id = $1 AND user_id = $2', [
         req.params.id,
         req.auth!.userId,
       ]);
       if (!rowCount) throw notFound('Notification');
-      return { unreadCount: await unreadCount(req.auth!.userId) };
+      return counts(req.auth!.userId, req.query.platform);
     },
   );
 
-  r.post('/notifications/read-all', { preHandler: authed, schema: { tags: ['notifications'], summary: 'Mark everything as read' } }, async (req) => {
-    await ctx.db.query('UPDATE core.notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL', [req.auth!.userId]);
-    return { unreadCount: 0 };
-  });
+  r.post(
+    '/notifications/read-all',
+    { preHandler: authed, schema: { tags: ['notifications'], summary: 'Mark everything as read (or only one app’s list)', querystring: ViewQuery } },
+    async (req) => {
+      await ctx.db.query(`UPDATE core.notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND ${IN_VIEW('$2')}`, [req.auth!.userId, req.query.platform ?? null]);
+      return counts(req.auth!.userId, req.query.platform);
+    },
+  );
 
   /**
    * Real-time delivery (Module 2 FE-4) as Server-Sent Events: `event: notification` for each new
    * one, comments as keep-alives. Closes itself once the session is signed out.
    */
-  r.get('/notifications/stream', { preHandler: authed, schema: { tags: ['notifications'], summary: 'Live stream of new notifications (text/event-stream)' } }, async (req, reply) => {
+  r.get('/notifications/stream', { preHandler: authed, schema: { tags: ['notifications'], summary: 'Live stream of new notifications (text/event-stream)', querystring: ViewQuery } }, async (req, reply) => {
     const userId = req.auth!.userId;
     const sessionId = req.auth!.sessionId;
     reply.hijack();
@@ -121,7 +142,7 @@ export async function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
     const write = (chunk: string) => {
       if (open) res.write(chunk);
     };
-    write(`event: ready\ndata: ${JSON.stringify({ unreadCount: await unreadCount(userId) })}\n\n`);
+    write(`event: ready\ndata: ${JSON.stringify(await counts(userId, req.query.platform))}\n\n`);
 
     const onNotification = async (id: string) => {
       const { rows } = await ctx.db.query('SELECT * FROM core.notifications WHERE id = $1 AND user_id = $2', [id, userId]);

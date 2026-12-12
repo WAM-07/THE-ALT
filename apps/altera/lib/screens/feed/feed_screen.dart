@@ -129,9 +129,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                   builder: (context, ref, child) {
                     final socialUnread =
                         ref.watch(notificationsProvider).unreadCount;
-                    // The bell counts ALTERA activity and the shared ALT inbox together.
+                    // The bell counts ALTERA activity and the ALT inbox's ALTERA news (and an update waiting there).
                     return ValueListenableBuilder<int>(
-                      valueListenable: ref.read(authServiceProvider).inbox.unread,
+                      valueListenable: ref.read(authServiceProvider).inbox.badge,
                       builder: (context, altUnread, _) {
                     final unreadCount = socialUnread + altUnread;
                     return IconButton(

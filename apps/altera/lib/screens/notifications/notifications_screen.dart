@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:alt_account/alt_account.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,9 @@ import '../../router/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
 
+/// ALTERA's notifications (owner, 2026-12-12): ALTERA's own activity (likes, comments, follows, messages) with the
+/// ALT inbox's ALTERA news; the switch at the top right shows every ALT app's instead, and switches back. An
+/// update closed at the top of the screen waits here, first.
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -18,16 +23,57 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  bool _all = false;
+  List<AltNotification> _alt = const [];
+  StreamSubscription<AltNotification>? _live;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(notificationsProvider.notifier).loadNotifications();
     });
+    _loadAlt();
+    final inbox = ref.read(authServiceProvider).inbox;
+    _live = inbox.incoming.listen((n) {
+      if (!n.isMessage && (_all || inbox.isHere(n)) && mounted) setState(() => _alt = [n, ..._alt]);
+    });
+  }
+
+  @override
+  void dispose() {
+    _live?.cancel();
+    super.dispose();
+  }
+
+  /// The ALT inbox's part: ALTERA's (with security alerts and ALT announcements), or every app's.
+  Future<void> _loadAlt() async {
+    final all = _all;
+    try {
+      final items = await ref.read(authServiceProvider).inbox.list(all: all);
+      if (mounted && all == _all) setState(() => _alt = items);
+    } catch (_) {}
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([
+      ref.read(notificationsProvider.notifier).loadNotifications(profileId: ref.read(authStateProvider).activeProfileId),
+      _loadAlt(),
+    ]);
+  }
+
+  void _switch() {
+    setState(() {
+      _all = !_all;
+      _alt = const [];
+    });
+    _loadAlt();
   }
 
   Future<void> _markAllRead() async {
     await ref.read(notificationsProvider.notifier).markAllRead();
+    await ref.read(authServiceProvider).inbox.markAllRead(all: _all).catchError((_) {});
+    if (mounted) setState(() => _alt = _alt.map((n) => n.markedRead()).toList());
   }
 
   Future<void> _markRead(NotificationModel notification) async {
@@ -35,91 +81,83 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     await ref.read(notificationsProvider.notifier).markRead(notification.id);
   }
 
+  Future<void> _openAlt(AltNotification n) async {
+    final auth = ref.read(authServiceProvider);
+    if (!n.read) {
+      setState(() => _alt = _alt.map((x) => x.id == n.id ? x.markedRead() : x).toList());
+      await auth.inbox.markRead(n.id).catchError((_) {});
+    }
+    if (mounted) openAlteraNotificationLink(GoRouter.of(context), auth, n.link);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final auth = ref.read(authServiceProvider);
     final state = ref.watch(notificationsProvider);
     final notifications = state.notifications;
     final isLoading = state.isLoading;
-    final hasUnread = notifications.any((n) => !n.isRead);
+    final hasUnread = notifications.any((n) => !n.isRead) || _alt.any((n) => !n.read);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
-        title: const Text('Notifications'),
+        titleSpacing: 0,
+        title: AltInboxTitle(_all ? 'Every ALT app' : 'ALTERA'),
         actions: [
-          TextButton(
+          AltInboxSwitch(
+            label: _all ? 'ALTERA' : 'ALT',
+            tooltip: _all ? 'Show ALTERA notifications' : 'Show notifications from every ALT app',
+            count: _all ? auth.inbox.unread : auth.inbox.allUnread,
+            onPressed: _switch,
+          ),
+          IconButton(
+            tooltip: 'Mark all read',
             onPressed: hasUnread ? _markAllRead : null,
-            child: const Text(
-              'Mark all read',
-              style: TextStyle(fontSize: 13),
-            ),
+            icon: const Icon(Icons.done_all_rounded),
           ),
         ],
       ),
-      body: Column(children: [
-        _altInboxTile(),
-        const Divider(height: 1),
-        Expanded(
-          child: isLoading && notifications.isEmpty
-              ? const Center(child: CircularProgressIndicator())
-              : _buildList(notifications),
-        ),
-      ]),
+      body: isLoading && notifications.isEmpty && _alt.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : _buildList(notifications),
     );
   }
 
-  /// Account-wide notifications (security, AI identity, moderation) live in the ALT inbox,
-  /// shared with ALTER and ALTAR; this screen's list is ALTERA's social activity.
-  Widget _altInboxTile() {
-    final auth = ref.read(authServiceProvider);
-    return ValueListenableBuilder<int>(
-      valueListenable: auth.inbox.unread,
-      builder: (context, unread, _) => ListTile(
-        leading: const CircleAvatar(
-          backgroundColor: AppColors.primary,
-          child: Icon(Icons.shield_outlined, color: Colors.white, size: 20),
-        ),
-        title: const Text('ALT inbox', style: TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: const Text('Security alerts and news about your AI, from every ALT app'),
-        trailing: unread > 0 ? Badge(label: Text('$unread')) : const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => AltInboxScreen(
-            inbox: auth.inbox,
-            onOpen: (n) => openAlteraNotificationLink(GoRouter.of(context), auth, n.link),
-          ),
-        )),
-      ),
-    );
-  }
-
-  Widget _buildList(List<NotificationModel> items) {
-    if (items.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.notifications_none_rounded,
-                size: 48, color: AppColors.subtle),
-            SizedBox(height: 12),
-            Text(
-              'No notifications yet',
-              style: TextStyle(color: AppColors.subtle, fontSize: 15),
-            ),
-          ],
-        ),
-      );
-    }
+  Widget _buildList(List<NotificationModel> social) {
+    final updater = ref.read(authServiceProvider).updater;
+    // ALTERA's activity and the ALT inbox's news, newest first.
+    final items = <Object>[...social, ..._alt]
+      ..sort((a, b) => _at(b).compareTo(_at(a)));
     return RefreshIndicator(
-      onRefresh: () => ref.read(notificationsProvider.notifier).loadNotifications(
-            profileId: ref.read(authStateProvider).activeProfileId,
-          ),
+      onRefresh: _refresh,
       child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(top: 8, bottom: 80),
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
+        itemCount: items.isEmpty ? 2 : items.length + 1,
+        separatorBuilder: (_, i) => i == 0 || items.isEmpty ? const SizedBox.shrink() : const Divider(height: 1, indent: 72),
         itemBuilder: (_, i) {
-          final n = items[i];
+          if (i == 0) {
+            return ValueListenableBuilder<AltUpdateState>(
+              valueListenable: updater.state,
+              builder: (context, s, _) => s.hidden && s.phase != AltUpdatePhase.none
+                  ? Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: AltUpdateCard(updater: updater, state: s, appName: 'ALTERA'))
+                  : const SizedBox.shrink(),
+            );
+          }
+          if (items.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 120),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.notifications_none_rounded, size: 48, color: AppColors.subtle),
+                const SizedBox(height: 12),
+                Text(_all ? 'Nothing from any ALT app yet' : 'No ALTERA notifications yet', style: const TextStyle(color: AppColors.subtle, fontSize: 15)),
+              ]),
+            );
+          }
+          final item = items[i - 1];
+          if (item is AltNotification) return AltNotificationTile(item, flat: true, onTap: () => _openAlt(item));
+          final n = item as NotificationModel;
           return _NotificationTile(
             notification: n,
             onTap: () {
@@ -136,6 +174,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ),
     );
   }
+
+  static DateTime _at(Object o) => o is AltNotification ? o.createdAt : (o as NotificationModel).createdAt;
 }
 
 class _NotificationTile extends StatelessWidget {

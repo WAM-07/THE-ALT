@@ -241,13 +241,23 @@ export const support = {
 /** Chat messages have their own badge in the apps; the inbox leaves them out. */
 const MESSAGE_TYPES = new Set(["chat.message", "altera.message"]);
 
-/** The ALT inbox, the same one ALTER and ALTERA show (Module 2). */
+/**
+ * Whether a notification is in ALTAR's list: ALTAR's own, plus security alerts and ALT announcements, which are about
+ * the account (the same rule as ALT Core's `platform` filter; owner, 2026-12-12).
+ */
+export const isAltar = (n) => n.platform === "altar" || n.category === "security" || n.platform === "admin";
+
+/**
+ * The ALT inbox, the same one ALTER and ALTERA show (Module 2). ALTAR shows its own notifications; `all` shows
+ * every ALT app's. Counts come back as { unreadCount } for the list asked for and { allUnreadCount } across ALT.
+ */
 export const notifications = {
-  list: (limit = 20) => api(`/core/notifications?limit=${limit}`),
-  read: (id) => api(`/core/notifications/${id}/read`, { method: "POST" }),
-  readAll: () => api("/core/notifications/read-all", { method: "POST" }),
+  list: (limit = 20, all = false) => api(`/core/notifications?limit=${limit}${all ? "" : "&platform=altar"}`),
+  read: (id) => api(`/core/notifications/${id}/read?platform=altar`, { method: "POST" }),
+  readAll: (all = false) => api(`/core/notifications/read-all${all ? "" : "?platform=altar"}`, { method: "POST" }),
+  count: () => api("/core/notifications/unread-count?platform=altar"),
   /**
-   * Live delivery (Module 2 FE-4): onEvent("ready", { unreadCount }) when connected, then
+   * Live delivery (Module 2 FE-4): onEvent("ready", { unreadCount, allUnreadCount }) when connected, then
    * onEvent("notification", n) for each new one. Uses fetch so the access token goes in a header,
    * never in the URL. Reconnects after a drop; stops when signed out. Returns a function that stops it.
    */
@@ -260,7 +270,7 @@ export const notifications = {
         controller = new AbortController();
         try {
           if (!accessToken) await refresh();
-          const res = await fetch("/core/notifications/stream", {
+          const res = await fetch("/core/notifications/stream?platform=altar", {
             headers: { accept: "text/event-stream", authorization: `Bearer ${accessToken}` },
             signal: controller.signal,
             cache: "no-store",

@@ -96,9 +96,9 @@ class SettingsScreen extends StatelessWidget {
           icon: Icons.notifications_none_rounded,
           color: Ds.amber,
           title: 'Notifications',
-          subtitle: 'Alerts from every ALT app',
+          subtitle: 'ALTER’s alerts, and every ALT app’s',
           trailing: ValueListenableBuilder<int>(
-            valueListenable: altInbox.unread,
+            valueListenable: altInbox.badge,
             builder: (context, n, _) => Row(mainAxisSize: MainAxisSize.min, children: [
               if (n > 0) Pill('$n new', color: Ds.rose),
               Icon(Icons.chevron_right_rounded, color: Ds.textTertiary),

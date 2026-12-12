@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'client.dart';
 import 'errors.dart';
+import 'models.dart';
 
 /// One item in the person's ALT inbox (Module 2), the same in every ALT app.
 class AltNotification {
@@ -30,24 +31,69 @@ class AltNotification {
   bool get isMessage => AltInbox.messageTypes.contains(type);
 }
 
-/// Keeps the unread count live and delivers new notifications as they happen.
+/// Keeps the unread counts live and delivers new notifications as they happen.
 /// Uses ALT Core's Server-Sent Events stream on mobile and desktop, and polling on the web
 /// (browsers' HTTP client buffers streamed responses).
+///
+/// Each app lists its own notifications, with a switch to all of ALT (owner, 2026-12-12): [unread] and [list]
+/// are this app's (plus security alerts and ALT announcements, which are about the account), [allUnread] and
+/// `list(all: true)` are every app's.
 class AltInbox {
   /// Notification types that are messages (see [AltNotification.isMessage]); the same list as ALT Core's.
   static const messageTypes = {'chat.message', 'altera.message'};
 
   AltInbox(this.client, {http.Client? httpClient}) : _http = httpClient ?? http.Client() {
     client.currentUser.addListener(_onAccountChanged);
+    unread.addListener(_count);
+    waiting.addListener(_count);
     if (client.isSignedIn) start();
   }
 
   final AltAccountClient client;
   final http.Client _http;
 
-  /// Unread notifications, for badges.
+  /// This app's name on ALT Core (`alter`, `altera`, `altar`); null on the staff site, which sees everything.
+  String? get app => switch (client.platform) {
+        AltPlatform.alter => 'alter',
+        AltPlatform.altera => 'altera',
+        AltPlatform.altar => 'altar',
+        AltPlatform.admin => null,
+      };
+
+  /// Whether a notification is in this app's list (the same rule as ALT Core's `platform` filter).
+  bool isHere(AltNotification n) => app == null || n.platform == app || n.category == 'security' || n.platform == 'admin';
+
+  /// Unread notifications in this app's list.
   final ValueNotifier<int> unread = ValueNotifier<int>(0);
+
+  /// Unread notifications across ALT (shown on the switch).
+  final ValueNotifier<int> allUnread = ValueNotifier<int>(0);
+
+  /// Things waiting on this phone that are not from ALT Core (an update closed at the top of the screen).
+  final ValueNotifier<int> waiting = ValueNotifier<int>(0);
+
+  /// For bells: [unread] plus [waiting].
+  final ValueNotifier<int> badge = ValueNotifier<int>(0);
   final _incoming = StreamController<AltNotification>.broadcast();
+
+  void _count() => badge.value = unread.value + waiting.value;
+
+  String get _here => app == null ? '' : 'platform=$app';
+
+  void _counts(Object? body, {bool all = false}) {
+    if (body is! Map) return;
+    final n = (body['unreadCount'] as num?)?.toInt();
+    final everywhere = (body['allUnreadCount'] as num?)?.toInt();
+    if (n == null) return;
+    if (all || app == null) {
+      allUnread.value = n;
+      if (app == null) unread.value = n;
+    } else {
+      unread.value = n;
+      // An older ALT Core sends one count for everything.
+      allUnread.value = everywhere ?? n;
+    }
+  }
 
   /// New notifications as they arrive (e.g. to show a snackbar).
   Stream<AltNotification> get incoming => _incoming.stream;
@@ -61,6 +107,7 @@ class AltInbox {
     if (client.currentUser.value == null) {
       stop();
       unread.value = 0;
+      allUnread.value = 0;
     } else {
       start();
     }
@@ -73,16 +120,22 @@ class AltInbox {
     return body;
   }
 
-  Future<List<AltNotification>> list({bool unreadOnly = false, DateTime? before, int limit = 30}) async {
-    final q = <String>['limit=$limit', if (unreadOnly) 'unread=true', if (before != null) 'before=${Uri.encodeComponent(before.toUtc().toIso8601String())}'];
+  /// This app's notifications, or every app's with [all].
+  Future<List<AltNotification>> list({bool unreadOnly = false, DateTime? before, int limit = 30, bool all = false}) async {
+    final q = <String>[
+      'limit=$limit',
+      if (unreadOnly) 'unread=true',
+      if (before != null) 'before=${Uri.encodeComponent(before.toUtc().toIso8601String())}',
+      if (!all && _here.isNotEmpty) _here,
+    ];
     final body = Map<String, dynamic>.from(await _call('GET', '/notifications?${q.join('&')}') as Map);
-    unread.value = (body['unreadCount'] as num).toInt();
+    _counts(body, all: all);
+    if (all) unawaited(refreshCount());
     return (body['items'] as List).map((e) => AltNotification(Map<String, dynamic>.from(e as Map))).toList();
   }
 
   Future<void> markRead(String id) async {
-    final body = await _call('POST', '/notifications/$id/read') as Map;
-    unread.value = (body['unreadCount'] as num).toInt();
+    _counts(await _call('POST', '/notifications/$id/read${_here.isEmpty ? '' : '?$_here'}'));
   }
 
   /// Module 2: which categories reach the inbox and the phone, and the e-mail digest (`off`, `daily`, `weekly`).
@@ -91,15 +144,20 @@ class AltInbox {
   Future<Map<String, dynamic>> saveSettings({required List<String> muted, required List<String> pushMuted, required String digest}) async =>
       Map<String, dynamic>.from(await _call('PUT', '/notifications/settings', payload: {'muted': muted, 'pushMuted': pushMuted, 'digest': digest}) as Map);
 
-  Future<void> markAllRead() async {
-    await _call('POST', '/notifications/read-all');
-    unread.value = 0;
+  /// Marks this app's list read, or everything with [all].
+  Future<void> markAllRead({bool all = false}) async {
+    final body = await _call('POST', '/notifications/read-all${all || _here.isEmpty ? '' : '?$_here'}');
+    if (all) {
+      unread.value = 0;
+      allUnread.value = 0;
+    } else {
+      _counts(body);
+    }
   }
 
   Future<void> refreshCount() async {
     try {
-      final body = await _call('GET', '/notifications/unread-count') as Map;
-      unread.value = (body['unreadCount'] as num).toInt();
+      _counts(await _call('GET', '/notifications/unread-count${_here.isEmpty ? '' : '?$_here'}'));
     } catch (_) {}
   }
 
@@ -128,7 +186,7 @@ class AltInbox {
     try {
       final token = await client.accessToken();
       if (token == null) return;
-      final req = http.Request('GET', Uri.parse('${client.coreUrl}/notifications/stream'))
+      final req = http.Request('GET', Uri.parse('${client.coreUrl}/notifications/stream${_here.isEmpty ? '' : '?$_here'}'))
         ..headers['authorization'] = 'Bearer $token'
         ..headers['accept'] = 'text/event-stream';
       final res = await _http.send(req);
@@ -159,12 +217,15 @@ class AltInbox {
   void _dispatch(String? event, String data) {
     if (event == 'ready') {
       try {
-        unread.value = ((jsonDecode(data) as Map)['unreadCount'] as num).toInt();
+        _counts(jsonDecode(data));
       } catch (_) {}
     } else if (event == 'notification') {
       try {
         final n = AltNotification(Map<String, dynamic>.from(jsonDecode(data) as Map));
-        if (!n.isMessage) unread.value = unread.value + 1;
+        if (!n.isMessage) {
+          allUnread.value = allUnread.value + 1;
+          if (isHere(n)) unread.value = unread.value + 1;
+        }
         _incoming.add(n);
       } catch (_) {}
     }
@@ -182,6 +243,9 @@ class AltInbox {
     stop();
     client.currentUser.removeListener(_onAccountChanged);
     unread.dispose();
+    allUnread.dispose();
+    waiting.dispose();
+    badge.dispose();
     _incoming.close();
   }
 }

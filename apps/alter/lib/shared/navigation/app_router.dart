@@ -114,6 +114,7 @@ final goRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) => AltInboxScreen(
         inbox: altInbox,
+        updater: altUpdater,
         // ALTER's own screens here; Help & support, appeals and the rules (ALT account screens);
         // ALTAR's pages on its website; ALTERA opened, signed in.
         onOpen: (n) => openAltLink(

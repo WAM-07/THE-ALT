@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LlmProvider } from '../src/modules/ai/llm.js';
+import { notify } from '../src/lib/notify.js';
 import { ADMIN_EMAIL, auth, makeApp, signUp, uniq, type TestApp } from './helpers.js';
 
 const quiet: LlmProvider = { name: 'mock', complete: async () => ({ text: 'ok', provider: 'mock', model: 'm' }) };
@@ -46,6 +47,32 @@ describe('the ALT inbox (Module 2)', () => {
     expect((await inbox(u.accessToken, '?unread=true')).items).toHaveLength(1);
     await t.app.inject({ method: 'POST', url: '/notifications/read-all', headers: auth(u.accessToken) });
     expect((await t.app.inject({ method: 'GET', url: '/notifications/unread-count', headers: auth(u.accessToken) })).json()).toEqual({ unreadCount: 0 });
+  });
+
+  it('each app lists its own notifications, with security alerts and ALT announcements; all of ALT on request', async () => {
+    const u = await signUp(t);
+    const put = (platform: string, category: string, type: string) =>
+      notify(t.app.ctx.db, { userId: u.user.id, category: category as 'ai', type, title: type, platform: platform as 'alter' });
+    await put('alter', 'ai', 'ai.training_completed');
+    await put('altera', 'social', 'altera.follow');
+    await put('altar', 'transaction', 'ai.rented_out');
+    await put('core', 'security', 'security.new_sign_in');
+    await put('core', 'transaction', 'wallet.starter_funds');
+    await put('admin', 'system', 'system.announcement');
+
+    const altar = await inbox(u.accessToken, '?platform=altar');
+    expect(types(altar.items).sort()).toEqual(['ai.rented_out', 'security.new_sign_in', 'system.announcement']);
+    expect(altar).toMatchObject({ unreadCount: 3, allUnreadCount: 6 });
+    expect(types((await inbox(u.accessToken, '?platform=alter')).items).sort()).toEqual(['ai.training_completed', 'security.new_sign_in', 'system.announcement']);
+    expect((await inbox(u.accessToken)).items).toHaveLength(6);
+    expect((await inbox(u.accessToken)).allUnreadCount).toBeUndefined();
+
+    // "Mark all read" in ALTAR clears ALTAR's list only.
+    const read = await t.app.inject({ method: 'POST', url: '/notifications/read-all?platform=altar', headers: auth(u.accessToken) });
+    expect(read.json()).toEqual({ unreadCount: 0, allUnreadCount: 3 });
+    const counted = await t.app.inject({ method: 'GET', url: '/notifications/unread-count?platform=altera', headers: auth(u.accessToken) });
+    expect(counted.json()).toEqual({ unreadCount: 1, allUnreadCount: 3 });
+    expect((await t.app.inject({ method: 'GET', url: '/notifications?platform=command', headers: auth(u.accessToken) })).statusCode).toBe(400);
   });
 
   it('warns about lockouts and password and two-factor changes', async () => {

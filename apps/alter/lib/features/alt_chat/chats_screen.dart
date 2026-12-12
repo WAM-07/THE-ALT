@@ -234,7 +234,7 @@ class _ChatsScreenState extends State<ChatsScreen> with WidgetsBindingObserver {
           Row(children: [
             Expanded(child: Text('Chats', style: Ds.title1)),
             ValueListenableBuilder<int>(
-              valueListenable: altInbox.unread,
+              valueListenable: altInbox.badge,
               builder: (context, n, _) => RoundIconButton(
                 icon: Icons.notifications_none_rounded,
                 tooltip: 'Notifications',

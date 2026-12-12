@@ -23,6 +23,10 @@ class AuthService {
   /// The ALT inbox shared with ALTER and ALTAR: security alerts and news about the person's AI.
   late final AltInbox inbox = AltInbox(alt);
 
+  /// New builds of ALTERA, offered at the top of the app and, once closed there, in the notifications (the build
+  /// number comes from deploy/beta/build-apks.ps1).
+  late final AltUpdater updater = AltUpdater(alt, build: const int.fromEnvironment('ALT_BUILD'), inbox: inbox);
+
   String get baseUrl => AppConfig.baseUrl;
   final _storage = const FlutterSecureStorage();
   static const String _userKey = 'altera.user_bundle';
