@@ -547,12 +547,16 @@ router.post('/:messageId/report', authMiddleware, async (req, res) => {
 });
 
 // ─── POST /messages/:id/react — React to message ──────────────────────────────
+// Only the six quick reactions, and only by the two people in the conversation (2026-12-12: anyone signed in could
+// react to any message by its id).
+const REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍'];
 router.post('/:messageId/react', authMiddleware, async (req, res) => {
   try {
-    const { emoji } = req.body;
+    const { emoji } = req.body || {};
+    if (!REACTIONS.includes(emoji)) return res.status(400).json({ message: 'Choose one of the reactions' });
     const message = await db.queryOne(
-      `SELECT reactions FROM messages WHERE id = $1`,
-      [req.params.messageId]
+      `SELECT reactions FROM messages WHERE id = $1 AND (sender_id = $2 OR recipient_id = $2) AND NOT is_unsended`,
+      [req.params.messageId, req.userId]
     );
     if (!message) return res.status(404).json({ message: 'Message not found' });
 

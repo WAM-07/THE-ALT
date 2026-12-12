@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:alt_account/alt_account.dart' show AltMenuAction, AltReactionChips, altRectOf, showAltMessageMenu;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,6 +57,8 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   bool _isSending = false;
 
   bool _hasText = false;
+  // Each message's bubble, to lift it out when it is held.
+  final _bubbleKeys = <String, GlobalKey>{};
 
   // Voice notes. Hold the mic to record and release to send (slide left to cancel, up to lock it), or tap it
   // to record hands-free with delete, pause/resume and send. Notes are 1 s to 5 min.
@@ -460,108 +463,48 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     );
   }
 
-  void _showMessageOptions(Message message, bool isMe) {
+  static const _reactions = ['❤️', '😂', '😮', '😢', '😡', '👍'];
+
+  /// My reaction on a message, if any.
+  String? _myReaction(Message message) {
+    final me = ref.read(authStateProvider).user?.id;
+    return message.reactions.where((r) => r.userId == me).map((r) => r.emoji).firstOrNull;
+  }
+
+  /// ALTERA keeps one reaction each; the same one again takes it back.
+  void _react(Message message, String? emoji) {
+    final to = emoji ?? _myReaction(message);
+    if (to != null) ref.read(messagingProvider.notifier).reactToMessage(widget.conversation.id, message.id, to);
+  }
+
+  /// Holding a message (owner, 2026-12-12, like Instagram's chats): it lifts out of the blurred chat and a menu
+  /// grows from it, with the reactions at the bottom.
+  void _showMessageOptions(Message message, bool isMe, Widget bubble) {
     if (_isSelectionMode) return;
-    showModalBottomSheet(
-      context: context,
-      useRootNavigator: true, // above the home screen's frosted bar
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          color: Theme.of(ctx).cardColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Theme.of(ctx).dividerColor,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Emoji Reactions
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: ['â¤ï¸', 'ðŸ˜‚', 'ðŸ˜®', 'ðŸ˜¢', 'ðŸ˜¡', 'ðŸ‘'].map((emoji) {
-                    return GestureDetector(
-                      onTap: () {
-                        ref.read(messagingProvider.notifier).reactToMessage(widget.conversation.id, message.id, emoji);
-                        Navigator.pop(ctx);
-                      },
-                      child: Text(emoji, style: const TextStyle(fontSize: 28)),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const Divider(height: 32),
-              ListTile(
-                leading: const Icon(Icons.copy_rounded),
-                title: const Text('Copy Text'),
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: message.content));
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Copied to clipboard'), behavior: SnackBarBehavior.floating),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.reply_rounded),
-                title: const Text('Forward'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _toggleSelectionMode(message);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.check_box_outlined),
-                title: const Text('Select'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _toggleSelectionMode(message);
-                },
-              ),
-              // Something someone sent you: ALT staff can review it (and remove it).
-              if (!isMe && !message.isUnsended)
-                ListTile(
-                  leading: const Icon(Icons.flag_outlined, color: Colors.red),
-                  title: const Text('Report', style: TextStyle(color: Colors.red)),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _reportMessage(message);
-                  },
-                ),
-              if (isMe)
-                ListTile(
-                  leading: const Icon(Icons.undo_rounded, color: Colors.red),
-                  title: const Text('Unsend Message', style: TextStyle(color: Colors.red)),
-                  onTap: () {
-                    ref.read(messagingProvider.notifier).unsendMessage(widget.conversation.id, message.id);
-                    Navigator.pop(ctx);
-                  },
-                ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Delete for me', style: TextStyle(color: Colors.red)),
-                onTap: () {
-                  ref.read(messagingProvider.notifier).deleteMessage(widget.conversation.id, message.id);
-                  Navigator.pop(ctx);
-                },
-              ),
-              const SizedBox(height: 16),
-            ],
-          ),
-        ),
-      ),
+    final anchor = altRectOf(_bubbleKeys[message.id]!);
+    if (anchor == null) return;
+    showAltMessageMenu(
+      context,
+      anchor: anchor,
+      alignRight: isMe,
+      preview: bubble,
+      actions: [
+        if (message.content.isNotEmpty)
+          AltMenuAction('Copy', Icons.copy_rounded, () {
+            Clipboard.setData(ClipboardData(text: message.content));
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied to clipboard'), behavior: SnackBarBehavior.floating));
+          }),
+        AltMenuAction('Forward', Icons.reply_rounded, () => _toggleSelectionMode(message)),
+        AltMenuAction('Select', Icons.check_box_outlined, () => _toggleSelectionMode(message)),
+        // Something someone sent you: ALT staff can review it (and remove it).
+        if (!isMe) AltMenuAction('Report', Icons.flag_outlined, () => _reportMessage(message), destructive: true),
+        if (isMe)
+          AltMenuAction('Unsend', Icons.undo_rounded, () => ref.read(messagingProvider.notifier).unsendMessage(widget.conversation.id, message.id), destructive: true),
+        AltMenuAction('Delete for me', Icons.delete_outline, () => ref.read(messagingProvider.notifier).deleteMessage(widget.conversation.id, message.id), destructive: true),
+      ],
+      reactions: _reactions,
+      chosen: _myReaction(message),
+      onReact: (emoji) => _react(message, emoji),
     );
   }
 
@@ -1064,6 +1007,17 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     );
   }
 
+  /// The reactions on a message, one chip per emoji, most chosen first.
+  List<({String emoji, int count, bool mine})> _grouped(Message message) {
+    final me = ref.read(authStateProvider).user?.id;
+    final out = <String, ({String emoji, int count, bool mine})>{};
+    for (final r in message.reactions) {
+      final had = out[r.emoji];
+      out[r.emoji] = (emoji: r.emoji, count: (had?.count ?? 0) + 1, mine: (had?.mine ?? false) || r.userId == me);
+    }
+    return out.values.toList()..sort((a, b) => b.count.compareTo(a.count));
+  }
+
   Widget _buildMessageBubble({
     required Message message,
     required bool isCurrentUser,
@@ -1096,6 +1050,63 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
 
     final sharedPost = SharedPostPreview.fromMessageContent(message.content);
     final mediaUrl = message.mediaUrl;
+    final bubble = Container(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.of(context).size.width * 0.7,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: isCurrentUser
+            ? AppColors.primary
+            : Theme.of(context).dividerColor.withOpacity(0.1),
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(20),
+          topRight: const Radius.circular(20),
+          bottomLeft: Radius.circular(isCurrentUser ? 20 : 0),
+          bottomRight: Radius.circular(isCurrentUser ? 0 : 20),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (sharedPost != null) ...[
+            if ((sharedPost.note ?? '').trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _buildMessageText(
+                  sharedPost.note!.trim(),
+                  isCurrentUser,
+                ),
+              ),
+            _SharedPostPreviewCard(
+              preview: sharedPost,
+              isCurrentUser: isCurrentUser,
+            ),
+          ] else ...[
+            if (message.content.isNotEmpty)
+              _buildMessageText(message.content, isCurrentUser),
+            if (mediaUrl != null && mediaUrl.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.only(
+                  top: message.content.isNotEmpty ? 8 : 0,
+                ),
+                child: _MessageMediaPreview(
+                  mediaUrl: mediaUrl,
+                  mediaType: message.mediaType,
+                  isCurrentUser: isCurrentUser,
+                  status: message.status,
+                  onPlayed: () => ref
+                      .read(messagingProvider.notifier)
+                      .markVoiceMessagePlayed(
+                        message.conversationId,
+                        message.id,
+                      ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1114,7 +1125,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
             const SizedBox(width: 8),
           ],
           GestureDetector(
-            onLongPress: () => _showMessageOptions(message, isCurrentUser),
+            onLongPress: () => _showMessageOptions(message, isCurrentUser, bubble),
             onTap: _isSelectionMode ? () => _toggleMessageSelection(message.id) : null,
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1155,82 +1166,13 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                           ],
                         ),
                       ),
-                    Container(
-                      constraints: BoxConstraints(
-                        maxWidth: MediaQuery.of(context).size.width * 0.7,
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isCurrentUser
-                            ? AppColors.primary
-                            : Theme.of(context).dividerColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.only(
-                          topLeft: const Radius.circular(20),
-                          topRight: const Radius.circular(20),
-                          bottomLeft: Radius.circular(isCurrentUser ? 20 : 0),
-                          bottomRight: Radius.circular(isCurrentUser ? 0 : 20),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (sharedPost != null) ...[
-                            if ((sharedPost.note ?? '').trim().isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: _buildMessageText(
-                                  sharedPost.note!.trim(),
-                                  isCurrentUser,
-                                ),
-                              ),
-                            _SharedPostPreviewCard(
-                              preview: sharedPost,
-                              isCurrentUser: isCurrentUser,
-                            ),
-                          ] else ...[
-                            if (message.content.isNotEmpty)
-                              _buildMessageText(message.content, isCurrentUser),
-                            if (mediaUrl != null && mediaUrl.isNotEmpty)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  top: message.content.isNotEmpty ? 8 : 0,
-                                ),
-                                child: _MessageMediaPreview(
-                                  mediaUrl: mediaUrl,
-                                  mediaType: message.mediaType,
-                                  isCurrentUser: isCurrentUser,
-                                  status: message.status,
-                                  onPlayed: () => ref
-                                      .read(messagingProvider.notifier)
-                                      .markVoiceMessagePlayed(
-                                        message.conversationId,
-                                        message.id,
-                                      ),
-                                ),
-                              ),
-                          ],
-                        ],
-                      ),
-                    ),
+                    KeyedSubtree(key: _bubbleKeys.putIfAbsent(message.id, GlobalKey.new), child: bubble),
                     if (message.reactions.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Wrap(
-                          spacing: 4,
-                          children: message.reactions.map((r) {
-                            return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).cardColor,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Theme.of(context).dividerColor, width: 0.5),
-                                boxShadow: [
-                                  BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 2),
-                                ],
-                              ),
-                              child: Text(r.emoji, style: const TextStyle(fontSize: 12)),
-                            );
-                          }).toList(),
+                        child: AltReactionChips(
+                          reactions: _grouped(message),
+                          onTap: (emoji) => _react(message, emoji == _myReaction(message) ? null : emoji),
                         ),
                       ),
                     const SizedBox(height: 2),

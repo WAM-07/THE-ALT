@@ -318,6 +318,13 @@ describe('social features on the shared database', () => {
     await say(a, b, 'Not yet.');
     const nasty = await say(a, b, 'Do it or you will regret it.');
 
+    // Reactions: the six quick ones, only by the two people in it; the same one again takes it back.
+    const outsider = await altAccount('altera');
+    expect((await api('POST', `/messages/${nasty}/react`, outsider.token, { emoji: '😂' })).status).toBe(404);
+    expect((await api('POST', `/messages/${nasty}/react`, b.token, { emoji: '<b>' })).status).toBe(400);
+    expect((await api('POST', `/messages/${nasty}/react`, b.token, { emoji: '😮' })).body.reactions).toEqual([{ user_id: b.id, emoji: '😮' }]);
+    expect((await api('POST', `/messages/${nasty}/react`, b.token, { emoji: '😮' })).body.reactions).toEqual([]);
+
     expect((await api('POST', `/messages/${nasty}/report`, a.token, { reason: 'Threats' })).status).toBe(404); // your own message
     expect((await api('POST', `/messages/${nasty}/report`, b.token, {})).status).toBe(400);
     const res = await api('POST', `/messages/${nasty}/report`, b.token, { reason: 'Threats or violence' });
