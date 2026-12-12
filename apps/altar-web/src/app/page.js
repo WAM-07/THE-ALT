@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { fetchAiPage as fetchPage } from "../contexts/AIContext";
 import { useTheme } from "../contexts/ThemeContext";
+import { useDesign } from "../contexts/DesignContext";
 import AICard from "../components/AICard";
 import AitArt from "../components/AitArt";
 import { Avatar, Button, Chip, Empty, SectionHead, Shape, VerifiedTick } from "../components/ui";
@@ -11,6 +12,7 @@ import { CountUp, Reveal, useParallax, useTilt } from "../components/motion";
 import { mediaUrl, publicApi } from "../lib/alt";
 import { networkName, timeAgo } from "../lib/format";
 import { PageLoader } from "../components/BrandLogo";
+import SkillsHero from "../components/skills/SkillsHero";
 
 export default function HomePage() {
   return (
@@ -22,6 +24,7 @@ export default function HomePage() {
 
 function Home() {
   const { theme } = useTheme();
+  const { design } = useDesign();
   const params = useSearchParams();
   const router = useRouter();
   const urlQuery = params.get("q") ?? "";
@@ -104,7 +107,18 @@ function Home() {
 
   return (
     <>
-      <Hero models={newest} count={top?.total ?? 0} creators={creators?.total ?? 0} network={network} />
+      {design === "skills" ? (
+        <SkillsHero
+          models={newest}
+          ready={top !== null || Boolean(error)}
+          count={top?.total ?? 0}
+          creators={creators?.total ?? 0}
+          network={network}
+          fallback={<Hero models={newest} count={top?.total ?? 0} creators={creators?.total ?? 0} network={network} />}
+        />
+      ) : (
+        <Hero models={newest} count={top?.total ?? 0} creators={creators?.total ?? 0} network={network} />
+      )}
       <Ticker models={newest} />
 
       {top === null && feed === null ? (
@@ -325,7 +339,7 @@ function Ticker({ models }) {
   const strip = Array.from({ length: copies }, () => items).flat();
   return (
     <section className="overflow-hidden py-6" aria-label="Latest mints">
-      <div className="-mx-4 -rotate-[1.5deg] bg-pop py-3 text-pop-ink">
+      <div data-skew="" className="sk-skew -mx-4 -rotate-[1.5deg] bg-pop py-3 text-pop-ink">
         <div className="flex w-max animate-marquee items-center" style={{ "--marquee-duration": `${strip.length * 3}s` }}>
           {strip.map((m, i) => (
             <Link
@@ -409,7 +423,7 @@ function NewlyMinted({ models }) {
               <th className="hidden py-3 pr-5 text-right font-semibold sm:table-cell">Minted</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="sk-rows">
             {models.map((m, i) => (
               <tr key={m.id} className="group border-t border-line">
                 <td className="py-3 pl-5 text-ink-3">{i + 1}</td>
@@ -464,8 +478,12 @@ function WaysToHold({ dark }) {
     ["Subscribe", "text-b2", "Monthly access alongside other subscribers, for AIs whose owners offer it.", "Many people, monthly"],
   ];
   return (
-    <section data-theme={dark ? "night" : undefined} className={`my-12 bg-canvas text-ink ${dark ? "" : "border-y border-line"}`}>
-      <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-6 lg:py-20">
+    <section data-theme={dark ? "night" : undefined} className={`sk-ways my-12 bg-canvas text-ink ${dark ? "" : "border-y border-line"}`}>
+      <div className="sk-ways-pin relative mx-auto max-w-[1320px] px-4 py-16 sm:px-6 lg:py-20">
+        {/* Skills only: the three words, huge and outlined, drifting behind the cards as the section plays. */}
+        <div className="sk-only sk-bigword pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 font-display font-extrabold" aria-hidden="true">
+          <span>Own</span> <span>Rent</span> <span>Subscribe</span>
+        </div>
         <div className="mb-10 max-w-2xl">
           <p className="ui-eyebrow mb-1 text-sm font-semibold text-accent-text">How ALTAR works</p>
           <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Three ways to hold an AI</h2>
@@ -473,7 +491,7 @@ function WaysToHold({ dark }) {
         </div>
         <div className="grid gap-4 md:grid-cols-3">
           {ways.map(([title, color, text, tag], i) => (
-            <Reveal key={title} delay={i * 120} className="group relative overflow-hidden rounded-3xl border border-line bg-surface p-7">
+            <Reveal key={title} delay={i * 120} className="sk-way group relative overflow-hidden rounded-3xl border border-line bg-surface p-7">
               <Shape variant={i} className={`absolute -right-10 -top-10 h-36 w-36 ${color} opacity-90 transition-[scale] duration-500 group-hover:scale-125 ${i === 1 ? "animate-spin-slow" : "animate-morph"}`} />
               <p className="relative font-display text-2xl font-bold">{title}</p>
               <p className="relative mt-3 text-ink-2">{text}</p>
@@ -496,7 +514,7 @@ function Creators({ creators }) {
   return (
     <Reveal as="section" className="mx-auto max-w-[1320px] px-4 pb-16 sm:px-6 lg:pb-24">
       <SectionHead eyebrow="The people behind them" title="Creators" />
-      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
+      <div className="sk-creators grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
         {creators.map((person) => (
           <Link key={person.id} href={`/creator/${person.handle}`} className="group overflow-hidden rounded-3xl border border-line bg-surface transition hover:-translate-y-1 hover:shadow-card">
             <div className="flex h-20">
@@ -522,13 +540,13 @@ function Creators({ creators }) {
 function SellBand() {
   return (
     <Reveal as="section" className="mx-auto max-w-[1320px] px-4 pb-20 sm:px-6">
-      <div className="relative overflow-hidden rounded-[36px] bg-accent px-6 py-12 text-accent-ink sm:px-12 sm:py-16">
+      <div className="sk-sell relative overflow-hidden rounded-[36px] bg-accent px-6 py-12 text-accent-ink sm:px-12 sm:py-16">
         <Shape variant={1} className="absolute -right-16 -top-16 h-64 w-64 animate-spin-slow text-b4 opacity-90" />
         <Shape variant={0} className="absolute -bottom-24 right-40 hidden h-56 w-56 animate-morph text-b2 md:block" />
         <div className="relative max-w-xl">
           <h2 className="font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Built an AI in ALTER?</h2>
           <p className="mt-4 text-lg opacity-80">Deploy it there to mint its AI Identity Token. Then set a price, a daily rent or a subscription here, and earn royalties when it changes hands.</p>
-          <Link href="/list-ai" className="mt-8 inline-flex h-12 items-center rounded-full bg-[#131613] px-7 font-semibold text-white transition hover:opacity-90">
+          <Link href="/list-ai" data-magnetic="" className="mt-8 inline-flex h-12 items-center rounded-full bg-[#131613] px-7 font-semibold text-white transition hover:opacity-90">
             List your AI
           </Link>
         </div>

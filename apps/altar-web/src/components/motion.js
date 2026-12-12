@@ -7,8 +7,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 // The design chosen in the Appearance lab (DesignContext). Original is ALTAR before the motion of 12 Dec: no pops,
-// shakes or fireworks. Skills keeps them, shorter and without overshoot.
+// shakes or fireworks. Skills and Calm keep them, shorter and without overshoot.
 const design = () => (typeof document === "undefined" ? "skills" : document.documentElement.dataset.design || "skills");
+const crisp = () => design() === "skills" || design() === "calm";
 const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 /** Calls `onShow` once, the first time the element scrolls into view. */
@@ -125,7 +126,7 @@ export function useParallax() {
 /** Pops an element: it shrinks, overshoots and settles (a star chosen, a reaction landing). */
 export function popIn(el, delay = 0) {
   if (!el?.animate || reducedMotion() || design() === "original") return;
-  if (design() === "skills") {
+  if (crisp()) {
     el.animate([{ scale: "0.7" }, { scale: "1" }], { duration: 240, delay, easing: EASE_OUT, fill: "backwards" });
     return;
   }
@@ -135,7 +136,7 @@ export function popIn(el, delay = 0) {
 /** Shakes an element side to side (a wrong password or code). */
 export function shake(el) {
   if (!el?.animate || reducedMotion() || design() === "original") return;
-  if (design() === "skills") {
+  if (crisp()) {
     el.animate([{ translate: "0" }, { translate: "-6px" }, { translate: "5px" }, { translate: "-3px" }, { translate: "0" }], { duration: 320, easing: EASE_OUT });
     return;
   }

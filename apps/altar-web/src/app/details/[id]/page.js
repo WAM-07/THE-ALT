@@ -16,6 +16,7 @@ import PicturePicker from "../../../components/PicturePicker";
 import { useAI } from "../../../contexts/AIContext";
 import { networkName, percent, polText, shortAddress, timeAgo } from "../../../lib/format";
 import { PageLoader } from "../../../components/BrandLogo";
+import { useDesign } from "../../../contexts/DesignContext";
 
 const OFFERS = [
   ["own", "Own", "The AIT moves to your wallet, with every right."],
@@ -44,6 +45,9 @@ export default function AgentDetails() {
   const [picking, setPicking] = useState(false);
   const { reload: reloadCatalog } = useAI();
   const tilt = useTilt(5);
+  // The Skills design lets the token be turned over to show its on-chain facts.
+  const { design } = useDesign();
+  const [flipped, setFlipped] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -198,7 +202,10 @@ export default function AgentDetails() {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
         {/* The token: its artwork with the AI's picture on top */}
         <div className="lg:sticky lg:top-24 lg:self-start">
-          <div {...tilt} className="tilt animate-rise rounded-[32px] border border-line bg-surface p-3 shadow-card">
+          <div className={design === "skills" && token ? "sk-flip" : undefined} data-flipped={(design === "skills" && token && flipped) || undefined}>
+          <div className="sk-sway">
+          <div className="sk-flip-inner">
+          <div {...tilt} inert={(design === "skills" && flipped) || undefined} className="sk-face tilt animate-rise rounded-[32px] border border-line bg-surface p-3 shadow-card">
             <div className="relative aspect-square overflow-hidden rounded-[24px]">
               <span className="tilt-shine absolute inset-0 z-10" />
               <AitArt seed={model.artSeed} motion="always" />
@@ -215,6 +222,52 @@ export default function AgentDetails() {
               </div>
             </div>
           </div>
+          {design === "skills" && token && (
+            <div className="sk-back rounded-[32px] border border-line bg-surface p-3 shadow-card" inert={!flipped || undefined}>
+              <div className="relative flex h-full flex-col overflow-hidden rounded-[24px] bg-sunken p-6 sm:p-8">
+                <svg viewBox="0 0 100 100" className="pointer-events-none absolute -right-[12%] top-1/2 h-[78%] -translate-y-1/2 text-ink/[0.07]" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="M50 4 89.8 27v46L50 96 10.2 73V27Z" strokeWidth="5" />
+                  <path d="M50 18 77.7 34v32L50 82 22.3 66V34Z" strokeWidth="2" />
+                </svg>
+                <p className="text-sm font-semibold text-ink-3">AI Identity Token</p>
+                <p className="font-display text-6xl font-extrabold tracking-tight sm:text-7xl">#{token.tokenId}</p>
+                <p className="mt-2 text-sm text-ink-2">{model.name}&apos;s proof of who made it and who owns it, kept on {networkName(token.chainId)}.</p>
+                <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-3 pt-6 text-sm">
+                  <div>
+                    <dt className="text-ink-3">Minted</dt>
+                    <dd className="font-semibold">{new Date(token.mintedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-3">Creator royalty</dt>
+                    <dd className="font-semibold">{percent(model.royaltyBps)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-3">Owner wallet</dt>
+                    <dd className="font-mono text-xs font-semibold">{shortAddress(chain?.owner ?? token.owner)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-3">Contract</dt>
+                    <dd className="font-mono text-xs font-semibold">{shortAddress(token.contract)}</dd>
+                  </div>
+                </dl>
+                <Link href={`/verify/${token.tokenId}`} className="mt-5 text-sm font-semibold text-accent-text underline underline-offset-4">
+                  Check it on-chain
+                </Link>
+              </div>
+            </div>
+          )}
+          </div>
+          </div>
+          </div>
+          {design === "skills" && token && (
+            <button type="button" onClick={() => setFlipped((f) => !f)} className="press mt-4 inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink-2 hover:text-ink">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-3-6.7" />
+                <path d="M21 4v5h-5" />
+              </svg>
+              {flipped ? "Show the artwork" : "Turn the token over"}
+            </button>
+          )}
         </div>
 
         {/* Who it is, how to get it, and its proof */}
