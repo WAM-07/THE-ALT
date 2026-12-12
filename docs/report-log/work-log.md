@@ -155,6 +155,21 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   Prompts now know today's date, and tagged replies use the owner's voice. Found: the beta's adapter inference server
   (RTX PC) was offline, so trained versions answered from the base model.
 
+## 2026-12-12
+
+- **ALT Chat order:** the person's message and the AI's note were saved in one transaction with the same time, so the
+  reply could show first. Each message now gets the clock time (`clock_timestamp()`), and ties put the person first.
+- **Tagged replies answer the right message:** the history goes to the model as dated background, then the one message
+  to answer, in its own language and script. Before, Tayyab's AI answered "kya hall hai?" with "Thanks for the heads
+  up", replying to two-day-old messages. Live check: Groq "Sab theek hai, tum?".
+- **The update offer** can be moved to the notifications, paused and resumed (HTTP Range), and shows its progress in
+  megabytes. A crash found on the Android emulator was fixed, with a widget test.
+- **Notifications per app:** each app shows its own (plus security alerts and ALT announcements), and a switch at the
+  top right shows every app's. Same design in ALTER, ALTERA and ALTAR; Core's routes take `?platform=`.
+- **Download pages** `/get/alter` and `/get/altera` on ALTAR web: what each app does, a QR code to the APK (new public
+  routes `/core/apps/:app/latest` and `/download`), checked by decoding the QR code from a screenshot.
+- Tests: backend 303, Flutter 56 (`alt_account` 43, ALTER 9, ALTERA 4). Not committed or pushed (owner's rule).
+
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
