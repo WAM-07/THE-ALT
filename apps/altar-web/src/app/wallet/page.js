@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import AitArt from "../../components/AitArt";
 import ConfirmSpend from "../../components/ConfirmSpend";
+import { celebrate } from "../../components/motion";
 import LinkedWallets from "../../components/LinkedWallets";
 import { Avatar, Button, Card, Chip, Shape, Spinner } from "../../components/ui";
 import { CountUp } from "../../components/motion";
@@ -290,7 +291,7 @@ export default function WalletPage() {
       </Card>
 
       {dialog === "withdraw" && (
-        <ConfirmSpend title={`Withdraw ${polText(w.earnings)}`} action="Withdraw" intent={{ action: "withdraw" }} onClose={() => setDialog(null)} onConfirm={(confirm) => altWallet.withdraw(confirm)} onDone={(r) => (setNotice(`${polText(r.amount)} moved into your wallet.`), load())}>
+        <ConfirmSpend title={`Withdraw ${polText(w.earnings)}`} action="Withdraw" intent={{ action: "withdraw" }} onClose={() => setDialog(null)} onConfirm={(confirm) => altWallet.withdraw(confirm)} onDone={(r) => (setNotice(`${polText(r.amount)} moved into your wallet.`), celebrate({ title: "Paid out", message: `${polText(r.amount)} of your earnings is in your ALT wallet.` }), load())}>
           Your earnings move from the marketplace contract into your ALT wallet.
         </ConfirmSpend>
       )}

@@ -6,7 +6,7 @@ import { initials } from "../lib/format";
 // and their pieces from here, so every page looks like the same product.
 
 export const btn = {
-  base: "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none",
+  base: "press inline-flex items-center justify-center gap-2 rounded-full font-semibold disabled:opacity-50 disabled:pointer-events-none",
   size: { sm: "h-9 px-4 text-sm", md: "h-11 px-5 text-[15px]", lg: "h-13 px-7 text-base" },
   kind: {
     pop: "bg-pop text-pop-ink hover:opacity-90",

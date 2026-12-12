@@ -1,12 +1,14 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { altar, mediaUrl } from "../lib/alt";
+import { popIn } from "./motion";
 import ReportForm, { REPORT_REASONS } from "./ReportForm";
 import { timeAgo } from "../lib/format";
 import { Avatar, Button, Card } from "./ui";
 
 const BASIS = { bought: "Bought it", rented: "Rented it", subscribed: "Subscribed" };
+const RATING_WORDS = ["Poor", "Fair", "Good", "Great", "Loved it"];
 
 export function Stars({ value, size = "text-base" }) {
   const full = Math.round(value);
@@ -27,6 +29,9 @@ export default function Reviews({ ai, onChange }) {
   const [data, setData] = useState(null);
   const [mine, setMine] = useState(null);
   const [rating, setRating] = useState(0);
+  // The stars light up to where the pointer is, and pop in one after another when chosen.
+  const [hover, setHover] = useState(0);
+  const stars = useRef([]);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,12 +97,26 @@ export default function Reviews({ ai, onChange }) {
       {showForm && (
         <form onSubmit={save} className="animate-page-in mt-4 rounded-2xl bg-sunken/60 p-4">
           <p className="text-sm font-semibold">{mine.review ? "Edit your review" : `You ${mine.basis === "bought" ? "own" : mine.basis === "rented" ? "rented" : "subscribed to"} ${ai.name}. How was it?`}</p>
-          <div className="mt-2 flex gap-1" role="radiogroup" aria-label="Rating">
+          <div className="mt-2 flex items-center gap-1" role="radiogroup" aria-label="Rating" onPointerLeave={() => setHover(0)}>
             {[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} star${n === 1 ? "" : "s"}`} onClick={() => setRating(n)} className={`text-3xl transition hover:scale-110 ${n <= rating ? "text-amber-500" : "text-ink-3/40"}`}>
+              <button
+                key={n}
+                ref={(el) => (stars.current[n - 1] = el)}
+                type="button"
+                role="radio"
+                aria-checked={rating === n}
+                aria-label={`${n} star${n === 1 ? "" : "s"}`}
+                onPointerEnter={() => setHover(n)}
+                onClick={() => {
+                  setRating(n);
+                  stars.current.slice(0, n).forEach((el, i) => popIn(el, i * 45));
+                }}
+                className={`press text-3xl ${n <= (hover || rating) ? "text-amber-500" : "text-ink-3/40"}`}
+              >
                 ★
               </button>
             ))}
+            {(hover || rating) > 0 && <span className="ml-2 text-sm font-semibold text-ink-2">{RATING_WORDS[(hover || rating) - 1]}</span>}
           </div>
           <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={3} placeholder="What was it good at? (optional)" className="mt-3 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-[15px] text-ink outline-none focus:border-ink/30" />
           {error && <p className="mt-2 rounded-2xl bg-rose-500/10 px-4 py-2 text-sm text-rose-600">{error}</p>}

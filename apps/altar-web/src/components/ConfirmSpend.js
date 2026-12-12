@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { confirmInAltWindow } from "../lib/alt";
+import { shake } from "./motion";
 import { Button } from "./ui";
 
 /**
@@ -20,6 +21,12 @@ export default function ConfirmSpend({ title, children, action = "Confirm", inte
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const form = useRef(null);
+  // Something entered was wrong: say so, and the card shakes.
+  const fail = (message) => {
+    setError(message);
+    shake(form.current);
+  };
   // Typing the password here is only the fallback when the ALT window can't open.
   const [onPage, setOnPage] = useState(!intent);
 
@@ -48,7 +55,7 @@ export default function ConfirmSpend({ title, children, action = "Confirm", inte
     try {
       await run({ approval: answer.approval });
     } catch (err) {
-      setError(err.message);
+      fail(err.message);
       setBusy(false);
     }
   };
@@ -56,13 +63,13 @@ export default function ConfirmSpend({ title, children, action = "Confirm", inte
   const submit = async (e) => {
     e.preventDefault();
     if (!onPage) return inAltWindow();
-    if (!secret.trim()) return setError(mode === "password" ? "Please enter your password." : "Please enter the code.");
+    if (!secret.trim()) return fail(mode === "password" ? "Please enter your password." : "Please enter the code.");
     setBusy(true);
     setError(null);
     try {
       await run(mode === "password" ? { password: secret } : { code: secret.trim() });
     } catch (err) {
-      setError(err.message);
+      fail(err.message);
       setBusy(false);
     }
   };
@@ -70,7 +77,7 @@ export default function ConfirmSpend({ title, children, action = "Confirm", inte
   return (
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => !busy && onClose()} />
-      <form onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="animate-page-in relative w-full max-w-md rounded-t-[28px] border border-line bg-surface p-6 shadow-card sm:rounded-[28px] sm:p-7">
+      <form ref={form} onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="animate-page-in relative w-full max-w-md rounded-t-[28px] border border-line bg-surface p-6 shadow-card sm:rounded-[28px] sm:p-7">
         <h2 id="confirm-title" className="font-display text-xl font-bold">
           {title}
         </h2>

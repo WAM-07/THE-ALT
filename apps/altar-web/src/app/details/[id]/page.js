@@ -7,7 +7,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { useWishlist } from "../../../contexts/WishlistContext";
 import AitArt from "../../../components/AitArt";
 import { Avatar, Button, Card, Chip, VerifiedTick } from "../../../components/ui";
-import { useTilt } from "../../../components/motion";
+import { celebrate, useTilt } from "../../../components/motion";
 import { altar, continueWithAlt, conversations, mediaUrl, pictures, publicApi, support, wallet } from "../../../lib/alt";
 import ConfirmSpend from "../../../components/ConfirmSpend";
 import Reviews from "../../../components/Reviews";
@@ -150,6 +150,7 @@ export default function AgentDetails() {
             setNotice(null);
             reloadCatalog();
             setVersion((v) => v + 1);
+            celebrate({ title: `${model.name} is yours`, message: "Its identity token is in your ALT wallet, with every right." });
           }}
         >
           You pay <b className="text-ink">{polText(listing.sale.price)}</b> from your ALT wallet and {model.name}&apos;s identity token moves to you, with every right. ALT pays the network fee.
@@ -162,7 +163,10 @@ export default function AgentDetails() {
           intent={{ action: "rent", ai: { id: model.id, handle: model.handle }, params: { days, pricePerDay: listing.rent.pricePerDay.pol } }}
           onClose={() => setCheckout(null)}
           onConfirm={(confirm) => wallet.rent(model.id, days, confirm, listing.rent.pricePerDay.pol)}
-          onDone={() => router.push(`/chat/${model.handle}`)}
+          onDone={() => {
+            celebrate({ title: `You're renting ${model.name}`, message: `${days} ${days === 1 ? "day" : "days"} of sole use start now. Say hello.` });
+            router.push(`/chat/${model.handle}`);
+          }}
         >
           You pay <b className="text-ink">{polText(String(Number(listing.rent.pricePerDay.pol) * days))}</b> for {days} {days === 1 ? "day" : "days"} of sole use. You can talk to {model.name} on ALTAR until then; the owner keeps the token.
         </ConfirmSpend>
@@ -174,7 +178,10 @@ export default function AgentDetails() {
           intent={{ action: "subscribe", ai: { id: model.id, handle: model.handle }, params: { months, pricePerMonth: listing.subscription.pricePerMonth.pol } }}
           onClose={() => setCheckout(null)}
           onConfirm={(confirm) => wallet.subscribe(model.id, months, confirm, listing.subscription.pricePerMonth.pol)}
-          onDone={() => router.push(`/chat/${model.handle}`)}
+          onDone={() => {
+            celebrate({ title: `Subscribed to ${model.name}`, message: `${months} ${months === 1 ? "month" : "months"} with ${model.name} start now.` });
+            router.push(`/chat/${model.handle}`);
+          }}
         >
           You pay <b className="text-ink">{polText(String(Number(listing.subscription.pricePerMonth.pol) * months))}</b> for {months} {months === 1 ? "month" : "months"} (30 days each). You can talk to {model.name} on ALTAR until then, alongside other subscribers; renewing adds to your time.
         </ConfirmSpend>
