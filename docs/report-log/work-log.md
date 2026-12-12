@@ -186,6 +186,18 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   theme, with the current ones kept.
 - Tests: backend 305 (Core 211), Flutter 62 (`alt_account` 49, ALTER 9, ALTERA 4).
 
+### 2026-12-12, third batch (owner's request)
+
+- **Design, separate from Theme:** Original, Motion and Skills, chosen in each app's settings and kept on the phone,
+  so a newer design can be swapped back. Skills is the default.
+- **Skills** applies the reviewed design skills to the apps: tonal surfaces instead of frosted glass, sentence-case
+  labels, no labels above titles, buttons that tighten their corners while pressed, shorter motion without
+  overshoot, and the AI identity card that tilts under a finger (ALTER); Material 3 shapes in ALTERA.
+- **Get the other app:** ALTER installs ALTERA and ALTERA installs ALTER from ALT Core, checked by SHA-256 and
+  installed by Android after asking.
+- **Security review of the design skills** before installing them: no prompt injection; an automatic launcher that
+  downloads a binary, and its hooks, were left out; no installer scripts were run.
+- Tests: backend 305 (unchanged), Flutter 73 (`alt_account` 58, ALTER 11, ALTERA 4).
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
@@ -203,3 +215,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-12-06 (later) | 266 | 49 | 14 + 8 (ML) | 337 |
 | 2026-12-12 | 303 | 56 | 14 + 8 (ML, not rerun) | 381 |
 | 2026-12-12 (second batch) | 305 | 62 | 14 + 8 (ML, not rerun) | 389 |
+| 2026-12-12 (third batch) | 305 | 73 | 14 + 8 (ML, not rerun) | 400 |
