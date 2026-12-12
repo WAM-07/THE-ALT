@@ -204,6 +204,13 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   Appearance lab, above the colour themes. Skills restyles the whole site through CSS on shared class hooks:
   condensed headings, a tighter shape scale, no decorative blobs or idle motion, sentence-case labels, and token
   cards with a foil sheen that follows the cursor. Every page keeps its features in all three designs.
+### 2026-12-12, fifth batch: ALTAR's Skills design in 3D
+
+- The owner found the first Skills design too quiet and asked for a moving, 3D site. Skills was rebuilt (the quiet
+  version stays as Calm): a three.js scene of the newest real tokens orbiting ALT's hexagon on the home page,
+  scroll-driven sections (3D card entrances, a held "Three ways" section whose cards flip in), letter-by-letter
+  headings, a cursor ring, magnetic buttons, and tokens that turn over on an AI's page. Colours still come only from
+  the theme tokens; everything stops for reduced motion; without WebGL the home page shows the Motion hero.
 ## Test totals
 
 | Date | Backend | Flutter | Trainer (Python) | Total |
