@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:alt_account/alt_account.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/alt/ai_api.dart';
 import '../../core/theme/ds.dart';
@@ -164,37 +163,16 @@ class Glass extends StatelessWidget {
   }
 }
 
-/// Shrinks a touch when pressed and gives a light haptic tick.
-class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child, required this.onTap, this.scale = 0.975});
+/// Dips quickly when pressed and springs back when let go, with a light haptic tick (ALT's [AltPress]; owner,
+/// 2026-12-12).
+class Pressable extends StatelessWidget {
+  const Pressable({super.key, required this.child, required this.onTap, this.scale = 0.96});
   final Widget child;
   final VoidCallback? onTap;
   final double scale;
 
   @override
-  State<Pressable> createState() => _PressableState();
-}
-
-class _PressableState extends State<Pressable> {
-  bool _down = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: enabled ? (_) => setState(() => _down = true) : null,
-      onTapCancel: enabled ? () => setState(() => _down = false) : null,
-      onTapUp: enabled ? (_) => setState(() => _down = false) : null,
-      onTap: enabled
-          ? () {
-              HapticFeedback.selectionClick();
-              widget.onTap!();
-            }
-          : null,
-      child: AnimatedScale(scale: _down ? widget.scale : 1, duration: Ds.quick, curve: Ds.ease, child: widget.child),
-    );
-  }
+  Widget build(BuildContext context) => AltPress(onTap: onTap, scale: scale, child: child);
 }
 
 // ---------------------------------------------------------------- buttons

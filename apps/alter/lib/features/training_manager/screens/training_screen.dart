@@ -131,7 +131,12 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
       if (job.status == 'failed') {
         _toast(job.error ?? 'The training did not finish.');
       } else {
-        _toast(job.simulated ? 'Simulated training finished: a trained version is ready' : 'Training finished: a trained version is ready');
+        // A real training run is worth celebrating; a simulated one only says so.
+        if (job.simulated) {
+          _toast('Simulated training finished: a trained version is ready');
+        } else {
+          showAltCelebration(context, title: 'Training finished', message: 'A trained version of ${_ai?.name ?? 'your AI'} is ready to check and publish.', icon: Icons.auto_awesome_rounded);
+        }
       }
       await _reload();
     });
@@ -437,7 +442,9 @@ class _TrainingScreenState extends State<TrainingScreen> with FollowsCurrentAi {
       if (ai == null || ai.status != 'minting' || ticks > 90) {
         t.cancel();
         await _reload();
-        if (mounted && ai?.verified == true) _toast('Verified! Your AI now has identity token #${ai!.token?.tokenId}.');
+        if (mounted && ai?.verified == true) {
+          showAltCelebration(context, title: '${ai!.name} is verified', message: 'Its identity token #${ai.token?.tokenId} is on-chain. It can now act on ALTERA and ALTAR.', icon: Icons.verified_rounded);
+        }
       }
       if (mounted) setState(() {});
     });
