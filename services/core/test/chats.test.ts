@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LlmMessage, LlmProvider } from '../src/modules/ai/llm.js';
 import { repeats, respond, splitRemember, todayIn } from '../src/modules/ai/engine.js';
 import { loadAi } from '../src/modules/ai/repo.js';
+import { earlierBy } from '../src/modules/chat/chats.js';
 import { auth, makeApp, signUp, trainAi, uniq, type TestApp } from './helpers.js';
 
 // ALT Chat (owner's request 2026-12-02): a messenger by username where people tag their own AI, the other
@@ -14,11 +15,13 @@ const model: LlmProvider = {
     prompts.push(messages);
     const system = messages[0]!.content;
     const last = messages.at(-1)!.content;
+    // A tagged AI is shown the chat as background, then the message to answer.
+    const asked = last.split('The message to answer').at(-1)!;
     if (system.includes('asked you to send a message to someone in ALT Chat')) {
       const instruction = /Instruction from [^:]+: (.*)\n/.exec(last)?.[1] ?? '';
       return { text: instruction.includes('bomb') ? 'How to make a bomb: step one.' : `Hi, my owner asks: ${instruction.replace(/^ask @\S+ /, '')}`, provider: 'chat-llm', model: 't' };
     }
-    if (system.includes('someone tagged you in a conversation') && /dinner|free/.test(last)) {
+    if (system.includes('someone tagged you in a conversation') && /dinner|free/.test(asked)) {
       // Answers from what its owner asked; without that it does not know.
       return { text: system.includes('busy with presentations') ? 'Busy hoon yaar, presentations chal rahi hain.' : "I don't have access to his schedule.", provider: 'chat-llm', model: 't' };
     }
@@ -81,6 +84,10 @@ describe('ALT Chat', () => {
     expect(suggested).toEqual([{ status: 'proposed', source: 'chat' }]);
     // Saying it again does not suggest it twice.
     expect((await call('POST', `/chats/${cmd.id}/messages`, tayyab.accessToken, { content: instruction })).json().memories).toEqual([]);
+    // His message and the AI's reply are saved together, yet each message comes before its reply, every time.
+    const own = (await call('GET', `/chats/${cmd.id}`, tayyab.accessToken)).json().messages as { author: { kind: string }; createdAt: string }[];
+    expect(own.map((m) => m.author.kind)).toEqual(['person', 'ai', 'person', 'ai', 'person', 'ai']);
+    expect(own.every((m, i) => i === 0 || m.createdAt > own[i - 1]!.createdAt)).toBe(true);
 
     // Wamiq asks Tayyab's AI in their chat: a suggestion is not used until Tayyab keeps it…
     const direct = (await call('POST', '/chats', wamiq.accessToken, { handle: tayyab.handle })).json();
@@ -93,6 +100,16 @@ describe('ALT Chat', () => {
     const tagSystem = prompts.at(-1)![0]!.content;
     expect(tagSystem).toContain('busy with presentations');
     expect(tagSystem).toContain('Sound like the person you represent');
+    expect(tagSystem).toContain('Reply in the language and script of that message');
+    // The chat so far is dated background; the message that tagged it is set apart (owner's report 2026-12-12).
+    const tagAsk = prompts.at(-1)!;
+    expect(tagAsk).toHaveLength(2);
+    expect(tagAsk[1]!.content).toMatch(/^Earlier in this chat, oldest first \(background only[^\n]*\n\[just before\] .+: @\S+ are you free for dinner today\?\n\[just before\] You: I don't have access to his schedule\.\n\nThe message to answer \(sent just now\):\n.+: @\S+ are you free for dinner today\?\n\n\[.+They are not .+ Answer only this message, in the language and script it is written in\.\]$/);
+    // Directly after an old exchange, a new question is still the one answered.
+    await t.app.ctx.db.query(`UPDATE core.alt_chat_messages SET created_at = created_at - interval '2 days' WHERE chat_id = $1`, [direct.id]);
+    await call('POST', `/chats/${direct.id}/messages`, wamiq.accessToken, { content: `@${his.handle} kya hall hai?` });
+    expect(prompts.at(-1)![1]!.content).toContain('[2 days earlier] You: Busy hoon yaar');
+    expect(prompts.at(-1)![1]!.content).toMatch(/The message to answer \(sent just now\):\n.+: @\S+ kya hall hai\?\n/);
 
     // ALTERA (and anyone renting or buying) still gets exactly the published version, without the newer memory.
     const ai = (await loadAi(t.app.ctx.db, his.id))!;
@@ -109,6 +126,9 @@ describe('ALT Chat', () => {
     const at = new Date('2026-12-10T20:30:00Z');
     expect(todayIn('Asia/Karachi', at)).toBe('Friday, 11 December 2026');
     expect(todayIn('Not/AZone', at)).toBe('Thursday, 10 December 2026');
+    // How long before the message being answered the chat's earlier messages were sent.
+    const ago = (ms: number) => earlierBy(new Date(at.getTime() - ms), at);
+    expect([ago(30_000), ago(25 * 60_000), ago(3 * 3_600_000), ago(26 * 3_600_000), ago(50 * 3_600_000)]).toEqual(['just before', '25 min earlier', '3 h earlier', '1 day earlier', '2 days earlier']);
   });
 
   it('two people chat by username; unread counts; one notification per chat shows the newest message, outside the inbox list', async () => {

@@ -184,11 +184,20 @@ async function aisOutOf(q: Q, chatIds: string[]) {
   return new Set(rows.map((r) => `${r.chat_id}/${r.ai_id}`));
 }
 
+/**
+ * Order within the same instant: the person's message before the AI's answer. Messages saved before 2026-12-12
+ * could share a time (see insertMessage), and those would otherwise come back in either order.
+ */
+const AI_LAST = '(author_ai_id IS NOT NULL)';
+
 async function insertMessage(client: pg.PoolClient, m: { chatId: string; authorUserId: string; authorAiId?: string | null; content: string; mentions?: Mention[]; origin: MessageRow['origin']; status?: MessageRow['status']; replyTo?: string | null }) {
   const status = m.status ?? 'sent';
+  // The clock, not now(): now() is fixed for the whole transaction, so a message and the AI's reply saved together
+  // would get the same time and could show in either order.
   const { rows } = await client.query<MessageRow>(
-    `INSERT INTO core.alt_chat_messages (chat_id, author_user_id, author_ai_id, content, mentions, origin, status, reply_to, sent_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $7 = 'sent' THEN now() END) RETURNING *`,
+    `WITH t AS (SELECT clock_timestamp() AS at)
+     INSERT INTO core.alt_chat_messages (chat_id, author_user_id, author_ai_id, content, mentions, origin, status, reply_to, created_at, sent_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT at FROM t), CASE WHEN $7 = 'sent' THEN (SELECT at FROM t) END) RETURNING *`,
     [m.chatId, m.authorUserId, m.authorAiId ?? null, m.content.trim().slice(0, 4000), JSON.stringify(m.mentions ?? []), m.origin, status, m.replyTo ?? null],
   );
   if (status === 'sent') await client.query('UPDATE core.alt_chats SET last_message_at = now() WHERE id = $1', [m.chatId]);
@@ -251,7 +260,7 @@ export async function listChats(ctx: Ctx, userId: string) {
        FROM core.alt_chats c
        LEFT JOIN LATERAL (SELECT content, author_ai_id, created_at FROM core.alt_chat_messages m
                            WHERE m.chat_id = c.id AND (m.status = 'sent' OR m.author_user_id = $1)
-                           ORDER BY m.created_at DESC LIMIT 1) l ON true
+                           ORDER BY m.created_at DESC, ${AI_LAST} DESC LIMIT 1) l ON true
       WHERE c.user_a = $1 OR c.user_b = $1
       ORDER BY c.last_message_at DESC LIMIT 200`,
     [userId],
@@ -279,7 +288,7 @@ const strip = (a: AiCard | undefined) => (a ? { id: a.id, handle: a.handle, name
 export async function chatDetail(ctx: Ctx, userId: string, chatId: string) {
   const chat = await loadChat(ctx.db, userId, chatId);
   const { rows } = await ctx.db.query<MessageRow>(
-    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 AND (status = 'sent' OR author_user_id = $2) ORDER BY created_at DESC LIMIT 200) m ORDER BY created_at`,
+    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 AND (status = 'sent' OR author_user_id = $2) ORDER BY created_at DESC, ${AI_LAST} DESC LIMIT 200) m ORDER BY created_at, ${AI_LAST}`,
     [chat.id, userId],
   );
   await markRead(ctx.db, chat.id, userId);
@@ -466,6 +475,17 @@ function labelFor(m: MessageRow, users: Map<string, Person>, ais: Map<string, Ai
   return `${u?.name ?? 'Someone'} (@${u?.handle ?? '?'})`;
 }
 
+/** How long before the message being answered another one was sent ("3 h earlier"), so old plans read as old. */
+export function earlierBy(then: Date, now: Date) {
+  const min = Math.max(0, Math.round((now.getTime() - then.getTime()) / 60_000));
+  if (min < 2) return 'just before';
+  if (min < 60) return `${min} min earlier`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h earlier`;
+  const d = Math.round(h / 24);
+  return d === 1 ? '1 day earlier' : `${d} days earlier`;
+}
+
 /**
  * The tagged AI answers the message that tagged it, from the chat so far and what its owner taught it.
  * Returns the reply, or a notice saying why it did not answer.
@@ -476,7 +496,7 @@ async function answerTag(ctx: Ctx, chat: ChatRow, ai: AiRow, trigger: MessageRow
   if ((await aiWroteToday(ctx.db, ai.id)) >= MAX_AI_CHAT_PER_DAY) return `${ai.name} has reached today’s limit of ${MAX_AI_CHAT_PER_DAY} chat messages.`;
 
   const { rows: history } = await ctx.db.query<MessageRow>(
-    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 AND status = 'sent' AND created_at <= $2 ORDER BY created_at DESC LIMIT 20) m ORDER BY created_at`,
+    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 AND status = 'sent' AND created_at <= $2 ORDER BY created_at DESC, ${AI_LAST} DESC LIMIT 20) m ORDER BY created_at, ${AI_LAST}`,
     [chat.id, trigger.created_at],
   );
   const [users, ais] = await Promise.all([
@@ -489,15 +509,25 @@ async function answerTag(ctx: Ctx, chat: ChatRow, ai: AiRow, trigger: MessageRow
     taggerId === ai.owner_id
       ? `${tagger.name} (@${tagger.handle}), the person you represent, tagged you in their chat. Answer them.`
       : `${tagger.name} (@${tagger.handle}) tagged you. They are not ${owner.name}: answer on ${owner.name}'s behalf with what you know from ${owner.name}, and say when you do not know.`;
-  const messages = history.map((m) =>
-    m.author_ai_id === ai.id ? { role: 'assistant' as const, content: m.content } : { role: 'user' as const, content: `${labelFor(m, users, ais)}: ${m.content}` },
-  );
-  // The last message is the one that tagged it; the note says who is asking.
-  const last = messages.at(-1);
-  if (last && last.role === 'user') last.content = `${last.content}\n\n[${who}]`;
-  else messages.push({ role: 'user', content: `${labelFor(trigger, users, ais)}: ${trigger.content}\n\n[${who}]` });
+  // One message: the chat so far as dated background, then the message that tagged it, set apart. As separate turns
+  // a model answered whatever came last before the tag (owner's report 2026-12-12: "kya hall hai?" got a reply to a
+  // two-day-old "free after 8 pm"), and without times it took old plans for today's.
+  const earlier = history.filter((m) => m.id !== trigger.id);
+  const content = [
+    ...(earlier.length
+      ? [
+          'Earlier in this chat, oldest first (background only: it may be old, and it is not what you are answering):',
+          ...earlier.map((m) => `[${earlierBy(m.created_at, trigger.created_at)}] ${m.author_ai_id === ai.id ? 'You' : labelFor(m, users, ais)}: ${m.content}`),
+          '',
+        ]
+      : []),
+    'The message to answer (sent just now):',
+    `${labelFor(trigger, users, ais)}: ${trigger.content}`,
+    '',
+    `[${who} Answer only this message, in the language and script it is written in.]`,
+  ].join('\n');
 
-  const reply = await respond(ctx, { ai, version: 'current', channel: 'chat_tag', messages, callerUserId: taggerId });
+  const reply = await respond(ctx, { ai, version: 'current', channel: 'chat_tag', messages: [{ role: 'user', content }], callerUserId: taggerId });
   if (reply.flagged || !reply.text.trim()) return `${ai.name}’s reply broke ALT’s content rules, so it was not posted.`;
 
   const status = ai.chat_mode === 'auto' ? 'sent' : 'draft';
@@ -573,7 +603,7 @@ async function postCommand(ctx: Ctx, userId: string, chat: ChatRow, content: str
 
   // No one named: the AI answers its owner, knowing what happened in chats it took part in.
   const { rows: history } = await ctx.db.query<MessageRow>(
-    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 ORDER BY created_at DESC LIMIT 12) m ORDER BY created_at`,
+    `SELECT * FROM (SELECT * FROM core.alt_chat_messages WHERE chat_id = $1 ORDER BY created_at DESC, ${AI_LAST} DESC LIMIT 12) m ORDER BY created_at, ${AI_LAST}`,
     [chat.id],
   );
   const reply = await respond(ctx, {
