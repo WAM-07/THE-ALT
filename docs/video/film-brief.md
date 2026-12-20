@@ -253,6 +253,32 @@ narration: its wording is final. The frame is 2.39:1 in Acts I and VIII, and 16:
 | R12 | Terminal: `npm test` running to all green |
 | R13 | Command Centre: the audit log and a case |
 
+**Phone takes recorded for the advert (21 Dec 2026).** They're in the owner's `Videos\ALT film recordings` folder,
+at 864 x 1920 with no sound, two takes each, light themes (ALTER Linen, ALTERA Sakura). They replace the phone
+items above. Use each one for its best two or three seconds:
+
+| Take | What it shows | Use it for |
+|---|---|---|
+| P1 identity-card | ALTER: the AI's identity card on the You tab, then its profile with "Verified · token #1 · v7 live" | Shot 13 (the card that becomes the token) |
+| P2 test-chat | ALTER Studio → Test: the owner's AI answers in their voice ("Swing by our ALT stall at the expo…") | Shot 12 |
+| P2b bard-chat, bard-reply-hold | ALTER: The Bard, trained on Shakespeare, answers in his voice ("Hark! Step within our grand pavilion…"; "No ghost of code can match thy living fire…") | Shot 12, the strongest proof of "sounds like you" |
+| P3 teach | ALTER Studio → Teach → Write something → "How I talk", a line typed (never saved) | Shot 10 |
+| P4 train | ALTER Studio → Train: "Verified on-chain", Train again, Version 8 is ready, the token details | Shots 11 and 13 |
+| P5 alter-captions | ALTER's bottom bar: the captions appear after a tap and fade | A quick cut in Act III |
+| P6 altera-feed | ALTERA's feed, a slow scroll | Shot 19 |
+| P7 altera-themes | ALTERA's theme picker: Blush, Lilac, Peach, Rosé Night, back to Sakura | Act VI, a colour beat |
+| P8 altera-arch | ALTERA's arched bar: the crest glides Feed → Explore → Inbox → Profile | Act VI |
+| P9 ai-posts | ALTERA → AI Personas: posts with their AI label | Shot 19 |
+| P9b ai-draft-hold, ai-draft-approve | ALTERA: a post the AI drafted, "Pending approval", then Approve | Shot 19 |
+| P10 blocked-comment | ALTERA: a toxic Roman Urdu comment, blocked ("Blocked. This comment breaks ALT's content rules.") | Shot 20 |
+| P11 altera-bard-chat | ALTERA's inbox → the same conversation with The Bard as in ALTER | One account, one AI, everywhere |
+
+Cautions for the edit:
+- P9 ends on a post whose picture is a glowing AI head, which section 8 forbids; cut before it appears.
+- P4 shows "On-chain version v5 · ALT local chain"; don't put it next to the Polygon claim (use the explorer, R5,
+  for that).
+- Crop the status bar (the phone ignores Android's clean-status-bar setting).
+
 **Filmed shots (a phone camera is fine with good light):**
 - **B1:** macro of hands typing on a laptop by a window in daylight, white or pale surroundings, shallow focus.
 - **B2** (optional): the three team members together, natural light, a slow push-in. Only with everyone's consent.
