@@ -10,7 +10,7 @@
 #   bash docs/video/record-phone.sh restore          the normal status bar again
 #
 # Videos go to "$HOME/Videos/ALT film recordings" (set OUT to change it). Android records the screen only, with no
-# sound, at the screen's own resolution; that suits the film, which is designed to work muted.
+# sound, in the screen's own shape; that suits the film, which is designed to work muted.
 set -euo pipefail
 
 ADB="${ADB:-}"
@@ -56,10 +56,18 @@ case "${1:-}" in
     [ ! -f "$STATE" ] || { echo "A recording is already running ($(cat "$STATE")); run stop first." >&2; exit 1; }
     remote="/sdcard/alt-$name.mp4"
     "$ADB" shell rm -f "$remote"
+    # The screen's own shape, at most 1920 tall: many phones' encoders refuse taller (a 1080 x 2400 screen records
+    # at 864 x 1920), and Android's default then falls back to 720 x 1280, the wrong shape. SIZE=WxH overrides it.
+    size="${SIZE:-}"
+    if [ -z "$size" ]; then
+      read -r W H < <("$ADB" shell wm size | tr -d '\r' | sed 's/.*: //; s/x/ /')
+      if [ "$H" -gt 1920 ]; then W=$(( (W * 1920 / H + 8) / 16 * 16 )); H=1920; fi
+      size="${W}x${H}"
+    fi
     # 20 Mbps keeps small text sharp; 180 s is Android's limit for one recording.
-    "$ADB" shell "nohup screenrecord --bit-rate 20000000 --time-limit 180 $remote >/dev/null 2>&1 &"
+    "$ADB" shell "nohup screenrecord --size $size --bit-rate 20000000 --time-limit 180 $remote >/dev/null 2>&1 &"
     echo "$name" > "$STATE"
-    echo "Recording $name. Do the steps slowly, with a pause before and after. Then: bash docs/video/record-phone.sh stop"
+    echo "Recording $name at $size. Do the steps slowly, with a pause before and after. Then: bash docs/video/record-phone.sh stop"
     ;;
   stop)
     [ -f "$STATE" ] || { echo "No recording is running." >&2; exit 1; }
@@ -73,10 +81,13 @@ case "${1:-}" in
     done
     sleep 1
     stamp="$(date +%Y%m%d-%H%M%S)"
-    MSYS_NO_PATHCONV=1 "$ADB" pull "$remote" "$OUT/$name-$stamp.mp4" >/dev/null
+    local_file="$OUT/$name-$stamp.mp4"
+    # Git Bash: give a Windows adb a Windows path, and keep the phone's path from being rewritten.
+    if command -v cygpath >/dev/null 2>&1; then local_file="$(cygpath -w "$local_file")"; fi
+    MSYS_NO_PATHCONV=1 "$ADB" pull "$remote" "$local_file" >/dev/null
     "$ADB" shell rm -f "$remote"
     rm -f "$STATE"
-    echo "Saved: $OUT/$name-$stamp.mp4"
+    echo "Saved: $local_file"
     ;;
   *)
     sed -n '2,13p' "$0"
