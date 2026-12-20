@@ -526,7 +526,10 @@ function Logo({ t }) {
 }
 
 function Stack() {
-  const flat = TECH.flatMap((g) => g.items);
+  // Each tool once in the moving strip (Gemini is both an AI in the apps and a coding agent).
+  const flat = [
+    ...new Map(TECH.flatMap((g) => g.items).map((t) => [t.name, t])).values(),
+  ];
   return (
     <section id="stack" className={s.section}>
       <SectionHead
@@ -553,32 +556,11 @@ function Stack() {
               <b>{g.title}</b>
               <span>{g.note}</span>
             </p>
-            {g.agents ? (
-              <div className={s.agents}>
-                {g.items.map((t) => (
-                  <div
-                    key={t.name}
-                    className={s.agent}
-                    style={{ "--brand": t.hex ?? "var(--ink)" }}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d={t.d} />
-                    </svg>
-                    <div>
-                      <b>{t.name}</b>
-                      <small>by {t.by}</small>
-                      <p>{t.role}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className={s.layerLogos}>
-                {g.items.map((t) => (
-                  <Logo key={t.name} t={t} />
-                ))}
-              </div>
-            )}
+            <div className={s.layerLogos}>
+              {g.items.map((t) => (
+                <Logo key={t.name} t={t} />
+              ))}
+            </div>
           </div>
         ))}
       </div>

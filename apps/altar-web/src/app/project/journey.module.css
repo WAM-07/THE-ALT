@@ -997,6 +997,10 @@
   .layers {
     grid-template-columns: 1fr 1fr;
   }
+  /* an odd last layer takes the whole row */
+  .layer:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 .layer {
   padding: 24px;
@@ -1021,43 +1025,6 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-/* the AI agents: a card each, with who made it and what it did */
-.agents {
-  display: grid;
-  gap: 12px;
-}
-.agent {
-  display: flex;
-  gap: 18px;
-  align-items: flex-start;
-  padding: 20px;
-  border-radius: 18px;
-  border: 1px solid color-mix(in oklab, var(--brand) 40%, var(--line));
-  background: radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--brand) 16%, transparent), transparent 60%), var(--surface);
-}
-.agent svg {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  fill: var(--brand);
-}
-.agent b {
-  font-family: var(--display);
-  font-size: 1.25rem;
-}
-.agent small {
-  display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.agent p {
-  margin: 6px 0 0;
-  font-size: 14.5px;
-  line-height: 1.55;
-  color: var(--ink-2);
-}
-
 /* the team */
 .team {
   display: grid;
