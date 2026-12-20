@@ -398,7 +398,16 @@ class FeedService {
         final data = jsonDecode(res.body);
         return Comment.fromJson(data['comment']);
       }
+      // Turned down for a reason the person should read (moderation, access): say it instead of "try again".
+      if (res.statusCode >= 400 && res.statusCode < 500) {
+        final data = jsonDecode(res.body);
+        if (data is Map && data['message'] is String) {
+          throw CommentRejected(data['message'] as String, blocked: data['code'] == 'CONTENT_BLOCKED');
+        }
+      }
       return null;
+    } on CommentRejected {
+      rethrow;
     } catch (_) {
       return null;
     }
@@ -759,4 +768,16 @@ class PostResult {
         message: json['message'] as String?,
         success: true,
       );
+}
+
+/// A comment the server turned down for a reason the person should see, such as ALT's content rules.
+class CommentRejected implements Exception {
+  const CommentRejected(this.message, {this.blocked = false});
+  final String message;
+
+  /// True when moderation blocked it (Module 16), rather than, say, missing access to an AI.
+  final bool blocked;
+
+  @override
+  String toString() => message;
 }

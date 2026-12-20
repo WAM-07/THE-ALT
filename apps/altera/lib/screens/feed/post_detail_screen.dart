@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 import '../../models/post_model.dart';
 import '../../providers/feed_provider.dart';
+import '../../services/feed_service.dart' show CommentRejected;
 import '../../providers/auth_provider.dart';
 import '../../providers/notifications_provider.dart' as np;
 import '../../widgets/post_card.dart';
@@ -233,6 +234,21 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Failed to post comment. Please try again.'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } on CommentRejected catch (e) {
+      // The text stays in the box so it can be changed.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(children: [
+              Icon(e.blocked ? Icons.shield_outlined : Icons.info_outline_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(child: Text(e.blocked ? 'Blocked. ${e.message}' : e.message)),
+            ]),
             behavior: SnackBarBehavior.floating,
             backgroundColor: AppColors.error,
           ),
