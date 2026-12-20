@@ -5,7 +5,7 @@ import { BrandLogo } from "../../../components/BrandLogo";
 import { showcase } from "../../../lib/alt";
 import { KIND_LABEL, PROJECT } from "../content";
 import { AdminEdit, FileBlock, ItemActions, LinkTile, TopBar, useShowcase, VideoBlock } from "../parts";
-import s from "../journey.module.css";
+import s from "../project.module.css";
 
 /**
  * One showcase item on its own page: what a QR code on the banner opens. A CV shows the person and their CV, the
@@ -31,7 +31,7 @@ export default function ShowcaseItem({ params }) {
   const others = (items ?? []).filter((i) => i.slug !== slug);
 
   return (
-    <div data-theme="journey" className={s.page}>
+    <div data-theme="showcase" className={s.page}>
       <TopBar item={item} />
       <main className={s.item}>
         {missing ? (
@@ -42,7 +42,7 @@ export default function ShowcaseItem({ params }) {
               <p className={s.itemText}>Whatever was here has been taken down or renamed. Everything the team shares is on the project page.</p>
               <div className={s.cvActions}>
                 <Link href="/project" className={s.btnPrimary}>
-                  See the whole journey
+                  See the project
                 </Link>
               </div>
             </div>
@@ -53,7 +53,6 @@ export default function ShowcaseItem({ params }) {
           <div className={s.itemGrid}>
             <div className={s.itemSticky}>
               {item.kind === "cv" && item.cover && (
-                 
                 <img src={item.cover} alt={item.title} className={s.itemPhoto} />
               )}
               <p className={s.kicker} style={{ marginTop: item.kind === "cv" && item.cover ? 22 : 0 }}>

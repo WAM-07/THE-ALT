@@ -5,7 +5,7 @@ import { BrandLogo } from "../../components/BrandLogo";
 import { useAuth } from "../../contexts/AuthContext";
 import { showcase } from "../../lib/alt";
 import { KIND_LABEL, PROJECT } from "./content";
-import s from "./journey.module.css";
+import s from "./project.module.css";
 
 /** The published showcase items, loaded once. `items` is null while loading. */
 export function useShowcase() {
@@ -38,7 +38,7 @@ export function useReveal(deps = []) {
           }
         }
       },
-      { rootMargin: "0px 0px -12% 0px", threshold: 0.12 },
+      { rootMargin: "0px 0px -4% 0px", threshold: 0.05 },
     );
     el.querySelectorAll("[data-reveal]:not([data-in])").forEach((n) => io.observe(n));
     return () => io.disconnect();
@@ -70,8 +70,8 @@ const isImage = (f) => Boolean(f?.type?.startsWith("image/"));
 const isVideo = (f) => Boolean(f?.type?.startsWith("video/"));
 const isPdf = (f) => f?.type === "application/pdf";
 
-/** The page's top bar: back to the start of the journey, and the way into ALT. */
-export function TopBar({ item, home = false }) {
+/** The page's top bar: the project, its sections, and the way into ALT. */
+export function TopBar({ item, home = false, film = false }) {
   return (
     <header className={s.topbar}>
       <Link href="/project" className={s.brand} aria-label="The ALT Ecosystem: the project">
@@ -83,12 +83,12 @@ export function TopBar({ item, home = false }) {
       </Link>
       <nav className={s.topnav} aria-label="Project">
         {!home ? (
-          <Link href="/project">See the whole journey</Link>
+          <Link href="/project">See the project</Link>
         ) : (
           <>
+            {film && <a href="#film">Film</a>}
             <a href="#team">Team</a>
-            <a href="#watch">Watch</a>
-            <a href="#stack">Stack</a>
+            <a href="#built">Built with</a>
           </>
         )}
         <Link href="/" className={s.topcta}>
@@ -122,58 +122,37 @@ const initials = (name) =>
     .join("")
     .toUpperCase();
 
-/** A team member's card: photo, name, role, links and their CV. Tilts toward the pointer. */
-export function CvCard({ item, index = 0 }) {
-  const ref = useRef(null);
-  const onMove = (e) => {
-    const el = ref.current;
-    if (!el || window.matchMedia("(pointer: coarse)").matches) return;
-    const r = el.getBoundingClientRect();
-    el.style.setProperty("--rx", `${((e.clientY - r.top) / r.height - 0.5) * -10}deg`);
-    el.style.setProperty("--ry", `${((e.clientX - r.left) / r.width - 0.5) * 12}deg`);
-    el.style.setProperty("--mx", `${((e.clientX - r.left) / r.width) * 100}%`);
-    el.style.setProperty("--my", `${((e.clientY - r.top) / r.height) * 100}%`);
-  };
-  const onLeave = () => {
-    ref.current?.style.setProperty("--rx", "0deg");
-    ref.current?.style.setProperty("--ry", "0deg");
-  };
+/** A team member's card: photo (or initials), name, role, their CV and links. `slug` null: a name only, until the
+ * member's CV is added in the Command Centre. */
+export function CvCard({ item }) {
+  const cv = item.file?.url || item.url;
   return (
-    <article ref={ref} className={s.cv} style={{ "--i": index }} data-reveal onPointerMove={onMove} onPointerLeave={onLeave}>
+    <article className={s.cv}>
       <div className={s.cvPhoto}>
         {item.cover ? (
-           
           <img src={item.cover} alt={item.title} loading="lazy" />
         ) : (
           <span aria-hidden="true">{initials(item.title)}</span>
         )}
       </div>
       <div className={s.cvBody}>
-        <h3>
-          <Link href={`/project/${item.slug}`}>{item.title}</Link>
-        </h3>
+        <h3>{item.slug ? <Link href={`/project/${item.slug}`}>{item.title}</Link> : item.title}</h3>
         {item.subtitle && <p className={s.cvRole}>{item.subtitle}</p>}
-        {item.description && <p className={s.cvText}>{item.description}</p>}
-        <div className={s.cvActions}>
-          {item.file ? (
-            <a href={item.file.url} target="_blank" rel="noreferrer" className={s.btnPrimary}>
-              {item.file.label || "View CV"}
-            </a>
-          ) : (
-            item.url && (
-              <a href={item.url} target="_blank" rel="noreferrer" className={s.btnPrimary}>
+        {(cv || item.links.length > 0) && (
+          <div className={s.cvActions}>
+            {cv && (
+              <a href={cv} target="_blank" rel="noreferrer" className={s.btnPrimary}>
                 {item.file?.label || "View CV"}
               </a>
-            )
-          )}
-          {item.links.map((l) => (
-            <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className={s.btnGhost}>
-              {l.label}
-            </a>
-          ))}
-        </div>
+            )}
+            {item.links.map((l) => (
+              <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className={s.btnGhost}>
+                {l.label}
+              </a>
+            ))}
+          </div>
+        )}
       </div>
-      <i className={s.cvShine} aria-hidden="true" />
     </article>
   );
 }
@@ -202,7 +181,6 @@ export function FileBlock({ item, tall = false }) {
   if (isImage(f))
     return (
       <a href={f.url} target="_blank" rel="noreferrer" className={s.poster} aria-label={`${item.title}, full size`}>
-        { }
         <img src={f.url} alt={item.title} loading="lazy" />
       </a>
     );
@@ -216,7 +194,6 @@ export function FileBlock({ item, tall = false }) {
   if (item.cover)
     return (
       <div className={s.poster}>
-        { }
         <img src={item.cover} alt={item.title} loading="lazy" />
       </div>
     );

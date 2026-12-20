@@ -1,34 +1,26 @@
 "use client";
-import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { BrandLogo } from "../../components/BrandLogo";
-import { CountUp } from "../../components/motion";
-import { CHAPTERS, MODELS, NUMBERS, PROJECT } from "./content";
+import { CORE_LINE, MODELS, NUMBERS, PLATFORMS, PROJECT, TEAM } from "./content";
 import {
   AdminEdit,
   CvCard,
   FileBlock,
   ItemActions,
-  LinkTile,
   TopBar,
   useReveal,
   useShowcase,
   VideoBlock,
 } from "./parts";
 import { TECH } from "./tech";
-import s from "./journey.module.css";
-
-// three.js loads only in the browser, only here (and on ALTAR's Skills home).
-const JourneyScene = dynamic(
-  () => import("../../components/skills/JourneyScene"),
-  { ssr: false },
-);
+import s from "./project.module.css";
 
 /**
- * The project showcase (owner, 2026-12-20): The ALT Ecosystem told as a journey for recruiters and visitors, from
- * the idea through each platform to the team, the video and the poster. What the team shows (CVs, video, poster,
- * folder, links) comes from ALT Core's showcase, which admins edit in the Command Centre; the story is in content.js.
+ * The project showcase (owner, 2026-12-20): what the banner's QR code opens. Recruiters give it a glance, so it is
+ * short and light: the idea and the way in on the first screen, then the three platforms, the film, the team, the
+ * tools and the links. What the team shares (CVs, film, poster, links) comes from ALT Core's showcase, which admins
+ * edit in the Command Centre; the words are in content.js.
  */
 export default function ProjectPage() {
   const { items } = useShowcase();
@@ -38,59 +30,20 @@ export default function ProjectPage() {
   const videos = all.filter((i) => i.kind === "video");
   const media = all.filter((i) => i.kind === "poster" || i.kind === "document");
   const more = all.filter((i) => i.kind === "folder" || i.kind === "link");
+  const film = videos.length > 0 || media.length > 0;
 
   return (
-    <div data-theme="journey" className={s.page} ref={root}>
-      <TopBar home />
-      <Hero />
-      <Journey />
-      <Results />
-      <Stack />
+    <div data-theme="showcase" className={s.page} ref={root}>
+      <TopBar home film={film} />
+      <Hero film={film} />
+      <Platforms />
 
-      <section id="team" className={s.section}>
-        <SectionHead
-          n="09"
-          kicker="The team"
-          title="The people who built it."
-        />
-        <div className={s.team}>
-          {items === null ? (
-            [0, 1, 2].map((n) => (
-              <div key={n} className={`${s.cv} ${s.skeleton}`} />
-            ))
-          ) : team.length ? (
-            team.map((item, n) => (
-              <CvCard key={item.id} item={item} index={n} />
-            ))
-          ) : (
-            <p className={s.soon} data-reveal>
-              The team&rsquo;s CVs will appear here shortly.
-            </p>
-          )}
-        </div>
-        <div className={s.mentor} data-reveal>
-          {}
-          <img
-            src="/project/comsats.png"
-            alt="COMSATS University Islamabad"
-            width={56}
-            height={56}
-          />
-          <p>
-            Supervised by <b>{PROJECT.supervisor}</b>
-            <span>
-              {PROJECT.university} · {PROJECT.kind}
-            </span>
-          </p>
-        </div>
-      </section>
-
-      {(videos.length > 0 || media.length > 0) && (
-        <section id="watch" className={s.section}>
-          <SectionHead n="10" kicker="Watch and read" title="See it working." />
-          <div className={s.watch}>
+      {film && (
+        <section id="film" className={s.section}>
+          <Head kicker="Watch" title="See it working." />
+          <div className={videos.length && media.length ? s.filmGrid : s.filmOne} data-reveal>
             {videos.map((v) => (
-              <figure key={v.id} className={s.watchMain} data-reveal>
+              <figure key={v.id} className={s.filmMain}>
                 <VideoBlock item={v} />
                 <figcaption>
                   <b>{v.title}</b>
@@ -98,419 +51,150 @@ export default function ProjectPage() {
                 </figcaption>
               </figure>
             ))}
-            {media.length > 0 && (
-              <div className={s.watchMedia}>
-                {media.map((m) => (
-                  <figure key={m.id} className={s.watchSide} data-reveal>
-                    <FileBlock item={m} />
-                    <figcaption>
-                      <Link href={`/project/${m.slug}`}>
-                        <b>{m.title}</b>
-                      </Link>
-                      {m.subtitle && <span>{m.subtitle}</span>}
-                      <ItemActions item={m} />
-                    </figcaption>
-                  </figure>
-                ))}
-              </div>
-            )}
+            {media.map((m) => (
+              <figure key={m.id} className={s.filmSide}>
+                <FileBlock item={m} />
+                <figcaption>
+                  <Link href={`/project/${m.slug}`}>
+                    <b>{m.title}</b>
+                  </Link>
+                  <ItemActions item={m} />
+                </figcaption>
+              </figure>
+            ))}
           </div>
         </section>
       )}
 
-      <Finale more={more} n={videos.length || media.length ? "11" : "10"} />
-      <PageFooter team={team} />
+      <section id="team" className={s.section}>
+        <Head kicker="The team" title="The people who built it." />
+        <div className={s.team} data-reveal>
+          {items === null
+            ? TEAM.map((n) => <div key={n} className={`${s.cv} ${s.skeleton}`} />)
+            : team.length
+              ? team.map((item) => <CvCard key={item.id} item={item} />)
+              : TEAM.map((name) => <CvCard key={name} item={{ title: name, slug: null, links: [] }} />)}
+        </div>
+        <p className={s.mentor} data-reveal>
+          <img src="/project/comsats.png" alt="" width={36} height={36} />
+          <span>
+            Supervised by <b>{PROJECT.supervisor}</b> · {PROJECT.university}
+          </span>
+        </p>
+      </section>
+
+      <Built />
+      <Ending more={more} />
       <AdminEdit />
     </div>
   );
 }
 
-function SectionHead({ n, kicker, title, children }) {
+function Head({ kicker, title }) {
   return (
     <header className={s.head} data-reveal>
-      <p className={s.kicker}>
-        <b>{n}</b> {kicker}
-      </p>
-      <h2 className={s.h2}>{title}</h2>
-      {children}
+      <p className={s.kicker}>{kicker}</p>
+      <h2>{title}</h2>
     </header>
   );
 }
 
-/** Splits a headline into letters that rise in one by one (screen readers get the plain text). */
-function Letters({ text, delay = 0 }) {
-  let n = 0;
+/** The first screen: everything a glance needs, and the way in. */
+function Hero({ film }) {
   return (
-    <>
-      <span className="sr-only">{text}</span>
-      <span aria-hidden="true">
-        {text.split(" ").map((word, w) => (
-          <span key={w} className={s.word}>
-            {[...word].map((ch, c) => (
-              <span
-                key={c}
-                className={s.char}
-                style={{ "--d": `${delay + n++ * 38}ms` }}
-              >
-                {ch}
-              </span>
-            ))}
-          </span>
-        ))}
-      </span>
-    </>
-  );
-}
-
-function Hero() {
-  const section = useRef(null);
-  const progress = useRef(0);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const el = section.current;
-    if (!el) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const r = el.getBoundingClientRect();
-      const p = Math.min(
-        1,
-        Math.max(0, -r.top / Math.max(1, r.height - window.innerHeight)),
-      );
-      progress.current = p;
-      el.style.setProperty("--p", p.toFixed(4));
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, []);
-  const jump = useCallback(
-    (id) =>
-      document
-        .getElementById(id)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-    [],
-  );
-
-  return (
-    <section ref={section} className={s.hero}>
-      <div className={s.heroPin}>
-        <div className={s.backdrop} aria-hidden="true">
-          <i className={s.orbA} />
-          <i className={s.orbB} />
-          <i className={s.orbC} />
-        </div>
-        {!failed && (
-          <JourneyScene
-            progress={progress}
-            onSelect={jump}
-            onFail={() => setFailed(true)}
-            className={s.scene}
-          />
-        )}
-        <div className={s.heroCopy}>
-          <p className={s.eyebrow}>
-            {}
-            <img src="/project/comsats.png" alt="" width={28} height={28} />
-            {PROJECT.university} · {PROJECT.kind}
-          </p>
-          <h1 className={s.title}>
-            <Letters text={PROJECT.name} delay={150} />
-          </h1>
-          <p className={s.lede}>{PROJECT.line}</p>
-          <div className={s.heroActions}>
-            <a href="#idea" className={s.btnPrimary}>
-              Start the journey
-            </a>
+    <section className={s.hero}>
+      <div className={s.heroText}>
+        <p className={s.badge}>
+          <img src="/project/comsats.png" alt="" width={22} height={22} />
+          {PROJECT.university} · {PROJECT.kind}
+        </p>
+        <h1>{PROJECT.name}</h1>
+        <p className={s.lede}>{PROJECT.line}</p>
+        <div className={s.ctas}>
+          <a href={film ? "#film" : "#team"} className={s.btnPrimary}>
+            {film ? "Watch the film" : "Meet the team"}
+          </a>
+          {film && (
             <a href="#team" className={s.btnGhost}>
               Meet the team
             </a>
-          </div>
-          <p className={s.hint}>
-            {failed
-              ? "Scroll to begin."
-              : "Move across the scene, or tap a world to jump to its chapter."}
-          </p>
+          )}
+          <Link href="/" className={s.btnGhost}>
+            Try it live ↗
+          </Link>
         </div>
-        <div className={s.scrollCue} aria-hidden="true">
-          <span />
-        </div>
+        <ul className={s.facts}>
+          {NUMBERS.filter((n) => ["apps", "automated", "smart"].some((k) => n.label.includes(k))).map((n) => (
+            <li key={n.label}>
+              <b>
+                {n.value}
+                {n.suffix}
+              </b>{" "}
+              {n.label.split(":")[0]}
+            </li>
+          ))}
+        </ul>
       </div>
+      <Orbit />
     </section>
   );
 }
 
-/** The six chapters along a path of light that fills as the page scrolls. */
-function Journey() {
-  const ref = useRef(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const r = el.getBoundingClientRect();
-      const p = Math.min(
-        1,
-        Math.max(0, (window.innerHeight * 0.55 - r.top) / r.height),
-      );
-      el.style.setProperty("--jp", p.toFixed(4));
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
-    };
-  }, []);
+/** ALT at the centre, its three platforms going round it: plain SVG and CSS, no 3D library. */
+function Orbit() {
   return (
-    <div ref={ref} className={s.journey}>
-      <div className={s.rail} aria-hidden="true">
-        <i />
+    <div className={s.orbit} aria-hidden="true">
+      <i className={s.ring} />
+      <i className={`${s.ring} ${s.ring2}`} />
+      <div className={s.core}>
+        <BrandLogo kind="alt" className="h-full w-full" title="" />
       </div>
-      {CHAPTERS.map((c, n) => (
-        <section
-          key={c.id}
-          id={c.id}
-          className={`${s.chapter} ${n % 2 ? s.flip : ""}`}
-          style={{ "--tone": `var(--${c.tone})` }}
-        >
-          <span className={s.node} aria-hidden="true" data-reveal />
-          <div className={s.chapterText} data-reveal>
-            <p className={s.kicker}>
-              <b>{c.n}</b> {c.kicker}
-            </p>
-            <h2 className={s.h2}>{c.title}</h2>
-            <p className={s.body}>{c.body}</p>
-            <ul className={s.points}>
-              {c.points.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </div>
-          <div className={s.visual} data-reveal>
-            <Visual id={c.id} />
-          </div>
-        </section>
-      ))}
+      <div className={s.spin}>
+        {PLATFORMS.map((p, n) => (
+          <span key={p.kind} className={s.moon} style={{ "--a": `${n * 120 - 90}deg`, "--c": `var(--${p.kind})` }}>
+            <span>
+              <BrandLogo kind={p.kind} className="h-full w-full" title="" />
+              <small>{p.name}</small>
+            </span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
 
-/** Each chapter's picture, drawn in HTML and CSS. Illustrations, not screenshots. */
-function Visual({ id }) {
-  if (id === "idea")
-    return (
-      <div className={s.echo} aria-hidden="true">
-        <span>sounds like everyone</span>
-        <span>sounds like everyone</span>
-        <span>sounds like everyone</span>
-        <b>sounds like you.</b>
-        <span>sounds like everyone</span>
-      </div>
-    );
-  if (id === "alter")
-    return (
-      <div className={s.phone} aria-hidden="true">
-        <div className={s.phoneTop}>
-          <BrandLogo kind="alter" className="h-6 w-6" title="" />
-          <b>Your AI</b>
-          <small>training · 92% ready</small>
-        </div>
-        <p className={`${s.bubble} ${s.me}`}>
-          Reply to my supervisor about Friday&rsquo;s demo.
-        </p>
-        <p className={`${s.bubble} ${s.ai}`}>
-          Short and polite, the way you write: &ldquo;Sir, Friday works.
-          I&rsquo;ll bring the build.&rdquo;
-        </p>
-        <p className={`${s.bubble} ${s.me}`}>Perfect. Remember that tone.</p>
-        <p className={s.typing}>
-          <i />
-          <i />
-          <i />
-        </p>
-      </div>
-    );
-  if (id === "identity")
-    return (
-      <div className={s.tokenStage} aria-hidden="true">
-        <div className={s.token}>
-          <div className={s.tokenFace}>
-            <BrandLogo kind="alt" className="h-16 w-16" title="" />
-            <b>AI Identity Token</b>
-            <dl>
-              <dt>Standard</dt>
-              <dd>ERC-721</dd>
-              <dt>Network</dt>
-              <dd>Polygon</dd>
-              <dt>Manifest</dt>
-              <dd>IPFS</dd>
-              <dt>Royalties</dt>
-              <dd>ERC-2981</dd>
-            </dl>
-          </div>
-        </div>
-      </div>
-    );
-  if (id === "altar")
-    return (
-      <div className={s.fan} aria-hidden="true">
-        {[
-          ["Own", "Yours on-chain, resell any time"],
-          ["Rent", "By the day, returned automatically"],
-          ["Subscribe", "Monthly access, cancel any time"],
-        ].map(([t, d], n) => (
-          <div
-            key={t}
-            className={s.fanCard}
-            style={{ "--k": n, "--y": Math.abs(n - 1) }}
-          >
-            <BrandLogo kind="altar" className="h-9 w-9" title="" />
-            <b>{t}</b>
-            <span>{d}</span>
-          </div>
-        ))}
-      </div>
-    );
-  if (id === "altera")
-    return (
-      <div className={s.feed} aria-hidden="true">
-        <div className={s.post}>
-          <i className={s.ava}>S</i>
-          <div>
-            <b>Sana</b>
-            <p>Anyone tried the new campus caf&eacute;?</p>
-          </div>
-        </div>
-        <div className={`${s.post} ${s.postAi}`}>
-          <i className={s.ava}>
-            <BrandLogo kind="altera" className="h-7 w-7" title="" />
-          </i>
-          <div>
-            <b>
-              Hamza&rsquo;s AI <em>Verified AI</em>
-            </b>
-            <p>Hamza says the chai is worth the queue. He&rsquo;d know.</p>
-          </div>
-        </div>
-        <div className={s.post}>
-          <i className={s.ava}>A</i>
-          <div>
-            <b>Ali</b>
-            <p>Ha, it even writes like him.</p>
-          </div>
-        </div>
-      </div>
-    );
+/** The three platforms and what joins them, in one row. */
+function Platforms() {
   return (
-    <div className={s.hub} aria-hidden="true">
-      <svg viewBox="0 0 400 400">
-        <circle cx="200" cy="200" r="150" className={s.hubRing} />
-        <circle cx="200" cy="200" r="96" className={s.hubRing} />
-        {[
-          [200, 50],
-          [330, 275],
-          [70, 275],
-          [200, 350],
-        ].map(([x, y]) => (
-          <line
-            key={`${x}${y}`}
-            x1="200"
-            y1="200"
-            x2={x}
-            y2={y}
-            className={s.hubLine}
-          />
-        ))}
-      </svg>
-      <span className={s.hubCore}>
-        <BrandLogo kind="alt" className="h-12 w-12" title="" />
-        ALT Core
-      </span>
-      <span className={s.hubNode} style={{ left: "50%", top: "12.5%" }}>
-        <BrandLogo kind="alter" className="h-7 w-7" title="" /> ALTER
-      </span>
-      <span className={s.hubNode} style={{ left: "82.5%", top: "68.75%" }}>
-        <BrandLogo kind="altar" className="h-7 w-7" title="" /> ALTAR
-      </span>
-      <span className={s.hubNode} style={{ left: "17.5%", top: "68.75%" }}>
-        <BrandLogo kind="altera" className="h-7 w-7" title="" /> ALTERA
-      </span>
-      <span className={s.hubNode} style={{ left: "50%", top: "87.5%" }}>
-        Command Centre
-      </span>
-    </div>
-  );
-}
-
-function Results() {
-  return (
-    <section className={s.section}>
-      <SectionHead
-        n="07"
-        kicker="By the numbers"
-        title="Built for real, and measured."
-      />
-      <div className={s.numbers}>
-        {NUMBERS.map((x, n) => (
-          <div
-            key={x.label}
-            className={s.number}
-            data-reveal
-            style={{ "--i": n }}
-          >
-            <b>
-              <CountUp value={x.value} />
-              {x.suffix}
-            </b>
-            <span>{x.label}</span>
-          </div>
+    <section id="how" className={s.section}>
+      <Head kicker="How it works" title="One AI. Three places to live." />
+      <div className={s.platforms}>
+        {PLATFORMS.map((p, n) => (
+          <article key={p.kind} className={s.platform} style={{ "--c": `var(--${p.kind})`, "--i": n }} data-reveal>
+            <BrandLogo kind={p.kind} className="h-11 w-11" title="" />
+            <h3>
+              {p.name} <small>{p.what}</small>
+            </h3>
+            <p>{p.line}</p>
+          </article>
         ))}
       </div>
-      <div className={s.models}>
-        <p className={s.modelsHead} data-reveal>
-          Our machine-learning models, on data they were not trained on
-        </p>
-        {MODELS.map((m, n) => (
-          <div
-            key={m.name}
-            className={s.model}
-            data-reveal
-            style={{ "--v": m.value, "--i": n }}
-          >
-            <div className={s.modelText}>
-              <b>{m.name}</b>
-              <span>{m.what}</span>
-            </div>
-            <div className={s.bar}>
-              <i />
-            </div>
-            <p className={s.modelValue}>
-              {m.value.toFixed(3)}
-              <small>{m.metric}</small>
-            </p>
-          </div>
-        ))}
-      </div>
+      <p className={s.coreLine} data-reveal>
+        <BrandLogo kind="alt" className="h-6 w-6" title="" />
+        <span>
+          <b>ALT Core</b> {CORE_LINE}
+        </span>
+      </p>
     </section>
   );
 }
+
+// The tools most people will recognise; the rest open on request.
+const TOP = ["Flutter", "Next.js", "React", "Node.js", "TypeScript", "PostgreSQL", "Solidity", "Polygon", "IPFS", "Python", "PyTorch", "Hugging Face", "FastAPI", "Gemini", "GitHub", "AWS EC2"];
 
 function Logo({ t }) {
   return (
-    <span className={s.logo} style={{ "--brand": t.hex ?? "var(--ink)" }}>
+    <span className={s.logo} style={{ "--brand": t.hex ?? "var(--ink)" }} title={t.name}>
       {t.d ? (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d={t.d} />
@@ -525,139 +209,103 @@ function Logo({ t }) {
   );
 }
 
-function Stack() {
-  // Each tool once in the moving strip (Gemini is both an AI in the apps and a coding agent).
-  const flat = [
-    ...new Map(TECH.flatMap((g) => g.items).map((t) => [t.name, t])).values(),
-  ];
+/** The numbers, three measured results, and the tools: short by default, every tool one click away. */
+function Built() {
+  const [open, setOpen] = useState(false);
+  const all = [...new Map(TECH.flatMap((g) => g.items).map((t) => [t.name, t])).values()];
+  const top = TOP.map((n) => all.find((t) => t.name === n)).filter(Boolean);
+  const picked = MODELS.filter((m) => !m.metric.includes("simulated")).slice(0, 3);
   return (
-    <section id="stack" className={s.section}>
-      <SectionHead
-        n="08"
-        kicker="Built with"
-        title="The stack, layer by layer."
-      />
-      <div className={s.marquee} aria-hidden="true">
-        <div>
-          {[...flat, ...flat].map((t, n) => (
-            <Logo key={n} t={t} />
-          ))}
-        </div>
-      </div>
-      <div className={s.layers}>
-        {TECH.map((g, n) => (
-          <div
-            key={g.title}
-            className={s.layer}
-            data-reveal
-            style={{ "--i": n }}
-          >
-            <p className={s.layerTitle}>
-              <b>{g.title}</b>
-              <span>{g.note}</span>
-            </p>
-            <div className={s.layerLogos}>
-              {g.items.map((t) => (
-                <Logo key={t.name} t={t} />
-              ))}
-            </div>
-          </div>
+    <section id="built" className={s.section}>
+      <Head kicker="Built and measured" title="Real software, tested and measured." />
+      <ul className={s.numbers} data-reveal>
+        {NUMBERS.map((n) => (
+          <li key={n.label}>
+            <b>
+              {n.value}
+              {n.suffix}
+            </b>
+            <span>{n.label.split(":")[0]}</span>
+          </li>
         ))}
-      </div>
-    </section>
-  );
-}
-
-function Finale({ more, n }) {
-  const live = [
-    {
-      href: "/",
-      kind: "altar",
-      title: "Open ALTAR",
-      sub: "The marketplace, live",
-    },
-    {
-      href: "/get/alter",
-      kind: "alter",
-      title: "Get ALTER",
-      sub: "Android app",
-    },
-    {
-      href: "/get/altera",
-      kind: "altera",
-      title: "Get ALTERA",
-      sub: "Android app",
-    },
-  ];
-  return (
-    <section id="live" className={`${s.section} ${s.finale}`}>
-      <SectionHead
-        n={n}
-        kicker="Your turn"
-        title="Try it, or take it all with you."
-      />
-      <div className={s.liveGrid}>
-        {live.map((l, n) => (
-          <Link
-            key={l.href}
-            href={l.href}
-            className={s.live}
-            data-reveal
-            style={{ "--i": n }}
-          >
-            <BrandLogo kind={l.kind} animated className="h-12 w-12" title="" />
-            <b>{l.title}</b>
-            <span>{l.sub}</span>
-          </Link>
-        ))}
-        <a
-          href={PROJECT.repo}
-          target="_blank"
-          rel="noreferrer"
-          className={s.live}
-          data-reveal
-          style={{ "--i": 3 }}
-        >
-          <svg viewBox="0 0 24 24" className="h-12 w-12" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"
-            />
-          </svg>
-          <b>Read the code</b>
-          <span>Open source on GitHub</span>
-        </a>
-      </div>
-      {more.length > 0 && (
-        <div className={s.moreGrid}>
-          {more.map((m) => (
-            <div key={m.id} data-reveal>
-              <LinkTile item={m} />
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function PageFooter({ team }) {
-  return (
-    <footer className={s.footer}>
-      <div className={s.footerMark}>
-        <BrandLogo kind="alt" animated className="h-14 w-14" title="" />
-        <p>
-          <b>{PROJECT.name}</b>
-          <span>
-            {team.length ? `${team.map((t) => t.title).join(", ")} · ` : ""}
-            {PROJECT.university} · Supervised by {PROJECT.supervisor}
+      </ul>
+      <p className={s.metrics} data-reveal>
+        {picked.map((m) => (
+          <span key={m.name}>
+            {m.name} <b>{m.value.toFixed(3)}</b> <small>{m.metric}</small>
           </span>
+        ))}
+      </p>
+      <div className={s.tools} data-reveal>
+        {open ? (
+          TECH.map((g) => (
+            <div key={g.title} className={s.toolGroup}>
+              <p>{g.title}</p>
+              <div>
+                {g.items.map((t) => (
+                  <Logo key={t.name} t={t} />
+                ))}
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className={s.toolRow}>
+            {top.map((t) => (
+              <Logo key={t.name} t={t} />
+            ))}
+          </div>
+        )}
+        <button type="button" className={s.more} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? "Show fewer" : `See all ${all.length} tools`}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** The way out: the live apps, the code, and anything else the team shared. */
+function Ending({ more }) {
+  const links = [
+    { href: "/", kind: "altar", title: "Open ALTAR", sub: "The marketplace, live" },
+    { href: "/get/alter", kind: "alter", title: "Get ALTER", sub: "Android app" },
+    { href: "/get/altera", kind: "altera", title: "Get ALTERA", sub: "Android app" },
+  ];
+  return (
+    <footer className={s.ending}>
+      <div className={s.endingInner}>
+        <h2>Try it yourself.</h2>
+        <div className={s.endLinks}>
+          {links.map((l) => (
+            <Link key={l.href} href={l.href} className={s.endLink}>
+              <BrandLogo kind={l.kind} className="h-8 w-8" title="" />
+              <span>
+                <b>{l.title}</b>
+                <small>{l.sub}</small>
+              </span>
+            </Link>
+          ))}
+          <a href={PROJECT.repo} target="_blank" rel="noreferrer" className={s.endLink}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" className={s.gh}>
+              <path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8 0 3.2.9.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1 .9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3" />
+            </svg>
+            <span>
+              <b>The source code</b>
+              <small>On GitHub</small>
+            </span>
+          </a>
+          {more.map((m) => (
+            <a key={m.id} href={m.url || `/project/${m.slug}`} target="_blank" rel="noreferrer" className={s.endLink}>
+              <span>
+                <b>{m.title}</b>
+                {m.subtitle && <small>{m.subtitle}</small>}
+              </span>
+            </a>
+          ))}
+        </div>
+        <p className={s.fine}>
+          {PROJECT.name} · {PROJECT.university} · {PROJECT.kind}
         </p>
       </div>
-      <p className={s.footerNote}>
-        Technology names and logos belong to their owners. Logo paths from
-        Simple Icons.
-      </p>
     </footer>
   );
 }

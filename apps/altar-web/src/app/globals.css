@@ -175,35 +175,32 @@
   --shadow: 0 1px 2px rgb(28 20 17 / 0.05), 0 16px 40px rgb(210 80 26 / 0.12);
 }
 
-/* The project showcase (/project): a deep night with the four colours of the ecosystem. ALT's sapphire leads;
- * --alter, --altar, --altera and --chain colour each chapter of the journey. */
-[data-theme="journey"] {
-  color-scheme: dark;
-  --canvas: #06070b;
-  --surface: #0d1018;
-  --sunken: #141826;
-  --ink: #eef1f8;
-  --ink-2: #a9b0c4;
-  --ink-3: #6d748a;
-  --line: #1e2335;
-  --accent: #5b86f0;
-  --accent-ink: #050814;
-  --accent-text: #93b2ff;
-  --pop: #eef1f8;
-  --pop-ink: #06070b;
-  --b1: #5b86f0;
-  --b2: #3ddc84;
-  --b3: #ff8a4c;
-  --b4: #a98bff;
-  --alter: #6f95ff;
-  --altar: #3ddc84;
-  --altera: #ff8a4c;
-  --chain: #a98bff;
-  --shadow: 0 24px 60px rgb(0 0 0 / 0.5);
-  --paper: #ffffff;
-  --paper-ink: #0d1530;
-  --logo-mark: #f5f4f0;
-  --logo-dot: #5b86f0;
+/* The project showcase (/project): light paper, ink text and ALT's sapphire; --alter, --altar, --altera and
+ * --chain are the platforms' own colours, deep enough to read on white. */
+[data-theme="showcase"] {
+  color-scheme: light;
+  --canvas: #fafaf7;
+  --surface: #ffffff;
+  --sunken: #f2f2ed;
+  --ink: #10131c;
+  --ink-2: #4b5163;
+  --ink-3: #7c8293;
+  --line: #e4e4de;
+  --accent: #2f55d4;
+  --accent-ink: #ffffff;
+  --accent-text: #2f55d4;
+  --pop: #10131c;
+  --pop-ink: #fafaf7;
+  --b1: #2f55d4;
+  --b2: #128a50;
+  --b3: #d9561a;
+  --b4: #7458e8;
+  --alter: #2152d9;
+  --altar: #128a50;
+  --altera: #d9561a;
+  --chain: #7458e8;
+  --shadow: 0 1px 2px rgb(16 19 28 / 0.06), 0 14px 36px rgb(16 19 28 / 0.12);
+  --logo-dot: #2f55d4;
 }
 
 body {
