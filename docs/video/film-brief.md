@@ -26,6 +26,11 @@ So:
 - **Audience:** recruiters and examiners. They see it on a screen at a noisy exhibition stall, on the project website
   (`https://52-65-3-39.sslip.io/project`) and on YouTube. They have seen a hundred student demos; the first five
   seconds decide whether they keep watching.
+- **It is an advert, not a demo** (owner, 2026-12-21). It sells a feeling and three promises; it never walks
+  through a feature. Each recording is used for its best two or three seconds, framed and cropped.
+- **It is light** (owner, 2026-12-21). The exhibition is indoors but in daylight, and dark footage turns murky and
+  reflective on a booth TV in a bright hall. Bright paper frames with dark ink type stay readable from across the
+  room, and the film then matches the light `/project` page it leads to.
 - **What they should feel:** "This team builds real, complete things, and they have taste." By the end they should
   want to scan the code, open the apps and read the CVs.
 - **What they should remember:**
@@ -39,16 +44,17 @@ So:
 Make it in the spirit of Denis Villeneuve's films (*Arrival*, *Blade Runner 2049*, *Dune*): borrow his principles,
 never his shots, designs or music.
 
-1. **Scale and stillness.** Start with almost nothing: black, a cursor. Make the viewer wait for each reveal. Long
+1. **Scale and stillness.** Start with almost nothing: a bright, empty page, a cursor. Make the viewer wait for each reveal. Long
    still holds make the big moments land, even in silence.
 2. **The monolith.** ALT Core, the hexagon at the heart of the system, is filmed like a vast architectural object:
-   seen from below, half in haze, lit by one hard shaft of light. The three platforms are worlds that orbit it.
+   seen from below, a pale stone form half in bright mist (think of the shell in the fog in *Arrival*), lit by soft
+   daylight that throws one long, soft shadow. The three platforms are worlds that orbit it.
 3. **Patience, then momentum.** Hold the opening shots for 3 to 6 seconds. The cutting speeds up through the
    platforms, peaks in a montage of proof, then returns to stillness for the ending.
 4. **A human at the centre.** The only character is a person and their own words. Real hands, a real keyboard,
    real messages. The AI is never a face, a robot or a glowing brain.
-5. **Colour has meaning.** The frame is near-black and colourless until a world appears. Each world brings exactly
-   one colour: ALTER blue, identity violet, ALTAR green, ALTERA orange. Colour arrives with its world and leaves with it.
+5. **Colour has meaning.** The frame is paper and ink, colourless, until a world appears. Each world brings exactly
+   one colour: ALTER blue, identity violet, ALTAR green, ALTERA rose. Colour arrives with its world and leaves with it.
 6. **Type is the voice.** With no narration, typography carries the story, so treat it as the lead actor:
    - huge, condensed headlines that sit in the frame like buildings;
    - few words at a time;
@@ -62,30 +68,36 @@ never his shots, designs or music.
 
 ## 4. Look, type and motion
 
-**Palette** (the banner's night palette, so the film and the banner belong together):
+**Palette** (daylight: the light "showcase" palette of the `/project` page, so the film and the page it leads to
+belong together):
 
 | Role | Hex |
 |---|---|
-| Background | `#06070B` |
-| Text | `#EEF1F8`; secondary `#A9B0C4` |
-| ALT accent | `#5B86F0` |
-| ALTER | `#2152D9`, highlight `#7FA2FF` |
-| Identity / chain | `#A98BFF` |
-| ALTAR | `#128A50`, highlight `#3DDC84` |
-| ALTERA | `#E8601A`, highlight `#FF8A4C` |
+| Background (paper) | `#FAFAF7`; panels `#FFFFFF`; shade `#F2F2ED` |
+| Text (ink) | `#10131C`; secondary `#4B5163`; hairlines `#E4E4DE` |
+| ALT accent | `#2F55D4` |
+| ALTER | `#2152D9` |
+| Identity / chain | `#7458E8` |
+| ALTAR | `#128A50` |
+| ALTERA | `#D63D72` (the app's Blush theme, its default; if the owner settles on another ALTERA theme, use that theme's main colour) |
+
+Keep colour for the worlds: the paper stays neutral, and a world's colour appears as a soft wash behind its
+screens, its kicker and its callouts.
 
 **Type (the film's voice):**
 - **Fonts:** *Bricolage Grotesque* ExtraBold at a condensed width of about 80 for headlines; *Figtree* for
   secondary lines and labels.
 - **Readable from 3 m on a booth TV:** headlines at least 7% of the frame's height; secondary lines and labels at
-  least 3.5%. Light text on the dark background, or on a solid panel over footage; never thin text over busy footage.
+  least 3.5%. Dark ink on the paper background, or on a solid white panel over footage; never thin text over busy footage, and
+  never pale grey text (it disappears in a bright hall).
 - **Reading time:** every line stays fully on screen for at least 1 second plus 0.3 seconds per word.
 - **Line length:** at most 7 words per line, at most 2 lines at once, and one idea per card.
 - **Chapter kickers:** each act opens with a small label in the act's colour, such as `01 · ALTER · make it`.
 
 **Screens** (how real recordings appear, so it is never "just a screen recording"):
 - Phone recordings sit in a flat, simple device frame. Web recordings sit in a minimal browser shape with the
-  address bar removed. All of them are placed on the world's coloured background, with soft light around them.
+  address bar removed. All of them sit on the paper background over a soft wash of the world's colour, with a soft, wide shadow
+  under them.
 - The virtual camera moves to the action: slow push-ins and crops to the button, field or result that matters.
   Never show a whole page for its own sake.
 - Callouts (a thin line in the world's colour plus a 1 to 3 word label) point at what to notice: "your writing",
@@ -103,8 +115,8 @@ never his shots, designs or music.
 - Build the 3D monolith and worlds in Blender (or three.js, rendered frame by frame) from `docs/banner/figma-kit/logo-*.svg`.
 
 **Texture:**
-- 2 to 3% film grain, a little halation on highlights and a soft vignette.
-- Volumetric haze around the monolith, with dust floating in its light.
+- 1 to 2% film grain and a very light vignette (no dark corners).
+- Bright mist around the monolith, with motes drifting in the daylight.
 - Clean, with no overlays.
 
 **Sound** (online only; the film must not depend on it):
@@ -123,18 +135,18 @@ narration: its wording is final. The frame is 2.39:1 in Acts I and VIII, and 16:
 
 | # | Time | Picture | On screen | Sound (online) |
 |---|---|---|---|---|
-| 1 | 0:00 to 0:04 | Black. A thin text cursor blinks at the centre. | (the cursor) | A low drone rises from nothing. |
+| 1 | 0:00 to 0:04 | A bright, empty page. A thin ink cursor blinks at the centre. | (the cursor) | A low drone rises from nothing. |
 | 2 | 0:04 to 0:09 | Letters type with a real, uneven human rhythm. | **Every assistant speaks with the same voice.** | Real keystrokes. |
-| 3 | 0:09 to 0:12 | The sentence breaks into dust that drifts upward. | (nothing) | 0.6 s of true silence. |
-| 4 | 0:12 to 0:18 | Macro shot of real hands typing a personal message on a laptop. Shallow focus, one warm practical light, light haze. (Section 7, B1.) | *Your words. Your way of saying them.* | A breath; keystrokes. |
+| 3 | 0:09 to 0:12 | The sentence breaks into ink dust that drifts upward. | (nothing) | 0.6 s of true silence. |
+| 4 | 0:12 to 0:18 | Macro shot of real hands typing a personal message on a laptop. Shallow focus, soft daylight from a window. (Section 7, B1.) | *Your words. Your way of saying them.* | A breath; keystrokes. |
 | 5 | 0:18 to 0:24 | Huge title type, slowly tightening its tracking. | **What if yours sounded like you?** | A sub-bass swell. |
 
 ### Act II: The monolith (0:24 to 0:44) · the frame opens to 16:9
 
 | # | Time | Picture | On screen | Sound (online) |
 |---|---|---|---|---|
-| 6 | 0:24 to 0:32 | The letterbox bars slide away (1.2 s). From the haze rises the ALT hexagon, a vast brushed-metal monolith seen from below. The camera rises slowly; one shaft of light; dust for scale. | (nothing; let it be big) | A deep hit, then ALT's heartbeat pulse. |
-| 7 | 0:32 to 0:38 | The camera pulls back: ALTER (blue), ALTAR (green) and ALTERA (orange) move into orbit, each lighting up as it arrives, joined to the core by dotted streams of light. | Each world's name appears beside it: **ALTER · ALTAR · ALTERA** | The three-note motif. |
+| 6 | 0:24 to 0:32 | The letterbox bars slide away (1.2 s). From bright mist rises the ALT hexagon, a vast pale-stone monolith seen from below. The camera rises slowly; soft daylight and one long shadow; drifting motes for scale. | (nothing; let it be big) | A deep hit, then ALT's heartbeat pulse. |
+| 7 | 0:32 to 0:38 | The camera pulls back: ALTER (blue), ALTAR (green) and ALTERA (rose) move into orbit, each lighting up as it arrives, joined to the core by dotted streams of light. | Each world's name appears beside it: **ALTER · ALTAR · ALTERA** | The three-note motif. |
 | 8 | 0:38 to 0:44 | The title resolves on the monolith. | **The ALT Ecosystem** / One account. One AI identity. Everywhere. | A held chord. |
 
 ### Act III: ALTER, make it (0:44 to 1:12) · blue
@@ -184,7 +196,7 @@ narration: its wording is final. The frame is 2.39:1 in Acts I and VIII, and 16:
 |---|---|---|---|---|
 | 25 | 2:38 to 2:48 | The bars return; the worlds orbit again, slower. Optional: a short real shot of the three of them (B2). | **M. Soban · M. Tayyab · Wamiq Ejaz** (one name at a time), then "Supervised by Sir Muzaffar Iqbal" and the COMSATS University Islamabad seal | The motif, slower. |
 | 26 | 2:48 to 2:54 | The monolith alone in its light. | **An AI of your own.** | Silence, then one low note. |
-| 27 | 2:54 to 3:00 | End card on the full frame: the ALT mark, the QR code (`docs/banner/figma-kit/qr-project.svg`) on a white tile at least 25% of the frame's height, and the address. | **The ALT Ecosystem** / *Scan for the CVs, the film and the live apps* / `52-65-3-39.sslip.io/project` | (none) |
+| 27 | 2:54 to 3:00 | End card on the full frame: the ALT mark, the QR code (`docs/banner/figma-kit/qr-project.svg`) on a white tile with a hairline border, at least 25% of the frame's height, and the address. | **The ALT Ecosystem** / *Scan for the CVs, the film and the live apps* / `52-65-3-39.sslip.io/project` | (none) |
 
 ## 6. Facts the film may use (and nothing else)
 
@@ -242,7 +254,7 @@ narration: its wording is final. The frame is 2.39:1 in Acts I and VIII, and 16:
 | R13 | Command Centre: the audit log and a case |
 
 **Filmed shots (a phone camera is fine with good light):**
-- **B1:** macro of hands typing on a laptop, at night, one desk lamp, a little haze (a kettle's steam works).
+- **B1:** macro of hands typing on a laptop by a window in daylight, white or pale surroundings, shallow focus.
 - **B2** (optional): the three team members together, natural light, a slow push-in. Only with everyone's consent.
 
 ## 8. Hard rules (no AI slop)
