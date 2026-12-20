@@ -24,6 +24,7 @@ import { appUpdateRoutes } from './http/routes/app-updates.js';
 import { walletRoutes } from './http/routes/wallet.js';
 import { caseRoutes } from './http/routes/cases.js';
 import { policyRoutes } from './http/routes/policies.js';
+import { showcaseRoutes } from './http/routes/showcase.js';
 import { conversationRoutes } from './http/routes/conversations.js';
 import { TokenService } from './lib/tokens.js';
 import { createGoogleVerifier, type GoogleVerifier } from './modules/auth/google.js';
@@ -194,6 +195,7 @@ export async function buildApp(opts: BuildOptions) {
   await app.register(async (i) => conversationRoutes(i, ctx));
   await app.register(async (i) => caseRoutes(i, ctx));
   await app.register(async (i) => policyRoutes(i, ctx));
+  await app.register(async (i) => showcaseRoutes(i, ctx));
 
   return app;
 }
