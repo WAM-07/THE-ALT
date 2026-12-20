@@ -11,6 +11,8 @@ project showcase on the live site, so the files behind them can change without r
 | `banner-preview.png` | A small picture of the whole banner, to share. |
 | `make-banner.mjs`, `print.mjs` | How the files are made (below). |
 
+The PDFs are not in git (the repository keeps PDFs out); `node docs/banner/print.mjs` makes them in this folder.
+
 ## The QR codes
 
 Each code is 4 in (10.2 cm) square on plain white, with its label underneath:
