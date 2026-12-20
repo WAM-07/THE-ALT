@@ -1,4 +1,5 @@
 import 'package:alt_account/alt_account.dart';
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,76 +46,42 @@ class HomeShell extends ConsumerWidget {
     return Scaffold(
       extendBody: true,
       body: child,
-      // The bar rises in a wave in the middle to hold ALTERA's mark (owner, 2026-12-21). Beside the wave the strip
-      // above the bar is empty, so what is behind it can still be seen and tapped.
-      bottomNavigationBar: keyboardOpen ? null : SizedBox(
-        height: 85 + _WaveBar.rise,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: ClipPath(
-                clipper: const _WaveBar(),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-                  child: CustomPaint(
-                    foregroundPainter: _WaveEdge((Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white : Colors.black).withOpacity(0.08)),
-                    child: ColoredBox(color: Theme.of(context).cardColor.withOpacity(0.8)),
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              top: _WaveBar.rise,
-              child: SafeArea(
-                top: false,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _NavItem(
-                      icon: Icons.home_outlined,
-                      activeIcon: Icons.home_rounded,
-                      label: 'Feed',
-                      isSelected: displayIndex == 0,
-                      onTap: () => _onTap(context, 0),
-                    ),
-                    _NavItem(
-                      icon: Icons.explore_outlined,
-                      activeIcon: Icons.explore,
-                      label: 'Explore',
-                      isSelected: displayIndex == 1,
-                      onTap: () => _onTap(context, 1),
-                    ),
-                    const SizedBox(width: 56),
-                    _NavItem(
-                      icon: Icons.chat_bubble_outline_rounded,
-                      activeIcon: Icons.chat_bubble_rounded,
-                      label: 'Inbox',
-                      isSelected: displayIndex == 3,
-                      badgeCount: inboxUnread,
-                      onTap: () => _onTap(context, 3),
-                    ),
-                    _NavItem(
-                      icon: Icons.person_outline_rounded,
-                      activeIcon: Icons.person_rounded,
-                      label: 'Profile',
-                      isSelected: displayIndex == 4,
-                      onTap: () => _onTap(context, 4),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // The mark sits in the crest of the wave.
-            Align(
-              alignment: Alignment.topCenter,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: _ComposeButton(onTap: () => _onTap(context, 2)),
-              ),
-            ),
-          ],
-        ),
+      // The bar is one arch (owner, 2026-12-21): its top edge curves down from the middle to the sides, the buttons
+      // follow the curve, and the edge swells into a small crest over the selected button, gliding to a new one.
+      bottomNavigationBar: keyboardOpen ? null : _ArchBar(
+        selected: displayIndex,
+        items: [
+          _NavItem(
+            icon: Icons.home_outlined,
+            activeIcon: Icons.home_rounded,
+            label: 'Feed',
+            isSelected: displayIndex == 0,
+            onTap: () => _onTap(context, 0),
+          ),
+          _NavItem(
+            icon: Icons.explore_outlined,
+            activeIcon: Icons.explore,
+            label: 'Explore',
+            isSelected: displayIndex == 1,
+            onTap: () => _onTap(context, 1),
+          ),
+          _ComposeButton(onTap: () => _onTap(context, 2)),
+          _NavItem(
+            icon: Icons.chat_bubble_outline_rounded,
+            activeIcon: Icons.chat_bubble_rounded,
+            label: 'Inbox',
+            isSelected: displayIndex == 3,
+            badgeCount: inboxUnread,
+            onTap: () => _onTap(context, 3),
+          ),
+          _NavItem(
+            icon: Icons.person_outline_rounded,
+            activeIcon: Icons.person_rounded,
+            label: 'Profile',
+            isSelected: displayIndex == 4,
+            onTap: () => _onTap(context, 4),
+          ),
+        ],
       ),
     );
   }
@@ -245,22 +212,40 @@ class _ComposeButton extends StatelessWidget {
   }
 }
 
-/// The bar's outline: flat, with one smooth wave rising [rise] in the middle, [halfWidth] each side of the centre.
-class _WaveBar extends CustomClipper<Path> {
-  const _WaveBar();
+/// ALTERA's bottom bar as an arch. [items] are laid out evenly across it (the middle one is the compose mark); each
+/// sits on the curve, so the side buttons are lower than the middle, and the item at [selected] rises into the crest.
+class _ArchBar extends StatelessWidget {
+  const _ArchBar({required this.items, required this.selected});
 
-  static const double rise = 22;
-  static const double halfWidth = 66;
+  final List<Widget> items;
+  final int selected;
 
-  static Path outline(Size size, {bool close = true}) {
-    final c = size.width / 2;
-    const r = rise, w = halfWidth;
-    final p = Path()
-      ..moveTo(0, r)
-      ..lineTo(c - w, r)
-      ..cubicTo(c - w * 0.5, r, c - w * 0.55, 0, c, 0)
-      ..cubicTo(c + w * 0.55, 0, c + w * 0.5, r, c + w, r)
-      ..lineTo(size.width, r);
+  /// How far the edge falls from the middle to the ends, how high the crest swells and how wide it is each side.
+  static const double sag = 22, crest = 12, crestHalfWidth = 46;
+  static const double height = 96;
+  static const _glide = Duration(milliseconds: 380);
+  static const _curve = Curves.easeOutCubic;
+
+  /// The arch alone, as a distance down from the top of the bar at [x], on a bar [w] wide: part of a circle.
+  static double archAt(double x, double w) {
+    final half = w / 2;
+    final r = (half * half + sag * sag) / (2 * sag);
+    final dx = (x - half).abs().clamp(0.0, half);
+    return crest + r - math.sqrt(r * r - dx * dx);
+  }
+
+  /// The swell over the selected button at [cx]: a smooth bump [crest] high that fades to nothing at its edges.
+  static double swellAt(double x, double cx, double amount) {
+    final t = (x - cx) / crestHalfWidth;
+    if (t.abs() >= 1) return 0;
+    return amount * crest * (1 + math.cos(math.pi * t)) / 2;
+  }
+
+  static Path outline(Size size, double cx, double amount, {bool close = true}) {
+    final p = Path()..moveTo(0, archAt(0, size.width) - swellAt(0, cx, amount));
+    for (double x = 2; x <= size.width; x += 2) {
+      p.lineTo(x, archAt(x, size.width) - swellAt(x, cx, amount));
+    }
     if (close) {
       p
         ..lineTo(size.width, size.height)
@@ -271,20 +256,83 @@ class _WaveBar extends CustomClipper<Path> {
   }
 
   @override
-  Path getClip(Size size) => outline(size);
-
-  @override
-  bool shouldReclip(_WaveBar oldClipper) => false;
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final edge = (dark ? Colors.white : Colors.black).withOpacity(0.08);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    // The middle (compose) button is never "selected": it opens a new page instead of a tab.
+    final mid = items.length ~/ 2;
+    final crestOn = selected != mid;
+    return SizedBox(
+      height: height + bottomInset * 0.4,
+      child: LayoutBuilder(builder: (context, box) {
+        final w = box.maxWidth;
+        final slot = w / items.length;
+        double centreOf(int i) => slot * (i + 0.5);
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: centreOf(selected)),
+          duration: _glide,
+          curve: _curve,
+          builder: (context, cx, _) => TweenAnimationBuilder<double>(
+            tween: Tween(end: crestOn ? 1 : 0),
+            duration: _glide,
+            curve: _curve,
+            builder: (context, amount, _) => Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: ClipPath(
+                    clipper: _ArchClip(cx, amount),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                      child: CustomPaint(
+                        foregroundPainter: _ArchEdge(cx, amount, edge),
+                        child: ColoredBox(color: Theme.of(context).cardColor.withOpacity(0.8)),
+                      ),
+                    ),
+                  ),
+                ),
+                for (var i = 0; i < items.length; i++)
+                  AnimatedPositioned(
+                    duration: _glide,
+                    curve: _curve,
+                    left: centreOf(i) - 32,
+                    width: 64,
+                    // On the curve, a little below the edge; the selected one lifts into the crest.
+                    top: i == mid
+                        ? archAt(centreOf(i), w) + 2
+                        : archAt(centreOf(i), w) + (i == selected ? 10 - crest * 0.75 : 10),
+                    child: Center(child: items[i]),
+                  ),
+              ],
+            ),
+          ),
+        );
+      }),
+    );
+  }
 }
 
-/// The hairline along the top of the wave, where the flat bar had its top border.
-class _WaveEdge extends CustomPainter {
-  _WaveEdge(this.color);
+class _ArchClip extends CustomClipper<Path> {
+  const _ArchClip(this.cx, this.amount);
+  final double cx, amount;
+
+  @override
+  Path getClip(Size size) => _ArchBar.outline(size, cx, amount);
+
+  @override
+  bool shouldReclip(_ArchClip old) => old.cx != cx || old.amount != amount;
+}
+
+/// The hairline along the arch, where the flat bar had its top border.
+class _ArchEdge extends CustomPainter {
+  _ArchEdge(this.cx, this.amount, this.color);
+  final double cx, amount;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawPath(
-        _WaveBar.outline(size, close: false),
+        _ArchBar.outline(size, cx, amount, close: false),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1
@@ -292,5 +340,5 @@ class _WaveEdge extends CustomPainter {
       );
 
   @override
-  bool shouldRepaint(_WaveEdge old) => old.color != color;
+  bool shouldRepaint(_ArchEdge old) => old.cx != cx || old.amount != amount || old.color != color;
 }
