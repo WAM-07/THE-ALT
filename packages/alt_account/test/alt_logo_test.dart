@@ -57,4 +57,17 @@ void main() {
     await AltBrand.load();
     expect(AltBrand.classic.value, isTrue);
   });
+
+  testWidgets('the glyph draws every app\'s A and mark at the size asked, with nothing for screen readers', (tester) async {
+    for (final kind in AltLogoKind.values) {
+      await tester.pumpWidget(MaterialApp(
+        home: Center(child: AltLogoGlyph(kind, size: 40, color: const Color(0xFFD63D72), accent: const Color(0xFF2152D9))),
+      ));
+      expect(tester.takeException(), isNull, reason: kind.name);
+      expect(tester.getSize(find.byType(AltLogoGlyph)), const Size(40, 40));
+    }
+    final handle = tester.ensureSemantics();
+    expect(find.bySemanticsLabel(RegExp('ALT')), findsNothing);
+    handle.dispose();
+  });
 }

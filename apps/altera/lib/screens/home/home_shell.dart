@@ -1,3 +1,4 @@
+import 'package:alt_account/alt_account.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -210,29 +211,25 @@ class _ComposeButton extends StatelessWidget {
 
   const _ComposeButton({required this.onTap});
 
+  // ALTERA's own mark, the A and its three dots without the logo's arcs or a tile behind it (owner, 2026-12-21).
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: AppColors.primaryGradient,
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withOpacity(0.35),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+    return Semantics(
+      button: true,
+      label: 'New post',
+      child: Tooltip(
+        message: 'New post',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 56,
+            height: 48,
+            child: Center(
+              child: AltLogoGlyph(AltLogoKind.altera, size: 40, color: AppColors.primary),
             ),
-          ],
+          ),
         ),
-        child: const Icon(Icons.add, color: Colors.white, size: 24),
       ),
     );
   }

@@ -109,6 +109,83 @@ class _AltLogoState extends State<AltLogo> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Only the middle of a logo: the A and the platform's small mark under it (ALTER's sparkle, ALTERA's three dots,
+/// ALTAR's diamond, ALT's dot), with no outline and no background, filling [size]. The apps use it for the button in
+/// the middle of the bottom bar (owner, 2026-12-21). [color] draws the A; [accent] the small mark (default [color]).
+class AltLogoGlyph extends StatelessWidget {
+  const AltLogoGlyph(this.kind, {super.key, this.size = 28, required this.color, this.accent});
+
+  final AltLogoKind kind;
+  final double size;
+  final Color color;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: CustomPaint(size: Size.square(size), painter: _GlyphPainter(kind, color, accent ?? color)),
+      );
+}
+
+class _GlyphPainter extends CustomPainter {
+  _GlyphPainter(this.kind, this.color, this.accent);
+
+  final AltLogoKind kind;
+  final Color color;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The A spans 32–68 across and 31–71 down in the logo's 100-unit box; with its stroke that is about 27–75, so
+    // a 48-unit window centred on it lets the glyph fill the space.
+    canvas.save();
+    canvas.scale(size.width / 48);
+    canvas.translate(-26, -27);
+    canvas.drawPath(
+      _LogoPainter._aPath,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = color,
+    );
+    final fill = Paint()..color = accent;
+    switch (kind) {
+      case AltLogoKind.alt:
+        canvas.drawCircle(const Offset(50, 62), 5.5, fill);
+      case AltLogoKind.alter:
+        canvas.drawPath(
+          Path()
+            ..moveTo(50, 54.5)
+            ..quadraticBezierTo(51.1, 59.9, 56.5, 61)
+            ..quadraticBezierTo(51.1, 62.1, 50, 67.5)
+            ..quadraticBezierTo(48.9, 62.1, 43.5, 61)
+            ..quadraticBezierTo(48.9, 59.9, 50, 54.5)
+            ..close(),
+          fill,
+        );
+      case AltLogoKind.altar:
+        canvas.drawPath(
+          Path()
+            ..moveTo(50, 55)
+            ..lineTo(56, 62)
+            ..lineTo(50, 69)
+            ..lineTo(44, 62)
+            ..close(),
+          fill,
+        );
+      case AltLogoKind.altera:
+        for (final x in const [44.5, 50.0, 55.5]) {
+          canvas.drawCircle(Offset(x, 64), 2.6, fill);
+        }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GlyphPainter old) => old.kind != kind || old.color != color || old.accent != accent;
+}
+
 /// ALT's mark beside "Continue with ALT" and on the sign-in card and lock screen: the hexagon logo,
 /// or the classic three bars when [AltBrand.classic] is on. [ink] is the colour of the text beside it;
 /// a light ink means a dark background.

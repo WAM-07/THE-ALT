@@ -49,7 +49,8 @@ class ScaffoldWithNavBar extends StatelessWidget {
                   label: 'Studio',
                   active: i == 1,
                   onTap: () => _go(1),
-                  icon: (on) => Icon(on ? Icons.auto_awesome : Icons.auto_awesome_outlined, size: 23, color: on ? Ds.text : Ds.textSecondary),
+                  // ALTER's own mark in the middle: the A and its sparkle, without the logo's square (owner, 2026-12-21).
+                  icon: (on) => AltLogoGlyph(AltLogoKind.alter, size: 26, color: on ? Ds.text : Ds.textSecondary, accent: on ? Ds.iris : Ds.textSecondary),
                 ),
               ),
               Expanded(
