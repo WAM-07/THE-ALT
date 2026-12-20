@@ -284,14 +284,14 @@ class _PostCardState extends ConsumerState<PostCard>
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.orange.withOpacity(0.12),
-                        border: Border.all(color: Colors.orange.withOpacity(0.4), width: 1),
+                        color: AppColors.primary.withOpacity(0.10),
+                        border: Border.all(color: AppColors.primary.withOpacity(0.35), width: 1),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
                         '#$tag',
-                        style: const TextStyle(
-                          color: Colors.orange,
+                        style: TextStyle(
+                          color: AppColors.primary,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
