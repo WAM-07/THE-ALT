@@ -314,6 +314,12 @@ export const notifications = {
 /** What counts as breaking ALT's rules, and what happens then (public). */
 export const rules = () => publicApi("/core/rules");
 
+/** The project showcase (/project): CVs, the video, the poster and links, as the admins arranged them. */
+export const showcase = {
+  list: () => publicApi("/core/showcase").then((r) => r.items),
+  item: (slug) => publicApi(`/core/showcase/items/${encodeURIComponent(slug)}`),
+};
+
 /** ALT's policies (Terms, Privacy, AI content): versioned by ALT staff; people agree to the current one. */
 export const policies = {
   list: () => publicApi("/core/policies"),

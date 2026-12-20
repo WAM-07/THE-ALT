@@ -5,6 +5,7 @@ import Footer from "../components/Footer";
 import PolicyBanner from "../components/PolicyBanner";
 import { Celebrations } from "../components/motion";
 import SkillsFX from "../components/skills/SkillsFX";
+import { SiteChrome } from "../components/SiteChrome";
 import { AuthProvider } from "../contexts/AuthContext";
 import { AIProvider } from "../contexts/AIContext";
 import { RegionProvider } from "../contexts/RegionContext";
@@ -46,10 +47,14 @@ export default function RootLayout({ children }) {
                 <AIProvider>
                   <WishlistProvider>
                     <div className="flex min-h-screen flex-col">
-                      <Header />
+                      <SiteChrome>
+                        <Header />
+                      </SiteChrome>
                       <PolicyBanner />
                       <main className="flex-1">{children}</main>
-                      <Footer />
+                      <SiteChrome>
+                        <Footer />
+                      </SiteChrome>
                     </div>
                     <Celebrations />
                     <SkillsFX />
