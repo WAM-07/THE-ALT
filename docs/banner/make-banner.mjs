@@ -8,10 +8,13 @@
 //   banner.html         the same artwork with its fonts, for printing to PDF (see README.md)
 //   banner-bleed.svg    with 0.5 in of bleed on every side, for printers that ask for it
 //
-// Units: 1 = 0.01 in, so the page is 2400 x 3600. Each QR code is 4 in (10.2 cm) square on plain white, with its
-// label underneath; each one opens a page of the project showcase (/project/<address>), whose file can be changed
-// in the Command Centre without reprinting.
-import { readFileSync, writeFileSync } from 'node:fs';
+//   figma-kit/         the pieces for designing it by hand or with a Figma agent (see figma-agent-brief.md):
+//                       the QR code, ALT's and the platforms' logos, the tech logos and the COMSATS seal
+//
+// Units: 1 = 0.01 in, so the page is 2400 x 3600. One QR code, 7.6 in (19.3 cm) square on plain white, opens the
+// project showcase (/project), which holds the team's CVs, the video, the poster and the live apps; what it shows is
+// changed in the Command Centre (09 Showcase) without reprinting.
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import QRCode from 'qrcode';
@@ -24,14 +27,16 @@ const arg = (name, fallback) => {
 };
 const BASE = arg('base', 'https://52-65-3-39.sslip.io').replace(/\/$/, '');
 
-/** What each code opens. The addresses must match the items' addresses in the Command Centre (09 Showcase). */
-const CODES = [
-  { label: 'CV – M. Soban', path: '/project/cv-soban' },
-  { label: 'CV – M. Tayyab', path: '/project/cv-tayyab' },
-  { label: 'CV – Wamiq Ejaz', path: '/project/cv-wamiq' },
-  { label: 'Project Video', path: '/project/video' },
-  { label: 'Poster', path: '/project/poster' },
-  { label: 'All in one', path: '/project/all-in-one' },
+const [C_ALT, C_ALTER, C_ALTAR, C_ALTERA, C_CHAIN] = ['#5B86F0', '#7FA2FF', '#3DDC84', '#FF8A4C', '#A98BFF'];
+
+/** What the code opens, and what a visitor finds there. */
+const TARGET = `${BASE}/project`;
+const INSIDE = [
+  ['The team’s CVs', C_ALTER],
+  ['The 3-minute project film', C_ALTERA],
+  ['The poster', C_ALTAR],
+  ['Live apps: ALTAR on the web, ALTER and ALTERA on Android', C_CHAIN],
+  ['The source code on GitHub', C_ALT],
 ];
 const TEAM = 'M. Soban  ·  M. Tayyab  ·  Wamiq Ejaz';
 const SUPERVISOR = 'Supervised by Sir Muzaffar Iqbal';
@@ -81,12 +86,12 @@ const LOGO = {
 };
 const logo = (kind, x, y, size) => `<g transform="translate(${x} ${y}) scale(${size / 100})">${LOGO[kind]}</g>`;
 
-function qr(value, x, y, size) {
+function qr(value, x, y, size, quiet = 0) {
   const { modules } = QRCode.create(value, { errorCorrectionLevel: 'Q' });
   const n = modules.size;
-  // The white band around the codes is their quiet zone, so `size` is the code itself (4 in = 10.2 cm).
-  const quiet = 0;
-  const cell = size / n;
+  // On the banner the white band around the code is its quiet zone, so `size` is the code itself. A code that
+  // stands alone (the Figma kit's) keeps its own 4-module white margin.
+  const cell = size / (n + 2 * quiet);
   let d = '';
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
@@ -233,20 +238,24 @@ async function banner({ bleed = 0 }) {
 async function build({ bleed = 0 }) {
   const { W, H, out, band } = await banner({ bleed });
   const M = 130;
-  // Two rows of three 4 in codes, labels underneath, centred in columns.
-  const size = 400;
-  const colW = (W - 2 * M) / 3;
-  const row0 = band + 45;
-  const rows = [row0, row0 + size + 98];
+  // One large code on the left of the white band; on its right, what it opens.
+  const size = 760;
+  const x = M;
+  const y = band + (H - band - size) / 2;
   const pieces = [...out];
-  CODES.forEach((c, i) => {
-    const col = i % 3;
-    const r = Math.floor(i / 3);
-    const x = M + col * colW + (colW - size) / 2;
-    const y = rows[r];
-    pieces.push(qr(BASE + c.path, x, y, size));
-    pieces.push(`<text x="${x + size / 2}" y="${y + size + 58}" text-anchor="middle" font-family="${DISPLAY}" font-size="48" font-weight="800" fill="${C.paperInk}">${esc(c.label)}</text>`);
-  });
+  pieces.push(qr(TARGET, x, y, size));
+  const tx = x + size + 110;
+  pieces.push(`<text x="${tx}" y="${y + 88}" font-family="${BODY}" font-size="34" font-weight="700" letter-spacing="6" fill="${C.alt}">SCAN ME</text>`);
+  pieces.push(`<text x="${tx}" y="${y + 200}" font-family="${DISPLAY}" font-size="104" font-weight="800" letter-spacing="-3" fill="${C.paperInk}">The whole project,</text>`);
+  pieces.push(`<text x="${tx}" y="${y + 300}" font-family="${DISPLAY}" font-size="104" font-weight="800" letter-spacing="-3" fill="${C.paperInk}">one code.</text>`);
+  let ly = y + 395;
+  for (const [line, colour] of INSIDE) {
+    const lines = wrap(line, 60);
+    pieces.push(`<rect x="${tx}" y="${ly - 26}" width="16" height="16" rx="4" fill="${colour}"/>`);
+    pieces.push(`<text font-family="${BODY}" font-size="38" font-weight="600" fill="${C.paperInk}">${lines.map((l, n) => `<tspan x="${tx + 40}" y="${ly + n * 48}">${esc(l)}</tspan>`).join('')}</text>`);
+    ly += lines.length * 48 + 18;
+  }
+  pieces.push(`<text x="${tx}" y="${Math.max(ly + 30, y + size - 6)}" font-family="${BODY}" font-size="38" font-weight="700" fill="${C.alt}">${esc(TARGET.replace(/^https:\/\//, ''))}</text>`);
   const vb = `${-bleed} ${-bleed} ${W + 2 * bleed} ${H + 2 * bleed}`;
   const inW = (W + 2 * bleed) / 100;
   const inH = (H + 2 * bleed) / 100;
@@ -266,5 +275,20 @@ writeFileSync(path.join(here, 'banner.svg'), plain);
 writeFileSync(path.join(here, 'banner-bleed.svg'), bled);
 writeFileSync(path.join(here, 'banner.html'), html(plain, 0));
 writeFileSync(path.join(here, 'banner-bleed.html'), html(bled, 50));
-console.log(`banner written for ${BASE}:`);
-for (const c of CODES) console.log(`  ${c.label.padEnd(18)} ${BASE}${c.path}`);
+// The Figma kit: the pieces on their own, to design with.
+const kit = path.join(here, 'figma-kit');
+mkdirSync(path.join(kit, 'tech'), { recursive: true });
+const svgFile = (w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>\n`;
+writeFileSync(path.join(kit, 'qr-project.svg'), svgFile(1000, 1000, qr(TARGET, 0, 0, 1000, 4)));
+for (const kind of Object.keys(LOGO)) writeFileSync(path.join(kit, `logo-${kind}.svg`), svgFile(100, 100, LOGO[kind]));
+const { TECH } = await import(pathToFileURL(path.join(root, 'apps/altar-web/src/app/project/tech.js')).href);
+const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+for (const t of TECH.flatMap((g) => g.items)) {
+  const body = t.d
+    ? `<path d="${t.d}" fill="${t.hex ?? C.text}"/>`
+    : `<rect x="1" y="1" width="22" height="22" rx="6" fill="${t.hex}" fill-opacity="0.2" stroke="${t.hex}"/><text x="12" y="15.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="${t.mark.length > 2 ? 7.5 : 9.5}" font-weight="800" fill="${t.hex}">${esc(t.mark)}</text>`;
+  writeFileSync(path.join(kit, 'tech', `${slug(t.name)}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24">${body}</svg>\n`);
+}
+copyFileSync(path.join(here, 'comsats.png'), path.join(kit, 'comsats.png'));
+
+console.log(`banner written; its code opens ${TARGET}`);
