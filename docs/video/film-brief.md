@@ -62,7 +62,7 @@ never his shots, designs or music.
 
 ## 4. Look, type and motion
 
-**Palette** (the website's "journey" theme):
+**Palette** (the banner's night palette, so the film and the banner belong together):
 
 | Role | Hex |
 |---|---|
@@ -100,8 +100,7 @@ never his shots, designs or music.
 - Motion blur on; 24 fps throughout.
 - Transitions are **match cuts on shape**: the hexagon's face becomes the token; a world's ring becomes ALTAR's ring
   logo; ALTERA's signal arcs pulse into the feed. Every transition has a reason.
-- The 3D monolith and worlds can reuse the website's real scene (`apps/altar-web/src/components/skills/JourneyScene.js`,
-  three.js), rendered frame by frame, or be rebuilt in Blender from `docs/banner/figma-kit/logo-*.svg`.
+- Build the 3D monolith and worlds in Blender (or three.js, rendered frame by frame) from `docs/banner/figma-kit/logo-*.svg`.
 
 **Texture:**
 - 2 to 3% film grain, a little halation on highlights and a soft vignette.

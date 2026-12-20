@@ -245,3 +245,5 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - The owner chose a single QR code (to `/project`) over one per item; the banner was regenerated with one 7.6 in code,
   and briefs were written for a Figma design agent (`docs/banner/figma-agent-brief.md`, with `figma-kit/`) and for the
   3-minute project film (`docs/video/film-brief.md`).
+- The owner found `/project` too long and too dark for recruiters who only glance; it became a short, light page whose
+  first screen carries the whole message, with a CSS orbit instead of the three.js scene (no 3D library on the page).

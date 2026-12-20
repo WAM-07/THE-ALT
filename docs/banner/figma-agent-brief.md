@@ -90,7 +90,7 @@ ONNX Runtime, Gemini, GitHub, AWS EC2, Claude Code.
 **Mood:** a dark, quiet sky with three bright worlds orbiting one solid core. Premium and calm, like a product
 launch keynote, not a hackathon poster. One focal point at a time.
 
-**Colours** (the website's "journey" theme; use only these):
+**Colours** (the banner's night palette; use only these):
 
 | Role | Hex |
 |---|---|

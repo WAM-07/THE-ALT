@@ -41,7 +41,7 @@ const INSIDE = [
 const TEAM = 'M. Soban  ·  M. Tayyab  ·  Wamiq Ejaz';
 const SUPERVISOR = 'Supervised by Sir Muzaffar Iqbal';
 
-// Colours: the "journey" theme of the /project page and the logo pack's platform colours.
+// Colours: the banner's night palette and the logo pack's platform colours.
 const C = {
   ink: '#06070B',
   surface: '#0E111B',
