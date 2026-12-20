@@ -242,3 +242,6 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   without reprinting.
 - The banner (2 x 3 ft) is generated from code (`docs/banner/make-banner.mjs`) as an SVG that opens in Figma and a
   vector PDF for printing; its six 4 in QR codes point at the showcase's addresses and were checked by decoding a render.
+- The owner chose a single QR code (to `/project`) over one per item; the banner was regenerated with one 7.6 in code,
+  and briefs were written for a Figma design agent (`docs/banner/figma-agent-brief.md`, with `figma-kit/`) and for the
+  3-minute project film (`docs/video/film-brief.md`).
