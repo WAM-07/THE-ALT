@@ -45,25 +45,27 @@ class HomeShell extends ConsumerWidget {
     return Scaffold(
       extendBody: true,
       body: child,
-      bottomNavigationBar: keyboardOpen ? null : Container(
-        height: 85, // Fixed height to handle safe area
-        decoration: const BoxDecoration(
-          color: Colors.transparent,
-        ),
-        child: ClipRRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardColor.withOpacity(0.8),
-                border: Border(
-                  top: BorderSide(
-                    color: (Theme.of(context).brightness == Brightness.dark 
-                        ? Colors.white : Colors.black).withOpacity(0.08),
-                    width: 0.5,
+      // The bar rises in a wave in the middle to hold ALTERA's mark (owner, 2026-12-21). Beside the wave the strip
+      // above the bar is empty, so what is behind it can still be seen and tapped.
+      bottomNavigationBar: keyboardOpen ? null : SizedBox(
+        height: 85 + _WaveBar.rise,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ClipPath(
+                clipper: const _WaveBar(),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                  child: CustomPaint(
+                    foregroundPainter: _WaveEdge((Theme.of(context).brightness == Brightness.dark
+                            ? Colors.white : Colors.black).withOpacity(0.08)),
+                    child: ColoredBox(color: Theme.of(context).cardColor.withOpacity(0.8)),
                   ),
                 ),
               ),
+            ),
+            Positioned.fill(
+              top: _WaveBar.rise,
               child: SafeArea(
                 top: false,
                 child: Row(
@@ -83,7 +85,7 @@ class HomeShell extends ConsumerWidget {
                       isSelected: displayIndex == 1,
                       onTap: () => _onTap(context, 1),
                     ),
-                    _ComposeButton(onTap: () => _onTap(context, 2)),
+                    const SizedBox(width: 56),
                     _NavItem(
                       icon: Icons.chat_bubble_outline_rounded,
                       activeIcon: Icons.chat_bubble_rounded,
@@ -103,7 +105,15 @@ class HomeShell extends ConsumerWidget {
                 ),
               ),
             ),
-          ),
+            // The mark sits in the crest of the wave.
+            Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: _ComposeButton(onTap: () => _onTap(context, 2)),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -223,14 +233,64 @@ class _ComposeButton extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: SizedBox(
-            width: 56,
-            height: 48,
+            width: 64,
+            height: 52,
             child: Center(
-              child: AltLogoGlyph(AltLogoKind.altera, size: 40, color: AppColors.primary),
+              child: AltLogoGlyph(AltLogoKind.altera, size: 38, color: AppColors.primary),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The bar's outline: flat, with one smooth wave rising [rise] in the middle, [halfWidth] each side of the centre.
+class _WaveBar extends CustomClipper<Path> {
+  const _WaveBar();
+
+  static const double rise = 22;
+  static const double halfWidth = 66;
+
+  static Path outline(Size size, {bool close = true}) {
+    final c = size.width / 2;
+    const r = rise, w = halfWidth;
+    final p = Path()
+      ..moveTo(0, r)
+      ..lineTo(c - w, r)
+      ..cubicTo(c - w * 0.5, r, c - w * 0.55, 0, c, 0)
+      ..cubicTo(c + w * 0.55, 0, c + w * 0.5, r, c + w, r)
+      ..lineTo(size.width, r);
+    if (close) {
+      p
+        ..lineTo(size.width, size.height)
+        ..lineTo(0, size.height)
+        ..close();
+    }
+    return p;
+  }
+
+  @override
+  Path getClip(Size size) => outline(size);
+
+  @override
+  bool shouldReclip(_WaveBar oldClipper) => false;
+}
+
+/// The hairline along the top of the wave, where the flat bar had its top border.
+class _WaveEdge extends CustomPainter {
+  _WaveEdge(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(
+        _WaveBar.outline(size, close: false),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = color,
+      );
+
+  @override
+  bool shouldRepaint(_WaveEdge old) => old.color != color;
 }
