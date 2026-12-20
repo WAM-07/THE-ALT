@@ -249,3 +249,5 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   first screen carries the whole message, with a CSS orbit instead of the three.js scene (no 3D library on the page).
 - ALTERA gained a Theme setting with six palettes (Blush, a pink light theme, became the default; Original keeps the
   orange look); its colours became palette getters instead of compile-time constants.
+- 21 Dec: the centre of both apps' bottom bars became the app's own mark (the A and its small icon, no outline
+  or background), drawn by a new shared widget, AltLogoGlyph.
