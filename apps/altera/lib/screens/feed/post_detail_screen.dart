@@ -469,7 +469,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          ? Center(child: CircularProgressIndicator(color: AppColors.primary))
           : _error != null
               ? _buildError()
               : _post == null
@@ -517,7 +517,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.chat_bubble_outline_rounded,
+                                    Icon(Icons.chat_bubble_outline_rounded,
                                         size: 18, color: AppColors.primary),
                                     const SizedBox(width: 8),
                                     Text(
@@ -532,7 +532,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                     ),
                                     const Spacer(),
                                     if (_isLoadingComments)
-                                      const SizedBox(
+                                      SizedBox(
                                         width: 16,
                                         height: 16,
                                         child: CircularProgressIndicator(
@@ -604,11 +604,11 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                             color: isDark ? AppColors.surfaceDark : AppColors.surfaceVariant,
                             padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
                             child: Row(children: [
-                              const Icon(Icons.reply_rounded, size: 16, color: AppColors.textTertiary),
+                              Icon(Icons.reply_rounded, size: 16, color: AppColors.textTertiary),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text('Replying to @${_replyingTo!.authorUsername}',
-                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
                               ),
                               IconButton(
                                 tooltip: 'Cancel the reply',
@@ -695,7 +695,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(20),
-                  borderSide: const BorderSide(
+                  borderSide: BorderSide(
                       color: AppColors.primary, width: 1.5),
                 ),
               ),
@@ -707,7 +707,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             onPressed: _drafting ? null : _replyWithAi,
             icon: _drafting
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.smart_toy_outlined, color: AppColors.primary),
+                : Icon(Icons.smart_toy_outlined, color: AppColors.primary),
           ),
           GestureDetector(
             onTap: _commentCtrl.text.trim().isEmpty || _isSubmitting
@@ -836,7 +836,7 @@ class _CommentTile extends StatelessWidget {
                             const SizedBox(width: 4),
                             Text(
                               '@${comment.authorUsername}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 color: AppColors.textSecondary,
                               ),
@@ -879,7 +879,7 @@ class _CommentTile extends StatelessWidget {
                       children: [
                         Text(
                           timeago.format(comment.createdAt),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             color: AppColors.textTertiary,
                           ),
@@ -918,7 +918,7 @@ class _CommentTile extends StatelessWidget {
                           const SizedBox(width: 16),
                           GestureDetector(
                             onTap: onReply,
-                            child: const Text('Reply', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textTertiary)),
+                            child: Text('Reply', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textTertiary)),
                           ),
                         ],
                       ],

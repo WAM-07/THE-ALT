@@ -638,8 +638,8 @@ class _SharePostSheetState extends ConsumerState<_SharePostSheet> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: isDark
-                        ? const [Color(0xFF172033), Color(0xFF0F172A)]
-                        : const [Colors.white, Color(0xFFFFF1E9)],
+                        ? [AppColors.surfaceVariantDark, AppColors.surfaceDark]
+                        : [AppColors.surface, AppColors.surfaceVariant],
                   ),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
@@ -669,7 +669,7 @@ class _SharePostSheetState extends ConsumerState<_SharePostSheet> {
                             ),
                             borderRadius: BorderRadius.circular(999),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Send to',
                             style: TextStyle(
                               fontSize: 11,

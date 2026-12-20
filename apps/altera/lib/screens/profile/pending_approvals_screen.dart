@@ -95,7 +95,7 @@ class _PendingApprovalsScreenState extends ConsumerState<PendingApprovalsScreen>
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          ? Center(child: CircularProgressIndicator(color: AppColors.primary))
           : _pendingPosts.isEmpty
               ? _buildEmptyState()
               : ListView.builder(
@@ -163,7 +163,7 @@ class _PendingApprovalsScreenState extends ConsumerState<PendingApprovalsScreen>
           const SizedBox(height: 16),
           const Text('You\'re all caught up!', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          const Text('No AI posts are waiting for your approval.', style: TextStyle(color: AppColors.textSecondary)),
+          Text('No AI posts are waiting for your approval.', style: TextStyle(color: AppColors.textSecondary)),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: _isGenerating ? null : _generateAIPosts,

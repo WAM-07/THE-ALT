@@ -20,6 +20,7 @@ class _AlteraAppState extends ConsumerState<AlteraApp> {
   @override
   void initState() {
     super.initState();
+    AlteraPaletteController.current.addListener(_repaintAll);
     // Opened from ALTER or ALTAR with "Open in ALTERA": sign in as the same ALT account, no password.
     ref.read(authServiceProvider).handoff.listen(
       onSignedIn: (user) async {
@@ -59,12 +60,35 @@ class _AlteraAppState extends ConsumerState<AlteraApp> {
   }
 
   @override
+  void dispose() {
+    AlteraPaletteController.current.removeListener(_repaintAll);
+    super.dispose();
+  }
+
+  /// Screens read ALTERA's colours (AppColors) as they build, and not all of them depend on the Theme, so a new
+  /// palette rebuilds every widget once, after the new theme is in place. Where the person is in the app stays.
+  void _repaintAll() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      void mark(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(mark);
+      }
+
+      (context as Element).visitChildren(mark);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeProvider);
 
-    // A new design (Settings → Design) rebuilds the theme.
-    return ValueListenableBuilder<AltDesign>(
+    // A new design (Settings → Design) or theme (Settings → Theme) rebuilds the app's look. A light or dark
+    // palette decides the mode itself; Original follows the Light Mode switch.
+    return ValueListenableBuilder<AlteraPalette>(
+      valueListenable: AlteraPaletteController.current,
+      builder: (context, palette, _) => ValueListenableBuilder<AltDesign>(
       valueListenable: AltDesignController.current,
       builder: (context, design, _) => MaterialApp.router(
       title: 'ALTERA',
@@ -72,7 +96,7 @@ class _AlteraAppState extends ConsumerState<AlteraApp> {
       scaffoldMessengerKey: _messengerKey,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: themeMode,
+      themeMode: palette.mode ?? themeMode,
       routerConfig: router,
       // Biometric unlock, when turned on in the Account Center; then ALT's policies, when there is one to agree to.
       builder: (context, child) => AltAppLockGate(
@@ -80,9 +104,10 @@ class _AlteraAppState extends ConsumerState<AlteraApp> {
         child: AltUpdateBanner(
           updater: ref.read(authServiceProvider).updater,
           appName: 'ALTERA',
-          child: AltPolicyGate(client: ref.read(authServiceProvider).alt, child: child ?? const SizedBox.shrink()),
+child: AltPolicyGate(client: ref.read(authServiceProvider).alt, child: child ?? const SizedBox.shrink()),
         ),
       ),
+    ),
     ),
     );
   }

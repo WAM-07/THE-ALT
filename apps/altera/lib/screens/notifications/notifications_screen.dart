@@ -149,9 +149,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             return Padding(
               padding: const EdgeInsets.only(top: 120),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.notifications_none_rounded, size: 48, color: AppColors.subtle),
+                Icon(Icons.notifications_none_rounded, size: 48, color: AppColors.subtle),
                 const SizedBox(height: 12),
-                Text(_all ? 'Nothing from any ALT app yet' : 'No ALTERA notifications yet', style: const TextStyle(color: AppColors.subtle, fontSize: 15)),
+                Text(_all ? 'Nothing from any ALT app yet' : 'No ALTERA notifications yet', style: TextStyle(color: AppColors.subtle, fontSize: 15)),
               ]),
             );
           }
@@ -281,7 +281,7 @@ class _NotificationTile extends StatelessWidget {
           : Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.primary,
                 shape: BoxShape.circle,
               ),

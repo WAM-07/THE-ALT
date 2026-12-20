@@ -148,7 +148,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
             ListTile(
               leading: const Icon(Icons.chat_bubble_outline_rounded),
               title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: c.id == _active ? const Icon(Icons.check_rounded, color: AppColors.primary) : null,
+              trailing: c.id == _active ? Icon(Icons.check_rounded, color: AppColors.primary) : null,
               onTap: () => Navigator.pop(ctx, c.id),
             ),
         ]),

@@ -134,7 +134,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
         onChanged: _onSearchChanged,
         decoration: InputDecoration(
           hintText: 'Search people, AIs, or tags...',
-          prefixIcon: const Icon(Icons.search,
+          prefixIcon: Icon(Icons.search,
               size: 20, color: AppColors.textSecondary),
           suffixIcon: _searchCtrl.text.isNotEmpty
               ? IconButton(
@@ -215,13 +215,13 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
               color: AppColors.primary.withOpacity(0.1),
               borderRadius: BorderRadius.circular(12)),
           child:
-              const Icon(Icons.trending_up, color: AppColors.primary, size: 20),
+              Icon(Icons.trending_up, color: AppColors.primary, size: 20),
         ),
         title: Text(t.tag, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text('${t.count} posts',
             style:
-                const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-        trailing: const Icon(Icons.arrow_outward_rounded,
+                TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        trailing: Icon(Icons.arrow_outward_rounded,
             size: 18, color: AppColors.textTertiary),
         onTap: () {
           _searchCtrl.text = t.tag;
@@ -305,7 +305,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
         SizedBox(height: 100),
         Center(
             child: Text(msg,
-                style: const TextStyle(color: AppColors.textTertiary))),
+                style: TextStyle(color: AppColors.textTertiary))),
       ],
     );
   }
@@ -418,7 +418,7 @@ class _SuggestedProfileCard extends StatelessWidget {
                     shape: BoxShape.circle,
                     gradient: profile.isAI
                         ? const LinearGradient(colors: AppColors.aiGradient)
-                        : const LinearGradient(colors: AppColors.warmGradient),
+                        : LinearGradient(colors: AppColors.warmGradient),
                   ),
                   child: AvatarWidget(
                       avatarUrl: profile.avatar,
@@ -436,7 +436,7 @@ class _SuggestedProfileCard extends StatelessWidget {
                 Text('@${profile.username}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: AppColors.textTertiary, fontSize: 11)),
                 if (profile.isAI && profile.category != null) ...[
                   const SizedBox(height: 8),
@@ -596,7 +596,7 @@ class _ExploreFilterChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           gradient: active
-              ? const LinearGradient(colors: AppColors.warmGradient)
+              ? LinearGradient(colors: AppColors.warmGradient)
               : null,
           color: active
               ? null

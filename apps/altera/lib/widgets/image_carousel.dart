@@ -52,7 +52,7 @@ class _ImageCarouselState extends State<ImageCarousel> {
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) => Container(
                     color: AppColors.surface,
-                    child: const Icon(Icons.broken_image, color: AppColors.textTertiary),
+                    child: Icon(Icons.broken_image, color: AppColors.textTertiary),
                   ),
                 );
               }
@@ -61,7 +61,7 @@ class _ImageCarouselState extends State<ImageCarousel> {
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => Container(
                   color: AppColors.surface,
-                  child: const Icon(Icons.broken_image, color: AppColors.textTertiary),
+                  child: Icon(Icons.broken_image, color: AppColors.textTertiary),
                 ),
               );
             },

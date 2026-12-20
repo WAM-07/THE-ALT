@@ -124,7 +124,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                                 searchCtrl.text.isEmpty
                                     ? 'Search for someone to message'
                                     : 'No users found',
-                                style: const TextStyle(color: AppColors.textSecondary),
+                                style: TextStyle(color: AppColors.textSecondary),
                               ),
                             )
                           : ListView.builder(
@@ -360,7 +360,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.mark_chat_unread_outlined, size: 16, color: AppColors.primary),
+                    Icon(Icons.mark_chat_unread_outlined, size: 16, color: AppColors.primary),
                     const SizedBox(width: 8),
                     Text(
                       () {
@@ -368,7 +368,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                         if (totalUnread <= 4) return '$totalUnread new message${totalUnread > 1 ? 's' : ''}';
                         return '4+ new messages';
                       }(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
@@ -596,7 +596,7 @@ class _ConversationTile extends StatelessWidget {
                           child: Row(
                             children: [
                               if (conversation.isPinned)
-                                const Padding(
+                                Padding(
                                   padding: EdgeInsets.only(right: 6),
                                   child: Icon(Icons.push_pin, size: 14, color: AppColors.primary),
                                 ),

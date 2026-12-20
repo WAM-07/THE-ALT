@@ -115,7 +115,7 @@ class _BringAiScreenState extends ConsumerState<BringAiScreen> {
                           Flexible(child: Text('${ai['name']}', style: const TextStyle(fontWeight: FontWeight.w700))),
                           if (ai['verified'] == true) ...[
                             const SizedBox(width: 4),
-                            const Icon(Icons.verified_rounded, size: 16, color: AppColors.primary),
+                            Icon(Icons.verified_rounded, size: 16, color: AppColors.primary),
                           ],
                         ]),
                         Text('@${ai['handle']}', style: TextStyle(fontSize: 12, color: muted)),

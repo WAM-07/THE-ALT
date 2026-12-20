@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'config/app_config.dart';
+import 'theme/palettes.dart';
 
 void main() async {
   if (kDebugMode) print('🚀 ALTERA: Starting application...');
@@ -15,6 +16,8 @@ void main() async {
   await AltServer.choose(primary: AppConfig.primaryUrl, fallback: AppConfig.fallbackUrl);
   // The design chosen on this phone (Settings → Design): Original, Motion or Skills.
   await AltDesignController.load();
+  // The colours chosen on this phone (Settings → Preferences → Theme): Blush unless another was picked.
+  await AlteraPaletteController.load();
 
   // Lock orientation to portrait
   await SystemChrome.setPreferredOrientations([

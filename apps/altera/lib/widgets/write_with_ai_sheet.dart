@@ -67,7 +67,7 @@ Future<({AccountAi ai, String brief})?> pickAiToWriteWith(
                       const SizedBox(height: 4),
                       Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
                       Text(a.owned ? (a.created ? 'Yours' : 'Bought') : a.role == 'subscriber' ? 'Subscribed' : 'Rented',
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textTertiary)),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textTertiary)),
                     ]),
                   ),
                 );

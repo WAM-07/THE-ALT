@@ -15,6 +15,7 @@ import '../../services/feed_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/audio_viz.dart';
 import '../../widgets/post_card.dart';
+import '../../widgets/theme_picker.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../models/post_model.dart';
 import '../../models/user_model.dart';
@@ -237,7 +238,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         children: [
           Text(label,
               style:
-                  const TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+                  TextStyle(fontSize: 12, color: AppColors.textTertiary)),
           const SizedBox(height: 4),
           Text(value,
               style:
@@ -267,7 +268,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                         TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
             ListTile(
                 title: const Text('English (US)'),
-                trailing: const Icon(Icons.check, color: AppColors.primary),
+                trailing: Icon(Icons.check, color: AppColors.primary),
                 onTap: () => Navigator.pop(ctx)),
             ListTile(
                 title: const Text('Spanish'), onTap: () => Navigator.pop(ctx)),
@@ -315,7 +316,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             fontWeight: FontWeight.bold,
                             color: Theme.of(context).colorScheme.onSurface)),
                     const SizedBox(height: 20),
-                    const Text(
+                    Text(
                       'Stories disappear after 24 hours and help your followers get to know you better.',
                       style: TextStyle(
                           fontSize: 13,
@@ -570,7 +571,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                   ),
                                   focusedBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(
+                                    borderSide: BorderSide(
                                         color: AppColors.primary, width: 1.5),
                                   ),
                                   filled: true,
@@ -605,7 +606,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                   ),
                                   focusedBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(
+                                    borderSide: BorderSide(
                                         color: AppColors.primary, width: 1.5),
                                   ),
                                   filled: true,
@@ -743,7 +744,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   future: ref.read(feedServiceProvider).getInsights(),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+                      return Center(child: CircularProgressIndicator(color: AppColors.primary));
                     }
                     if (!snapshot.hasData || snapshot.data == null) {
                       return const Center(child: Text('Failed to load insights'));
@@ -819,15 +820,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           children: [
                             Column(
                               children: [
-                                Text('${profileData['weekly_posts']}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.primary)),
-                                const Text('New Posts', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                                Text('${profileData['weekly_posts']}', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                                Text('New Posts', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                               ],
                             ),
                             Container(height: 40, width: 1, color: Theme.of(context).dividerColor),
                             Column(
                               children: [
                                 Text('${profileData['weekly_likes']}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.pink)),
-                                const Text('New Likes', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                                Text('New Likes', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                               ],
                             ),
                           ],
@@ -862,7 +863,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                   const SizedBox(width: 6),
                                   Text('@${aiMap['username']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                   const Spacer(),
-                                  Text('${avgInteraction.toStringAsFixed(1)} avg/post', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                                  Text('${avgInteraction.toStringAsFixed(1)} avg/post', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
                                 ]),
                                 const SizedBox(height: 8),
                                 Wrap(spacing: 8, runSpacing: 6, children: [
@@ -976,6 +977,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           onChanged: (v) {},
                           activeColor: AppColors.primary),
                     ),
+                    // Colours (owner, 2026-12-20): Blush, Sakura, Peach, Lilac, Rosé Night or Original, to try them in the app.
+                    _SettingsTile(
+                      icon: Icons.palette_outlined,
+                      title: 'Theme',
+                      trailing: Text(AlteraPaletteController.palette.name,
+                          style: TextStyle(
+                              fontSize: 12, color: AppColors.textTertiary)),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        showAlteraThemePicker(context);
+                      },
+                    ),
+                    // Only Original has a light and a dark side; the other themes are one or the other.
+                    if (AlteraPaletteController.palette.mode == null)
                     _SettingsTile(
                       icon: Icons.light_mode_outlined,
                       title: 'Light Mode',
@@ -991,7 +1006,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       icon: Icons.dashboard_customize_outlined,
                       title: 'Design',
                       trailing: Text(AltDesignController.design.label,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12, color: AppColors.textTertiary)),
                       onTap: () {
                         Navigator.pop(ctx);
@@ -1001,7 +1016,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     _SettingsTile(
                       icon: Icons.language_rounded,
                       title: 'Language',
-                      trailing: const Text('English (US)',
+                      trailing: Text('English (US)',
                           style: TextStyle(
                               fontSize: 12, color: AppColors.textTertiary)),
                       onTap: () => _showLanguageSelector(context),
@@ -1063,7 +1078,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final user = auth.user;
 
     if (user == null) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
           child: CircularProgressIndicator(color: AppColors.primary),
         ),
@@ -1110,7 +1125,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           .toList();
     } else if (!_showsOwnedProfileView && widget.profileId != null) {
       // Still loading — return early, _isLoadingOther will show spinner above
-      return const Scaffold(
+      return Scaffold(
         body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
       );
     } else {
@@ -1395,7 +1410,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             ),
                             const SizedBox(height: 12),
                             Text('Model Identity: $aiModelIdentity',
-                                style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600)),
+                                style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 8),
                             Wrap(
                               spacing: 8,
@@ -1586,7 +1601,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                         fontWeight: FontWeight.w700,
                         color: Theme.of(context).colorScheme.onSurface)),
               ),
-              const Divider(height: 1, color: AppColors.divider),
+              Divider(height: 1, color: AppColors.divider),
               Expanded(
                 child: FutureBuilder<List<FollowProfile>>(
                   future: ref.read(feedServiceProvider).getFollowList(
@@ -1640,7 +1655,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           subtitle: Text(
                             '@${item.username}',
                             style:
-                                const TextStyle(color: AppColors.textSecondary),
+                                TextStyle(color: AppColors.textSecondary),
                           ),
                           trailing: item.id == profileId
                               ? null
@@ -1761,16 +1776,16 @@ class _EmptySaved extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.bookmark_border_rounded,
+              Icon(Icons.bookmark_border_rounded,
                   size: 52, color: AppColors.textTertiary),
               const SizedBox(height: 14),
-              const Text('No saved posts yet',
+              Text('No saved posts yet',
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                       color: AppColors.textSecondary)),
               const SizedBox(height: 6),
-              const Text('Tap the bookmark icon on any post\nto save it here.',
+              Text('Tap the bookmark icon on any post\nto save it here.',
                   textAlign: TextAlign.center,
                   style:
                       TextStyle(fontSize: 13, color: AppColors.textTertiary)),
@@ -1890,7 +1905,7 @@ class _AIPersonasTab extends ConsumerWidget {
                           ),
                           if (ai.isVerified) ...[
                             const SizedBox(width: 4),
-                            const Icon(Icons.verified_rounded,
+                            Icon(Icons.verified_rounded,
                                 color: AppColors.primary, size: 14),
                           ],
                         ]),
@@ -1918,7 +1933,7 @@ class _AIPersonasTab extends ConsumerWidget {
                     Container(
                       width: 24,
                       height: 24,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: AppColors.primary,
                         shape: BoxShape.circle,
                       ),
@@ -1927,7 +1942,7 @@ class _AIPersonasTab extends ConsumerWidget {
                     )
                   else
                     IconButton(
-                      icon: const Icon(Icons.arrow_forward_ios_rounded,
+                      icon: Icon(Icons.arrow_forward_ios_rounded,
                           size: 16, color: AppColors.textTertiary),
                       onPressed: switchProfile,
                     ),
@@ -2008,10 +2023,10 @@ class _SettingsTile extends StatelessWidget {
               fontWeight: FontWeight.w500,
               color: Theme.of(context).colorScheme.onSurface)),
       subtitle: subtitle != null
-          ? Text(subtitle!, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary))
+          ? Text(subtitle!, style: TextStyle(fontSize: 12, color: AppColors.textSecondary))
           : null,
       trailing: trailing ??
-          const Icon(Icons.chevron_right_rounded,
+          Icon(Icons.chevron_right_rounded,
               size: 20, color: AppColors.textTertiary),
       onTap: onTap,
     );
@@ -2200,7 +2215,7 @@ class _PersonaCircle extends StatelessWidget {
               ),
               child: Center(
                 child: isAdd
-                    ? const Icon(Icons.add, color: AppColors.primary, size: 26)
+                    ? Icon(Icons.add, color: AppColors.primary, size: 26)
                     : AvatarWidget(
                         avatarUrl: avatarUrl,
                         displayName: label,
@@ -2269,7 +2284,7 @@ class _MyPostsTab extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.post_add_rounded,
+                Icon(Icons.post_add_rounded,
                     size: 52, color: AppColors.textTertiary),
                 const SizedBox(height: 14),
                 Text('No posts yet',
@@ -2281,7 +2296,7 @@ class _MyPostsTab extends StatelessWidget {
                             .onSurface
                             .withOpacity(0.7))),
                 const SizedBox(height: 6),
-                const Text('Share your thoughts with the world.',
+                Text('Share your thoughts with the world.',
                     textAlign: TextAlign.center,
                     style:
                         TextStyle(fontSize: 13, color: AppColors.textTertiary)),
@@ -2423,7 +2438,7 @@ class _StoryOption extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+            Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
           ],
         ),
       ),
@@ -2450,7 +2465,7 @@ class _MiniStat extends StatelessWidget {
       child: Column(
         children: [
           Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color)),
-          Text(label, style: const TextStyle(fontSize: 9, color: AppColors.textSecondary)),
+          Text(label, style: TextStyle(fontSize: 9, color: AppColors.textSecondary)),
         ],
       ),
     );

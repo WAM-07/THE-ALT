@@ -109,7 +109,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
               scrolledUnderElevation: 0,
               titleSpacing: 16,
               title: ShaderMask(
-                shaderCallback: (bounds) => const LinearGradient(
+                shaderCallback: (bounds) => LinearGradient(
                   colors: AppColors.primaryGradient,
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
@@ -332,7 +332,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                               (ctx, i) {
                                 if (i == feedState.posts.length) {
                                   return feedState.isLoadingMore
-                                      ? const Padding(
+                                      ? Padding(
                                           padding: EdgeInsets.all(24),
                                           child: Center(
                                             child: CircularProgressIndicator(
@@ -419,7 +419,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                         padding: const EdgeInsets.all(2.5),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: const LinearGradient(
+                          gradient: LinearGradient(
                             colors: [AppColors.primary, AppColors.secondary],
                           ),
                         ),
@@ -622,7 +622,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.wifi_off_rounded,
             size: 52,
             color: AppColors.textTertiary,
@@ -630,7 +630,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
           const SizedBox(height: 16),
           Text(
             error,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 14,
             ),

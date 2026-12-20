@@ -302,7 +302,7 @@ class _ViewersBottomSheetState extends ConsumerState<_ViewersBottomSheet> {
         const Text('Viewers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const Divider(),
         if (_viewers!.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(32.0),
             child: Text('No viewers yet', style: TextStyle(color: AppColors.textSecondary)),
           )
@@ -323,7 +323,7 @@ class _ViewersBottomSheetState extends ConsumerState<_ViewersBottomSheet> {
                   subtitle: Text('@${viewer.username}'),
                   trailing: Text(
                     '${viewer.viewedAt.hour}:${viewer.viewedAt.minute.toString().padLeft(2, '0')}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textTertiary),
+                    style: TextStyle(fontSize: 12, color: AppColors.textTertiary),
                   ),
                 );
               },

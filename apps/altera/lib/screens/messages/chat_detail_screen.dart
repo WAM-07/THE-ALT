@@ -747,7 +747,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
         if (!active)
           IconButton(
             onPressed: _isSending ? null : _showAttachmentSheet,
-            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.textSecondary),
+            icon: Icon(Icons.add_circle_outline_rounded, color: AppColors.textSecondary),
             tooltip: 'Attach',
           ),
         Expanded(child: active ? _buildHoldIndicator() : _buildTextField()),
@@ -767,7 +767,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
       onSubmitted: _isSending ? null : (_) => _sendMessage(),
       decoration: InputDecoration(
         hintText: 'Message...',
-        hintStyle: const TextStyle(color: AppColors.textTertiary, fontSize: 14),
+        hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(24),
           borderSide: BorderSide(color: Theme.of(context).dividerColor),
@@ -778,7 +778,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(24),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+          borderSide: BorderSide(color: AppColors.primary, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       ),
@@ -787,7 +787,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
 
   Widget _buildSendButton() {
     if (_isSending) {
-      return const SizedBox(
+      return SizedBox(
         width: 40,
         height: 40,
         child: Padding(
@@ -828,7 +828,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   }
 
   Widget _recordingDot({required bool live}) {
-    if (!live) return const Icon(Icons.pause_circle_filled_rounded, color: AppColors.textSecondary, size: 16);
+    if (!live) return Icon(Icons.pause_circle_filled_rounded, color: AppColors.textSecondary, size: 16);
     return TweenAnimationBuilder<double>(
       key: ValueKey(_voiceClock.elapsed.inSeconds), // pulses once a second
       tween: Tween(begin: 0.3, end: 1.0),
@@ -904,7 +904,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                 ),
               ],
@@ -966,7 +966,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
             Text(
               widget.conversation.userIsAI ? 'AI Persona' : 'Direct messages',
               style:
-                  const TextStyle(fontSize: 12, color: AppColors.textTertiary),
+                  TextStyle(fontSize: 12, color: AppColors.textTertiary),
             ),
           ],
         ),
@@ -986,7 +986,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
               color: Theme.of(context).dividerColor.withOpacity(0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.chat_outlined,
               size: 40,
               color: AppColors.textTertiary,

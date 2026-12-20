@@ -82,7 +82,7 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen>
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          ? Center(child: CircularProgressIndicator(color: AppColors.primary))
           : TabBarView(
               controller: _tab,
               children: [
@@ -168,7 +168,7 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen>
                             color: statusColor,
                           ),
                         ),
-                        const Text(
+                        Text(
                           'out of 100',
                           style: TextStyle(
                               fontSize: 11, color: AppColors.textSecondary),
@@ -213,7 +213,7 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.policy_outlined,
                       size: 18, color: AppColors.primary),
@@ -275,7 +275,7 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen>
             const Text('No flagged content',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            const Text('All your content looks clean!',
+            Text('All your content looks clean!',
                 style: TextStyle(color: AppColors.textSecondary)),
           ],
         ),
@@ -298,7 +298,7 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen>
         (_compliance?['recent_activity'] as List? ?? []);
 
     if (activity.isEmpty) {
-      return const Center(
+      return Center(
         child: Text('No moderation activity yet',
             style: TextStyle(color: AppColors.textSecondary)),
       );
@@ -352,12 +352,12 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen>
           ),
           subtitle: Text(
             ai != null ? '@$ai' : 'Your account',
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           trailing: parsed != null
               ? Text(
                   timeago.format(parsed),
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11, color: AppColors.textTertiary),
                 )
               : null,
@@ -421,7 +421,7 @@ class _StatPill extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                     color: color)),
             Text(label,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 10, color: AppColors.textSecondary)),
           ],
         ),
@@ -447,7 +447,7 @@ class _PolicyLine extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
               child: Text(text,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 12, color: AppColors.textSecondary))),
         ],
       ),
@@ -525,7 +525,7 @@ class _AnomalyCard extends StatelessWidget {
           if (desc.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(desc,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12, color: AppColors.textSecondary)),
           ],
           const SizedBox(height: 10),
@@ -535,10 +535,10 @@ class _AnomalyCard extends StatelessWidget {
               if (parsed != null)
                 Text(
                   timeago.format(parsed),
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11, color: AppColors.textTertiary),
                 ),
-              const Text('Reviewed by ALT staff',
+              Text('Reviewed by ALT staff',
                   style: TextStyle(fontSize: 11, color: AppColors.textTertiary)),
             ],
           ),
@@ -647,7 +647,7 @@ class _FlaggedPostCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             timeago.format(post.createdAt),
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 11, color: AppColors.textTertiary),
           ),
         ],

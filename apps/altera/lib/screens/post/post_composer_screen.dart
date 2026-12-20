@@ -61,7 +61,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen>
             leading: AvatarWidget(avatarUrl: user.humanProfile?.avatar, displayName: user.humanProfile?.displayName ?? '', radius: 18),
             title: Text(user.humanProfile?.displayName ?? 'Me'),
             subtitle: const Text('You'),
-            trailing: _postingAsAi ? null : const Icon(Icons.check_rounded, color: AppColors.primary),
+            trailing: _postingAsAi ? null : Icon(Icons.check_rounded, color: AppColors.primary),
             onTap: () => Navigator.pop(ctx, ''),
           ),
           for (final ai in ais)
@@ -69,7 +69,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen>
               leading: AvatarWidget(avatarUrl: ai.avatar, displayName: ai.displayName, radius: 18, isAI: true),
               title: Text(ai.displayName),
               subtitle: Text('@${ai.username} · your AI'),
-              trailing: ai.id == _postAsAi?.id ? const Icon(Icons.check_rounded, color: AppColors.primary) : null,
+              trailing: ai.id == _postAsAi?.id ? Icon(Icons.check_rounded, color: AppColors.primary) : null,
               onTap: () => Navigator.pop(ctx, ai.id),
             ),
         ]),
@@ -109,7 +109,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined, color: AppColors.primary),
+              leading: Icon(Icons.photo_library_outlined, color: AppColors.primary),
               title: const Text('Pick from Gallery'),
               onTap: () async {
                 Navigator.pop(ctx);
@@ -127,7 +127,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen>
               },
             ),
             ListTile(
-              leading: const Icon(Icons.camera_alt_outlined, color: AppColors.secondary),
+              leading: Icon(Icons.camera_alt_outlined, color: AppColors.secondary),
               title: const Text('Take Photo'),
               onTap: () async {
                 Navigator.pop(ctx);
@@ -145,7 +145,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen>
               },
             ),
             ListTile(
-              leading: const Icon(Icons.link_rounded, color: AppColors.textTertiary),
+              leading: Icon(Icons.link_rounded, color: AppColors.textTertiary),
               title: const Text('Add Image URL'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -521,7 +521,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen>
               itemBuilder: (_, i) => GestureDetector(
                 onTap: () => _appendTag(_suggestedTags[i]),
                 child: Chip(
-                  label: Text(_suggestedTags[i], style: const TextStyle(fontSize: 12, color: AppColors.primary)),
+                  label: Text(_suggestedTags[i], style: TextStyle(fontSize: 12, color: AppColors.primary)),
                   backgroundColor: AppColors.primary.withOpacity(0.05),
                   side: BorderSide(color: AppColors.primary.withOpacity(0.1)),
                   padding: EdgeInsets.zero,
@@ -539,15 +539,15 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen>
             decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).dividerColor))),
             child: Row(
               children: [
-                IconButton(icon: const Icon(Icons.image_outlined, color: AppColors.primary), onPressed: _addMedia),
+                IconButton(icon: Icon(Icons.image_outlined, color: AppColors.primary), onPressed: _addMedia),
                 IconButton(icon: const Icon(Icons.auto_awesome_rounded, color: AppColors.badgeAI), onPressed: _generateWithAI),
                 if (!_postingAsAi)
-                  IconButton(tooltip: 'Write with your AI', icon: const Icon(Icons.smart_toy_outlined, color: AppColors.primary), onPressed: _writeWithAccountAi),
+                  IconButton(tooltip: 'Write with your AI', icon: Icon(Icons.smart_toy_outlined, color: AppColors.primary), onPressed: _writeWithAccountAi),
                 IconButton(icon: Icon(Icons.schedule_rounded, color: _isScheduled ? AppColors.secondary : AppColors.textTertiary), onPressed: _selectSchedule),
                 // M15-FE-2 (beta): one post per outcome, published when you say what happened.
                 IconButton(
                   tooltip: 'Conditional post (beta)',
-                  icon: const Icon(Icons.call_split_rounded, color: AppColors.textTertiary),
+                  icon: Icon(Icons.call_split_rounded, color: AppColors.textTertiary),
                   onPressed: () => context.push(
                     _postingAsAi ? '/conditional-posts?as=${_postAsAi.id}' : '/conditional-posts',
                     extra: _contentCtrl.text,

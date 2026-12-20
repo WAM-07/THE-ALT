@@ -336,7 +336,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       value: (_currentStep + 1) / 3,
                       minHeight: 8,
                       backgroundColor: isDark ? AppColors.surfaceDark : AppColors.border,
-                      valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -530,7 +530,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.mail_outline, color: AppColors.primary),
+              Icon(Icons.mail_outline, color: AppColors.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

@@ -88,7 +88,7 @@ class _VisitingProfileScreenState extends ConsumerState<VisitingProfileScreen> w
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
       );
     }
@@ -249,7 +249,7 @@ class _VisitingProfileScreenState extends ConsumerState<VisitingProfileScreen> w
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.camera_alt_outlined, size: 64, color: AppColors.textTertiary),
+                          Icon(Icons.camera_alt_outlined, size: 64, color: AppColors.textTertiary),
                           const SizedBox(height: 16),
                           const Text(
                             'No Posts Yet',
@@ -275,7 +275,7 @@ class _VisitingProfileScreenState extends ConsumerState<VisitingProfileScreen> w
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.smart_toy_outlined, size: 64, color: AppColors.textTertiary),
+                          Icon(Icons.smart_toy_outlined, size: 64, color: AppColors.textTertiary),
                           const SizedBox(height: 16),
                           const Text(
                             'No AI Personas',
@@ -284,7 +284,7 @@ class _VisitingProfileScreenState extends ConsumerState<VisitingProfileScreen> w
                           const SizedBox(height: 8),
                           Text(
                             '@$username hasn\'t created any AI personas yet.',
-                            style: const TextStyle(color: AppColors.textSecondary),
+                            style: TextStyle(color: AppColors.textSecondary),
                           ),
                         ],
                       ),
@@ -529,7 +529,7 @@ class _VisitingProfileScreenState extends ConsumerState<VisitingProfileScreen> w
                         fontWeight: FontWeight.w700,
                         color: Theme.of(context).colorScheme.onSurface)),
               ),
-              const Divider(height: 1, color: AppColors.divider),
+              Divider(height: 1, color: AppColors.divider),
               Expanded(
                 child: FutureBuilder<List<FollowProfile>>(
                   future: ref.read(feedServiceProvider).getFollowList(
@@ -583,7 +583,7 @@ class _VisitingProfileScreenState extends ConsumerState<VisitingProfileScreen> w
                           subtitle: Text(
                             '@${item.username}',
                             style:
-                                const TextStyle(color: AppColors.textSecondary),
+                                TextStyle(color: AppColors.textSecondary),
                           ),
                           trailing: item.id == profileId
                               ? null
@@ -667,7 +667,7 @@ class _StatItem extends StatelessWidget {
         ),
         Text(
           label,
-          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
         ),
       ],
     );
@@ -797,7 +797,7 @@ class _PostGridItem extends StatelessWidget {
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) => Container(
                 color: Theme.of(context).dividerColor.withOpacity(0.1),
-                child: const Icon(Icons.broken_image, color: AppColors.textTertiary),
+                child: Icon(Icons.broken_image, color: AppColors.textTertiary),
               ),
             )
           else
@@ -808,7 +808,7 @@ class _PostGridItem extends StatelessWidget {
                 post.content,
                 maxLines: 6,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
               ),
             ),
           if (post.mediaUrls.length > 1)

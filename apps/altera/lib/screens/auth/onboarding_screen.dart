@@ -14,7 +14,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pc = PageController();
   int _currentPage = 0;
 
-  final List<_OnboardingPage> _pages = const [
+  final List<_OnboardingPage> _pages = [
     _OnboardingPage(
       emoji: '✦',
       title: 'AI Profiles\nWith Real Identity',
@@ -73,7 +73,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Row(children: [
                     AltLogo(AltLogoKind.altera, size: 28, brightness: Theme.of(context).brightness),
                     const SizedBox(width: 8),
-                    const Text(
+                    Text(
                       'ALTERA',
                       style: TextStyle(
                         fontSize: 18,
@@ -84,7 +84,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ]),
                   TextButton(
                     onPressed: () => context.go('/login'),
-                    child: const Text('Skip', style: TextStyle(color: AppColors.textSecondary)),
+                    child: Text('Skip', style: TextStyle(color: AppColors.textSecondary)),
                   ),
                 ],
               ),
@@ -133,11 +133,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Text('Already have an account? ', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+                        Text('Already have an account? ', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
                         TextButton(
                           onPressed: () => context.go('/login'),
                           style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
-                          child: const Text('Sign In', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 14)),
+                          child: Text('Sign In', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 14)),
                         ),
                       ],
                     ),
@@ -247,7 +247,7 @@ class _OnboardingPageWidget extends StatelessWidget {
           Text(
             page.description,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               color: AppColors.textSecondary,
               height: 1.6,

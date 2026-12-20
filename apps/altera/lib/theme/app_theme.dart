@@ -2,34 +2,44 @@ import 'package:alt_account/alt_account.dart' show AltDesign, AltDesignControlle
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-class AppColors {
-  // ─── Light Theme ────────────────────────────────────────────────────────
-  static const Color primary = Color(0xFFFF6B2B);
-  static const Color primaryLight = Color(0xFFFF8F5E);
-  static const Color primaryDark = Color(0xFFE5581E);
-  static const Color secondary = Color(0xFFFFB347);
-  static const Color accent = Color(0xFFFF3D71);
-  
-  static const Color background = Color(0xFFFAFAFA);
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceVariant = Color(0xFFF4F4F5);
-  static const Color navy = Color(0xFF18181B);
-  static const Color text = Color(0xFF27272A);
-  static const Color textSecondary = Color(0xFF71717A);
-  static const Color textTertiary = Color(0xFFA1A1AA);
-  static const Color subtle = Color(0xFFE4E4E7);
-  static const Color border = Color(0xFFE4E4E7);
-  static const Color divider = Color(0xFFF4F4F5);
+import 'palettes.dart';
 
-  // ─── Dark Theme ─────────────────────────────────────────────────────────
-  static const Color backgroundDark = Color(0xFF020617); // Deeper Slate/Black
-  static const Color surfaceDark = Color(0xFF0F172A);    // Slate 900
-  static const Color surfaceVariantDark = Color(0xFF1E293B); // Slate 800
-  static const Color textDark = Color(0xFFF1F5F9);       // Slate 100
-  static const Color textSecondaryDark = Color(0xFF94A3B8); // Slate 400
-  static const Color textTertiaryDark = Color(0xFF64748B); // Slate 500
-  static const Color borderDark = Color(0xFF1E293B);     // Slate 800
-  static const Color dividerDark = Color(0xFF0F172A);
+export 'palettes.dart';
+
+/// ALTERA's colours. Brand colours and surfaces come from the palette chosen in Settings → Preferences → Theme
+/// ([AlteraPaletteController]), so they are getters: never use them in `const` expressions. Status colours below
+/// mean the same in every palette and stay constant.
+class AppColors {
+  static AlteraPalette get _p => AlteraPaletteController.palette;
+
+  // ─── Brand ──────────────────────────────────────────────────────────────
+  static Color get primary => _p.primary;
+  static Color get primaryLight => _p.primaryLight;
+  static Color get primaryDark => _p.primaryDark;
+  static Color get secondary => _p.secondary;
+  static Color get accent => _p.accent;
+
+  // ─── Light surfaces ─────────────────────────────────────────────────────
+  static Color get background => _p.background;
+  static Color get surface => _p.surface;
+  static Color get surfaceVariant => _p.surfaceVariant;
+  static Color get navy => _p.ink;
+  static Color get text => _p.text;
+  static Color get textSecondary => _p.textSecondary;
+  static Color get textTertiary => _p.textTertiary;
+  static Color get subtle => _p.border;
+  static Color get border => _p.border;
+  static Color get divider => _p.divider;
+
+  // ─── Dark surfaces ──────────────────────────────────────────────────────
+  static Color get backgroundDark => _p.backgroundDark;
+  static Color get surfaceDark => _p.surfaceDark;
+  static Color get surfaceVariantDark => _p.surfaceVariantDark;
+  static Color get textDark => _p.textDark;
+  static Color get textSecondaryDark => _p.textSecondaryDark;
+  static Color get textTertiaryDark => _p.textTertiaryDark;
+  static Color get borderDark => _p.borderDark;
+  static Color get dividerDark => _p.dividerDark;
 
   // ─── Semantic ─────────────────────────────────────────────────────────────
   static const Color success = Color(0xFF22C55E);
@@ -43,9 +53,9 @@ class AppColors {
   static const Color badgeVerified = Color(0xFF0EA5E9);
 
   // ─── Gradients ──────────────────────────────────────────────────────────
-  static const List<Color> primaryGradient = [Color(0xFFFF6B2B), Color(0xFFFF8F5E)];
+  static List<Color> get primaryGradient => [_p.primary, _p.primaryLight];
   static const List<Color> aiGradient = [Color(0xFF0EA5E9), Color(0xFF8B5CF6)];
-  static const List<Color> warmGradient = [Color(0xFFFF6B2B), Color(0xFFFFB347)];
+  static List<Color> get warmGradient => [_p.primary, _p.secondary];
 }
 
 class AppTheme {
@@ -113,7 +123,7 @@ class AppTheme {
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? Color(0xFF0F172A) : AppColors.divider,
+        fillColor: isDark ? AppColors.surfaceDark : AppColors.divider,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: isDark && !skills ? BorderSide(color: AppColors.borderDark) : BorderSide.none),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: isDark && !skills ? BorderSide(color: AppColors.borderDark) : BorderSide.none),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: AppColors.primary, width: skills ? 2 : 1.5)),
