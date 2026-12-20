@@ -511,9 +511,15 @@ function Results() {
 function Logo({ t }) {
   return (
     <span className={s.logo} style={{ "--brand": t.hex ?? "var(--ink)" }}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d={t.d} />
-      </svg>
+      {t.d ? (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={t.d} />
+        </svg>
+      ) : (
+        <i className={s.mark} aria-hidden="true">
+          {t.mark}
+        </i>
+      )}
       {t.name}
     </span>
   );
@@ -547,11 +553,32 @@ function Stack() {
               <b>{g.title}</b>
               <span>{g.note}</span>
             </p>
-            <div className={s.layerLogos}>
-              {g.items.map((t) => (
-                <Logo key={t.name} t={t} />
-              ))}
-            </div>
+            {g.agents ? (
+              <div className={s.agents}>
+                {g.items.map((t) => (
+                  <div
+                    key={t.name}
+                    className={s.agent}
+                    style={{ "--brand": t.hex ?? "var(--ink)" }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d={t.d} />
+                    </svg>
+                    <div>
+                      <b>{t.name}</b>
+                      <small>by {t.by}</small>
+                      <p>{t.role}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className={s.layerLogos}>
+                {g.items.map((t) => (
+                  <Logo key={t.name} t={t} />
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>
