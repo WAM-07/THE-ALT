@@ -247,3 +247,5 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   3-minute project film (`docs/video/film-brief.md`).
 - The owner found `/project` too long and too dark for recruiters who only glance; it became a short, light page whose
   first screen carries the whole message, with a CSS orbit instead of the three.js scene (no 3D library on the page).
+- ALTERA gained a Theme setting with six palettes (Blush, a pink light theme, became the default; Original keeps the
+  orange look); its colours became palette getters instead of compile-time constants.
