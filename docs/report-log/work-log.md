@@ -229,3 +229,16 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 | 2026-12-12 | 303 | 56 | 14 + 8 (ML, not rerun) | 381 |
 | 2026-12-12 (second batch) | 305 | 62 | 14 + 8 (ML, not rerun) | 389 |
 | 2026-12-12 (third batch) | 305 | 73 | 14 + 8 (ML, not rerun) | 400 |
+
+### 2026-12-20: the project showcase (/project)
+
+- For the exhibition banner the owner asked for a page on the deployed site where the team posts its CVs, video,
+  poster and folder, editable by admins only, viewable by everyone, and designed as a journey to catch recruiters'
+  eyes. ALT Core stores the items (migration 0027; public reads, admin-only writes from a Command Centre session,
+  every change audited, files served with Range). The Command Centre gained a Showcase page for admins. ALTAR web
+  gained `/project`: a three.js opening scene of ALT and its three platforms, six chapters along a scroll-filled line,
+  measured ML results, the technology stack, the team's CV cards, the video and poster, and links to try it live.
+  Each item has its own address (`/project/<slug>`), which the banner's QR codes print, so a file can be replaced
+  without reprinting.
+- The banner (2 x 3 ft) is generated from code (`docs/banner/make-banner.mjs`) as an SVG that opens in Figma and a
+  vector PDF for printing; its six 4 in QR codes point at the showcase's addresses and were checked by decoding a render.
