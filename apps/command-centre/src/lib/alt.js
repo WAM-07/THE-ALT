@@ -24,13 +24,16 @@ export class AltError extends Error {
   }
 }
 
+const isForm = (b) => typeof FormData !== "undefined" && b instanceof FormData;
+
 async function send(path, { method = "GET", body, token } = {}) {
   let res;
   try {
     res = await fetch(path, {
       method,
-      headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      // Files go as multipart form data (the browser sets that content type); everything else as JSON.
+      headers: { ...(body !== undefined && !isForm(body) ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : isForm(body) ? body : JSON.stringify(body),
       credentials: "same-origin",
       cache: "no-store",
     });
