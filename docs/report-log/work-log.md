@@ -300,3 +300,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **Design decisions:** the 3D layer is one transparent canvas fixed behind the page, so one renderer serves the whole scroll; edge objects are placed from the page margin's real width, and on phones each is pinned to a known empty spot, so nothing floats behind text. It loads after the page, so the first view is not held up, and all movement stops for reduced motion.
 - **Checked:** ESLint, `next build`, 320 to 1440 px, hover and click.
 - **Then:** the faces were redrawn from the owner's description of each person. `Face.js` gained three face shapes (oval, sharp, round) and two hairstyles (a wolf cut and a higher hairline), so a look is still a few words in `people.js`.
+- **Default designs:** the owner then chose the portfolio pages' defaults: Store for Wamiq and Tayyab, Feed for Soban. All six stay in the theme menu.

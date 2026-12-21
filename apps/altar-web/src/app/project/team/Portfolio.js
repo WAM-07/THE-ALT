@@ -13,8 +13,8 @@ import p from "./portfolio.module.css";
 import { Sheet } from "./Sheet";
 
 /**
- * A team member's portfolio (owner, 2026-12-21): their CV as a page in a design of its own. Each member opens in a
- * different design (people.js `design`: Wamiq Console, Soban Store, Tayyab Agency) in their own inks (data-cv); the
+ * A team member's portfolio (owner, 2026-12-21): their CV as a page in a design of its own. Each member opens in
+ * the design they picked (people.js `design`: Wamiq and Tayyab Store, Soban Feed) in their own inks (data-cv); the
  * Theme button swaps the whole design, not only its colours, and remembers the choice for that member. "Print
  * résumé" prints a separate one-page sheet (Sheet.js). If an admin added the person's CV in the Command Centre
  * (showcase item `cvSlug`), its photo and PDF are used too.

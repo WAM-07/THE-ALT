@@ -1,7 +1,7 @@
 // The team's portfolio pages (/project/team/<id>), written from their CVs (docs/CV, git-ignored; owner, 2026-12-21).
 // Only what the CVs say, plus each person's modules from the team's evaluation guide (docs/defense). Phone numbers
 // stay off: this page and this repository are public. `palette` picks the person's inks in globals.css (data-cv);
-// `design` is the page design they open in (team/designs, owner: a different one for each of us); `tagline` is the
+// `design` is the page design they open in (team/designs, chosen by the owner); `tagline` is the
 // headline some designs use, its last word set apart; `sheet` is the layout of their printed résumé; `look` is the
 // cartoon face that stands for them on /project (Face.js): a drawing, not a likeness.
 
@@ -14,7 +14,7 @@ export const PEOPLE = [
     scene: "core",
     palette: "wamiq",
     look: { shape: "sharp", hair: "swept", extra: null, wear: "hoodie", skin: ["#ebc19a", "#d09d72"], hairInk: ["#33241f", "#15100e"], top: ["#4a7bff", "#1f49c9"] },
-    design: "console",
+    design: "store",
     sheet: "classic",
     tagline: ["Building the core", "that holds it", "together"],
     ribbon: ["Full-stack", "Smart contracts", "Microservices", "ML pipelines", "Flutter", "IEEE chair"],
@@ -121,7 +121,7 @@ export const PEOPLE = [
     scene: "market",
     palette: "soban",
     look: { shape: "oval", hair: "wolf", extra: "glasses", wear: "crew", skin: ["#fbe0c8", "#eabb98"], hairInk: ["#362823", "#18110f"], top: ["#ffffff", "#cfd6e6"] },
-    design: "store",
+    design: "feed",
     sheet: "sidebar",
     tagline: ["Building markets", "people can", "trust"],
     ribbon: ["Full-stack web", "Next.js", ".NET Core", "Web3 marketplace", "Redis", "REST APIs"],
@@ -198,7 +198,7 @@ export const PEOPLE = [
     scene: "social",
     palette: "tayyab",
     look: { shape: "round", hair: "receding", extra: null, wear: "hoodie", skin: ["#f0c39c", "#d3986c"], hairInk: ["#3a2a23", "#1b1310"], top: ["#3a4054", "#14161d"] },
-    design: "agency",
+    design: "store",
     sheet: "banner",
     tagline: ["Building social", "spaces that stay", "safe"],
     ribbon: ["Software engineering", "AI", "Cybersecurity", "ALTERA", "Moderation", "Flutter"],
