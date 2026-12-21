@@ -73,8 +73,8 @@ export default function ProjectPage() {
           {items === null
             ? TEAM.map((n) => <div key={n} className={`${s.cv} ${s.skeleton}`} />)
             : team.length
-              ? team.map((item) => <CvCard key={item.id} item={item} portfolio={portfolioOf(item.slug)} />)
-              : PEOPLE.map((m) => <CvCard key={m.id} item={{ title: m.name, subtitle: m.role, slug: null, links: [] }} portfolio={`/project/team/${m.id}`} />)}
+              ? team.map((item) => <CvCard key={item.id} item={item} portfolio={portfolioOf(item.slug)?.href} palette={portfolioOf(item.slug)?.palette} />)
+              : PEOPLE.map((m) => <CvCard key={m.id} item={{ title: m.name, subtitle: m.role, slug: null, links: [] }} portfolio={`/project/team/${m.id}`} palette={m.palette} />)}
         </div>
         <p className={s.mentor} data-reveal>
           <img src="/project/comsats.png" alt="" width={36} height={36} />
@@ -91,10 +91,10 @@ export default function ProjectPage() {
   );
 }
 
-/** The portfolio page of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
+/** The portfolio page and inks of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
 const portfolioOf = (slug) => {
   const m = PEOPLE.find((p) => p.cvSlug === slug);
-  return m ? `/project/team/${m.id}` : null;
+  return m ? { href: `/project/team/${m.id}`, palette: m.palette } : null;
 };
 
 function Head({ kicker, title }) {

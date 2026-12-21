@@ -1,6 +1,6 @@
 // The team's portfolio pages (/project/team/<id>), written from their CVs (docs/CV, git-ignored; owner, 2026-12-21).
 // Only what the CVs say, plus each person's modules from the team's evaluation guide (docs/defense). Phone numbers
-// stay off: this page and this repository are public.
+// stay off: this page and this repository are public. `palette` picks the person's inks in globals.css (data-cv).
 
 export const PEOPLE = [
   {
@@ -9,7 +9,8 @@ export const PEOPLE = [
     first: "Wamiq",
     cvSlug: "cv-wamiq",
     scene: "core",
-    accent: "var(--accent)",
+    palette: "wamiq",
+    ribbon: ["Full-stack", "Smart contracts", "Microservices", "ML pipelines", "Flutter", "IEEE chair"],
     role: "Full-stack developer",
     summary:
       "Final-year Computer Science student building complete products: mobile apps, web platforms, backend services, smart contracts and machine-learning pipelines. Former IEEE Student Branch Chairperson.",
@@ -111,7 +112,8 @@ export const PEOPLE = [
     first: "Soban",
     cvSlug: "cv-soban",
     scene: "market",
-    accent: "var(--altar)",
+    palette: "soban",
+    ribbon: ["Full-stack web", "Next.js", ".NET Core", "Web3 marketplace", "Redis", "REST APIs"],
     role: "Full-stack web developer",
     summary:
       "Full-stack web developer specialising in Next.js, React, .NET Core and Node.js: scalable web applications, REST APIs, authentication, SQL and MongoDB databases, AI integrations, Redis caching and cloud deployment.",
@@ -183,7 +185,8 @@ export const PEOPLE = [
     first: "Tayyab",
     cvSlug: "cv-tayyab",
     scene: "social",
-    accent: "var(--altera)",
+    palette: "tayyab",
+    ribbon: ["Software engineering", "AI", "Cybersecurity", "ALTERA", "Moderation", "Flutter"],
     role: "Software engineering and AI",
     summary:
       "Computer Science student with a strong interest in software engineering and artificial intelligence, seeking an opportunity to apply technical knowledge, sharpen problem-solving skills and contribute to real-world projects.",

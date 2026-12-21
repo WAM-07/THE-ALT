@@ -507,6 +507,36 @@
   font-size: 22px;
   font-weight: 800;
 }
+/* Each member's card in their own inks (globals.css, data-cv): the team reads as a blend of the three. */
+.cv[data-cv] {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
+}
+.cv[data-cv]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: linear-gradient(90deg, var(--cv-shout), var(--cv-spark));
+}
+.cv[data-cv]:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px -20px var(--cv-strong);
+}
+.cv[data-cv] .cvPhoto {
+  background: var(--cv-shout);
+  color: var(--cv-deep);
+  box-shadow:
+    0 0 0 3px var(--surface),
+    0 0 0 5px var(--cv-spark);
+}
+.cv[data-cv] .cvActions .btnPrimary {
+  background: var(--cv-deep);
+  color: var(--cv-shout);
+}
 .cvPhoto img {
   width: 100%;
   height: 100%;

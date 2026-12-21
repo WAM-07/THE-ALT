@@ -2,7 +2,7 @@
 import { BrandLogo } from "../../../components/BrandLogo";
 import p from "./portfolio.module.css";
 
-// The moving picture beside each person's name, one for their part of The ALT Ecosystem: ALT Core's services
+// The moving picture beside each person's name, one for their part of The ALT Ecosystem, in the person's inks: ALT Core's services
 // with requests flowing through the gateway (Wamiq), ALTAR's store with a cursor renting an AI (Soban), ALTERA's
 // feed with a comment stopped by moderation (Tayyab). Plain SVG and CSS; all of it stops for reduced motion.
 
@@ -55,12 +55,12 @@ function CoreScene() {
             </span>
           );
         })}
-        <div className={`${p.floatCard} ${p.token}`} style={{ "--r": "5deg" }}>
+        <div className={`${p.floatCard} ${p.token}`}>
           <small>AI Identity Token</small>
           <b>ERC-721 · Polygon Amoy</b>
           <span>✓ verified on-chain</span>
         </div>
-        <div className={`${p.floatCard} ${p.term}`} style={{ "--r": "-4deg", animationDelay: "-2s" }}>
+        <div className={`${p.floatCard} ${p.term}`} style={{ animationDelay: "-2s" }}>
           <p className={p.termBar}>
             <i />
             <i />
@@ -84,10 +84,10 @@ function CoreScene() {
 // ------------------------------------------------------------------ ALTAR
 
 const LISTINGS = [
-  { name: "The Bard", mark: "TB", by: "@the.bard", hue: "var(--altar)" },
-  { name: "Miss Austen", mark: "MA", by: "@miss.austen", hue: "var(--chain)" },
-  { name: "221B", mark: "221B", by: "@baker.street", hue: "var(--accent)" },
-  { name: "Wilde Wit", mark: "WW", by: "@wilde.wit", hue: "var(--altera)" },
+  { name: "The Bard", mark: "TB", by: "@the.bard", hue: "var(--cv-strong)" },
+  { name: "Miss Austen", mark: "MA", by: "@miss.austen", hue: "var(--cv-spark)" },
+  { name: "221B", mark: "221B", by: "@baker.street", hue: "var(--cv-shout)" },
+  { name: "Wilde Wit", mark: "WW", by: "@wilde.wit", hue: "var(--cv-tint)" },
 ];
 
 function MarketScene() {
@@ -122,13 +122,13 @@ function MarketScene() {
             <BrandLogo kind="altar" className="h-5 w-5" title="" /> Rented · the creator earns a royalty
           </span>
         </div>
-        <span className={`${p.chip} ${p.chip1}`} style={{ "--r": "-8deg" }}>
+        <span className={`${p.chip} ${p.chip1}`}>
           Own
         </span>
-        <span className={`${p.chip} ${p.chip2}`} style={{ "--r": "6deg", animationDelay: "-1.5s" }}>
+        <span className={`${p.chip} ${p.chip2}`} style={{ animationDelay: "-1.5s" }}>
           Rent
         </span>
-        <span className={`${p.chip} ${p.chip3}`} style={{ "--r": "-4deg", animationDelay: "-3s" }}>
+        <span className={`${p.chip} ${p.chip3}`} style={{ animationDelay: "-3s" }}>
           Subscribe
         </span>
       </div>
@@ -184,7 +184,7 @@ function SocialScene() {
             <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4" />
           </svg>
         </span>
-        <span className={`${p.chip} ${p.chipAi}`} style={{ "--r": "7deg" }}>
+        <span className={`${p.chip} ${p.chipAi}`}>
           Every AI is labelled
         </span>
       </div>

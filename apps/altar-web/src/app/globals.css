@@ -203,6 +203,116 @@
   --logo-dot: #2f55d4;
 }
 
+/* The team's portfolio pages (/project/team; owner, 2026-12-21: "bold and shouting", a palette of their own for
+ * each: Wamiq greens, Soban blush, Tayyab orange). data-cv picks the person's inks; data-cv-look lays them on the
+ * page: Poster (loud ink on bright paper), Afterglow (lit in the dark), Riso (two-ink print), Flood (wall-to-wall).
+ * The look's tokens replace the showcase's, so every shared piece (top bar, buttons) follows. */
+[data-cv="wamiq"] {
+  --cv-shout: #c5f23a; /* absinthe */
+  --cv-strong: #0e8048; /* jade, readable on paper */
+  --cv-deep: #062a1c; /* pine */
+  --cv-soft: #f0f8e2;
+  --cv-tint: #7fe3b0; /* mint */
+  --cv-spark: #6d3cff; /* ultraviolet */
+  --cv-on-spark: #ffffff;
+}
+[data-cv="soban"] {
+  --cv-shout: #ff7aa2; /* blush */
+  --cv-strong: #d11d59; /* rouge */
+  --cv-deep: #3b0820; /* aubergine */
+  --cv-soft: #ffeef3;
+  --cv-tint: #ffc2d4; /* petal */
+  --cv-spark: #e4ff3c; /* acid lemon */
+  --cv-on-spark: #3b0820;
+}
+[data-cv="tayyab"] {
+  --cv-shout: #ff6a00; /* safety orange */
+  --cv-strong: #c03f00; /* ember */
+  --cv-deep: #2a0e02; /* umber */
+  --cv-soft: #fff1e5;
+  --cv-tint: #ffb347; /* amber */
+  --cv-spark: #2f3bff; /* electric blue */
+  --cv-on-spark: #ffffff;
+}
+[data-theme="showcase"][data-cv-look="poster"] {
+  --canvas: var(--cv-soft);
+  --surface: #ffffff;
+  --sunken: color-mix(in oklab, var(--cv-soft) 70%, var(--cv-tint));
+  --ink: var(--cv-deep);
+  --ink-2: color-mix(in oklab, var(--cv-deep) 80%, var(--cv-soft));
+  --ink-3: color-mix(in oklab, var(--cv-deep) 62%, var(--cv-soft));
+  --line: var(--cv-deep);
+  --accent: var(--cv-strong);
+  --accent-ink: #ffffff;
+  --pop: var(--cv-deep);
+  --pop-ink: var(--cv-soft);
+  --shadow: 5px 5px 0 var(--cv-deep);
+  --cv-hero: var(--cv-shout);
+  --cv-hero-ink: var(--cv-deep);
+  --cv-hero-accent: var(--cv-deep);
+  --cv-edge: 2.5px solid var(--cv-deep);
+  --cv-drop: 6px 6px 0 var(--cv-deep);
+}
+[data-theme="showcase"][data-cv-look="night"] {
+  color-scheme: dark;
+  --canvas: color-mix(in oklab, var(--cv-deep) 50%, #050505);
+  --surface: color-mix(in oklab, var(--cv-deep) 88%, #ffffff);
+  --sunken: color-mix(in oklab, var(--cv-deep) 70%, #000000);
+  --ink: var(--cv-soft);
+  --ink-2: color-mix(in oklab, var(--cv-soft) 76%, var(--cv-deep));
+  --ink-3: color-mix(in oklab, var(--cv-soft) 56%, var(--cv-deep));
+  --line: color-mix(in oklab, var(--cv-soft) 18%, transparent);
+  --accent: var(--cv-shout);
+  --accent-ink: var(--cv-deep);
+  --pop: var(--cv-shout);
+  --pop-ink: var(--cv-deep);
+  --shadow: 0 18px 50px -18px color-mix(in oklab, var(--cv-shout) 55%, transparent);
+  --cv-hero: transparent;
+  --cv-hero-ink: var(--cv-soft);
+  --cv-hero-accent: var(--cv-shout);
+  --cv-edge: 1px solid color-mix(in oklab, var(--cv-soft) 18%, transparent);
+  --cv-drop: 0 24px 60px -24px color-mix(in oklab, var(--cv-shout) 60%, transparent);
+  --logo-mark: var(--cv-soft);
+}
+[data-theme="showcase"][data-cv-look="riso"] {
+  --canvas: #f3eee2;
+  --surface: #fbf8f1;
+  --sunken: #e9e2d1;
+  --ink: var(--cv-deep);
+  --ink-2: color-mix(in oklab, var(--cv-deep) 78%, #f3eee2);
+  --ink-3: color-mix(in oklab, var(--cv-deep) 60%, #f3eee2);
+  --line: color-mix(in oklab, var(--cv-deep) 30%, #f3eee2);
+  --accent: var(--cv-strong);
+  --accent-ink: #ffffff;
+  --pop: var(--cv-spark);
+  --pop-ink: var(--cv-on-spark);
+  --shadow: 5px 4px 0 color-mix(in oklab, var(--cv-spark) 70%, transparent);
+  --cv-hero: #f3eee2;
+  --cv-hero-ink: var(--cv-deep);
+  --cv-hero-accent: var(--cv-strong);
+  --cv-edge: 1.5px solid var(--cv-deep);
+  --cv-drop: 6px 5px 0 color-mix(in oklab, var(--cv-spark) 75%, transparent);
+}
+[data-theme="showcase"][data-cv-look="flood"] {
+  --canvas: var(--cv-shout);
+  --surface: var(--cv-soft);
+  --sunken: color-mix(in oklab, var(--cv-shout) 70%, var(--cv-soft));
+  --ink: var(--cv-deep);
+  --ink-2: color-mix(in oklab, var(--cv-deep) 84%, var(--cv-shout));
+  --ink-3: color-mix(in oklab, var(--cv-deep) 70%, var(--cv-shout));
+  --line: var(--cv-deep);
+  --accent: var(--cv-deep);
+  --accent-ink: var(--cv-shout);
+  --pop: var(--cv-deep);
+  --pop-ink: var(--cv-shout);
+  --shadow: 7px 7px 0 var(--cv-deep);
+  --cv-hero: var(--cv-spark);
+  --cv-hero-ink: var(--cv-on-spark);
+  --cv-hero-accent: var(--cv-on-spark);
+  --cv-edge: 3px solid var(--cv-deep);
+  --cv-drop: 8px 8px 0 var(--cv-deep);
+}
+
 body {
   background: var(--canvas);
   color: var(--ink);

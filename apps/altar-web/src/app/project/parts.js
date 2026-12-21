@@ -123,12 +123,13 @@ const initials = (name) =>
     .toUpperCase();
 
 /** A team member's card: photo (or initials), name, role, their portfolio, CV and links. `slug` null: no showcase
- * item yet (the member's CV is added in the Command Centre). `portfolio`: their page at /project/team/<id>. */
-export function CvCard({ item, portfolio = null }) {
+ * item yet (the member's CV is added in the Command Centre). `portfolio`: their page at /project/team/<id>; `palette`:
+ * their inks (globals.css, data-cv), so the team reads as a blend of the three on the project page. */
+export function CvCard({ item, portfolio = null, palette = null }) {
   const cv = item.file?.url || item.url;
   const page = portfolio || (item.slug ? `/project/${item.slug}` : null);
   return (
-    <article className={s.cv}>
+    <article className={s.cv} data-cv={palette || undefined}>
       <div className={s.cvPhoto}>
         {item.cover ? (
           <img src={item.cover} alt={item.title} loading="lazy" />

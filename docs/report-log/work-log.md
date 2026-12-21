@@ -262,3 +262,10 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   comment blocked by moderation. All motion stops for people who ask for reduced motion.
 - "Print résumé" prints a separate one-page A4 résumé built from the same data, so the screen design can stay
   playful while the paper stays plain. Phone numbers were left off because the site and the repository are public.
+
+### 2026-12-21 (later): bold palettes and a theme button for the portfolio pages
+
+- **Asked:** more animation and colour on the team's portfolio pages, an unusual loud palette, a theme switcher, and fixed colours per person (Soban blush, Tayyab orange, Wamiq greens) on the portfolio pages only.
+- **Done:** per-person ink sets (`[data-cv]` in `globals.css`: a loud colour, a strong one, a deep one, a soft one, a tint and a contrasting spark); four looks built from them (Poster, Afterglow, Riso, Flood; `[data-cv-look]`), chosen with a floating theme button and remembered in `localStorage`; display type loaded only for `/project/team` (Big Shoulders, Instrument Serif, Space Mono); a rewritten page (`Portfolio.js`, `portfolio.module.css`) with word-by-word headline rises, a spinning sticker, parallax shapes, crossing skill ribbons, tilting bento tiles, a scroll progress bar and a loud closing section; the moving pictures (`Scenes.js`) recoloured to each person's inks; the main `/project` team cards each in their member's colour.
+- **Design decisions:** the palettes avoid the usual blue/purple: acid lime against bottle green with violet, hot blush against aubergine with lemon, blaze orange against espresso with cobalt, so each page is loud but keeps strong contrast for text. The printed résumé ignores the screen look and uses the person's deep and strong inks so it stays readable and cheap to print.
+- **Checked:** ESLint, `next build` (the three pages prerender), headless Chrome at 1440 px for every member in every look, 320 px with device emulation (no sideways scroll), the print layout (one A4 page).

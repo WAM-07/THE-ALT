@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BrandLogo } from "../../../components/BrandLogo";
+import { useParallax, useTilt } from "../../../components/motion";
 import { PROJECT } from "../content";
 import { AdminEdit, TopBar, useReveal, useShowcase } from "../parts";
 import s from "../project.module.css";
@@ -10,13 +11,57 @@ import { Scene } from "./Scenes";
 import p from "./portfolio.module.css";
 
 /**
- * A team member's portfolio (owner, 2026-12-21): their CV as a page, in the project's light showcase theme, with a
- * moving picture of their part of The ALT Ecosystem (like the ALTER and ALTERA download pages) and a "Print résumé"
- * button. The printed résumé is a separate one-page sheet (print-only), so the screen can stay playful.
- * If an admin added the person's CV in the Command Centre (showcase item `cvSlug`), its photo and PDF are used too.
+ * A team member's portfolio (owner, 2026-12-21): their CV as a loud, moving page. Each person has their own inks
+ * (data-cv: Wamiq greens, Soban blush, Tayyab orange) and the visitor picks how they are laid out (data-cv-look:
+ * Poster, Afterglow, Riso, Flood) with the Theme button; both live in globals.css. "Print résumé" prints a separate,
+ * plain one-page sheet. If an admin added the person's CV in the Command Centre (showcase item `cvSlug`), its photo
+ * and PDF are used too.
  */
+
+// ------------------------------------------------------------------ the look (theme), kept per browser
+
+export const LOOKS = [
+  { id: "poster", name: "Poster", note: "Loud ink on bright paper" },
+  { id: "night", name: "Afterglow", note: "Lit up in the dark" },
+  { id: "riso", name: "Riso", note: "Two inks, printed by hand" },
+  { id: "flood", name: "Flood", note: "Colour from wall to wall" },
+];
+const LOOK_KEY = "alt-cv-look";
+const lookListeners = new Set();
+const readLook = () => {
+  try {
+    const v = localStorage.getItem(LOOK_KEY);
+    return LOOKS.some((l) => l.id === v) ? v : "poster";
+  } catch {
+    return "poster";
+  }
+};
+const subscribeLook = (fn) => {
+  lookListeners.add(fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    lookListeners.delete(fn);
+    window.removeEventListener("storage", fn);
+  };
+};
+function setLook(id) {
+  try {
+    localStorage.setItem(LOOK_KEY, id);
+  } catch {
+    // private mode: the choice lasts for this page only
+  }
+  lookListeners.forEach((fn) => fn());
+}
+const useLook = () => useSyncExternalStore(subscribeLook, readLook, () => "poster");
+
+const never = () => () => {};
+const useOrigin = () => useSyncExternalStore(never, () => window.location.origin, () => "");
+
+// ------------------------------------------------------------------ page
+
 export default function Portfolio({ id }) {
   const me = person(id);
+  const look = useLook();
   const { items } = useShowcase();
   const root = useReveal([id]);
   const cv = (items ?? []).find((i) => i.slug === me.cvSlug);
@@ -25,30 +70,25 @@ export default function Portfolio({ id }) {
   const others = PEOPLE.filter((o) => o.id !== id);
 
   return (
-    <div data-theme="showcase" className={`${s.page} ${p.root}`} style={{ "--me": me.accent }} ref={root}>
+    <div data-theme="showcase" data-cv={me.palette} data-cv-look={look} className={`${s.page} ${p.root}`} ref={root}>
+      <i className={p.progress} aria-hidden="true" />
       <div className={p.screen}>
         <TopBar />
         <Hero me={me} photo={photo} pdf={pdf} />
+        <Ribbons me={me} />
         <Part me={me} />
-        <Timeline id="experience" kicker="Experience" title="Where I have worked." rows={me.experience} />
+        <Timeline id="experience" n="02" head={["Where I've", "worked"]} rows={me.experience} />
         {me.projects.length > 0 && <Projects me={me} />}
-        {me.leadership && <Timeline id="leadership" kicker="Leadership and volunteering" title="Beyond the code." rows={me.leadership} also={me.also} />}
+        {me.leadership && <Timeline id="leadership" n="04" head={["Beyond", "the code"]} rows={me.leadership} also={me.also} />}
         <Skills me={me} />
         <Education me={me} />
         <Team others={others} />
-        <footer className={s.footer}>
-          <div className={s.footerMark}>
-            <BrandLogo kind="alt" animated className="h-12 w-12" title="" />
-            <p>
-              <b>{PROJECT.name}</b>
-              <span>
-                {PROJECT.university} · {PROJECT.kind}
-              </span>
-            </p>
-          </div>
-        </footer>
-        <AdminEdit />
+        <Outro me={me} />
+        <div className={p.adminSpot}>
+          <AdminEdit />
+        </div>
       </div>
+      <LookSwitch look={look} />
       <Sheet me={me} />
     </div>
   );
@@ -68,82 +108,209 @@ function PrintButton({ className }) {
   );
 }
 
-function Hero({ me, photo, pdf }) {
+/** A number that runs up to its value when it first comes into view ("3.65", "500+", "92%"). */
+function Count({ value }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    const m = String(value).match(/^(\D*)(\d+(?:\.\d+)?)(.*)$/);
+    if (!el || !m || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const [, pre, num, post] = m;
+    const target = Number(num);
+    const places = (num.split(".")[1] || "").length;
+    let raf = 0;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      const t0 = performance.now();
+      const tick = (t) => {
+        const k = Math.min(1, (t - t0) / 1400);
+        el.textContent = pre + (target * (1 - (1 - k) ** 3)).toFixed(places) + post;
+        if (k < 1) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [value]);
+  return <b ref={ref}>{value}</b>;
+}
+
+/** Big words that rise out of a slot, one after another. */
+function Rise({ text, start = 0 }) {
+  return text.split(" ").map((w, i) => (
+    <span key={i} className={p.slot}>
+      <span style={{ "--d": start + i }}>{w}</span>{" "}
+    </span>
+  ));
+}
+
+// ------------------------------------------------------------------ hero
+
+/** Shapes that drift behind the hero and lean with the mouse (--px, --py from useParallax). */
+function Shapes() {
   return (
-    <section className={p.hero}>
-      <div className={p.heroText}>
-        <div className={p.who}>
-          <span className={p.avatar}>
-            <i className={p.avatarRing} aria-hidden="true" />
-            {photo ? <img src={photo} alt="" /> : <b aria-hidden="true">{initials(me)}</b>}
-          </span>
-          <p className={p.badge}>
-            <BrandLogo kind="alt" className="h-5 w-5" title="" />
-            {PROJECT.name} · team
-          </p>
-        </div>
-        <h1 className={`${p.name} ${me.name.length > 18 ? p.nameLong : ""}`}>
-          {me.name.split(" ").map((w, i) => (
-            <span key={i} style={{ "--i": i }}>
-              {w}
+    <div className={p.shapes} aria-hidden="true">
+      <svg viewBox="0 0 100 100" className={`${p.shape} ${p.sStar}`}>
+        <path d="M50 0Q56 44 100 50 56 56 50 100 44 56 0 50 44 44 50 0Z" />
+      </svg>
+      <i className={`${p.shape} ${p.sRing}`} />
+      <i className={`${p.shape} ${p.sDot}`} />
+      <svg viewBox="0 0 120 40" className={`${p.shape} ${p.sWave}`}>
+        <path d="M2 20q14-18 29 0t29 0 29 0 29 0" />
+      </svg>
+      <i className={`${p.shape} ${p.sPill}`} />
+      <svg viewBox="0 0 100 100" className={`${p.shape} ${p.sStar2}`}>
+        <path d="M50 0Q56 44 100 50 56 56 50 100 44 56 0 50 44 44 50 0Z" />
+      </svg>
+    </div>
+  );
+}
+
+/** The sticker on the picture's corner: words turning round a star. */
+function Sticker() {
+  return (
+    <span className={p.sticker} aria-hidden="true">
+      <svg viewBox="0 0 120 120">
+        <defs>
+          <path id="cv-circle" d="M60 60m-44 0a44 44 0 1 1 88 0a44 44 0 1 1-88 0" />
+        </defs>
+        <g className={p.stickerSpin}>
+          <text>
+            <textPath href="#cv-circle">THE ALT ECOSYSTEM ✦ FINAL YEAR PROJECT ✦ 2026 ✦</textPath>
+          </text>
+        </g>
+        <path d="M60 38Q62.8 57.2 82 60 62.8 62.8 60 82 57.2 62.8 38 60 57.2 57.2 60 38Z" className={p.stickerStar} />
+      </svg>
+    </span>
+  );
+}
+
+function Hero({ me, photo, pdf }) {
+  const parallax = useParallax();
+  const words = me.name.split(" ");
+  const last = words.pop();
+  return (
+    <section className={p.hero} {...parallax}>
+      <Shapes />
+      <div className={p.heroInner}>
+        <div className={p.heroText}>
+          <div className={p.who}>
+            <span className={p.avatar}>
+              <i className={p.avatarRing} aria-hidden="true" />
+              {photo ? <img src={photo} alt="" /> : <b aria-hidden="true">{initials(me)}</b>}
             </span>
-          ))}
-        </h1>
-        <p className={p.role}>{me.role}</p>
-        <p className={p.summary}>{me.summary}</p>
-        <div className={p.ctas}>
-          <PrintButton className={s.btnPrimary} />
-          {pdf && (
-            <a href={pdf} target="_blank" rel="noreferrer" className={s.btnGhost}>
-              The CV as a PDF
+            <p className={p.badge}>
+              <i className={p.live} aria-hidden="true" />
+              {PROJECT.name} · team
+            </p>
+          </div>
+          <h1 className={`${p.name} ${me.name.length > 16 ? p.nameLong : ""}`} aria-label={me.name}>
+            <span aria-hidden="true">
+              <Rise text={words.join(" ")} />
+              <span className={`${p.slot} ${p.nameLast}`}>
+                <span style={{ "--d": words.length }}>{last}</span>
+              </span>
+            </span>
+          </h1>
+          <p className={p.role}>
+            <mark>{me.role}</mark>
+          </p>
+          <p className={p.summary}>{me.summary}</p>
+          <div className={p.ctas}>
+            <PrintButton className={p.btnLoud} />
+            {pdf && (
+              <a href={pdf} target="_blank" rel="noreferrer" className={p.btnLine}>
+                The CV as a PDF
+              </a>
+            )}
+            <a href={`mailto:${me.email}`} className={p.btnLine}>
+              Email {me.first}
             </a>
-          )}
-          <a href={`mailto:${me.email}`} className={s.btnGhost}>
-            Email {me.first}
-          </a>
-          {me.links.map((l) => (
-            <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className={s.btnGhost}>
-              {l.label} ↗
-            </a>
-          ))}
+            {me.links.map((l) => (
+              <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className={p.btnLine}>
+                {l.label} ↗
+              </a>
+            ))}
+          </div>
         </div>
-        <ul className={p.facts}>
-          {me.facts.map((f, i) => (
-            <li key={f.label} style={{ "--i": i }}>
-              <b>{f.value}</b>
-              <span>{f.label}</span>
-            </li>
-          ))}
-        </ul>
+        <div className={p.stage}>
+          <Scene kind={me.scene} />
+          <Sticker />
+        </div>
       </div>
-      <Scene kind={me.scene} />
+      <ul className={p.facts}>
+        {me.facts.map((f, i) => (
+          <li key={f.label} style={{ "--i": i }} data-ink={["deep", "spark", "paper"][i % 3]}>
+            <Count value={f.value} />
+            <span>{f.label}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
-function Head({ kicker, title }) {
+/** Two bands of words crossing each other, rolling in opposite directions. */
+function Ribbons({ me }) {
+  const a = [me.role, ...me.ribbon];
+  const b = me.skills.flatMap((g) => g.items).slice(0, 14);
+  const band = (words) =>
+    [...words, ...words].map((w, i) => (
+      <span key={i}>
+        {w}
+        <i>✦</i>
+      </span>
+    ));
   return (
-    <header className={s.head} data-reveal>
-      <p className={`${s.kicker} ${p.kicker}`}>{kicker}</p>
-      <h2>{title}</h2>
+    <div className={p.ribbons} aria-hidden="true">
+      <div className={`${p.band} ${p.bandA}`}>
+        <div className={p.track}>{band(a)}</div>
+      </div>
+      <div className={`${p.band} ${p.bandB}`}>
+        <div className={`${p.track} ${p.trackBack}`}>{band(b)}</div>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ sections
+
+/** A section's title: a number, then shouting capitals answered by one word in italic serif. */
+function Head({ n, head: [loud, soft], lead }) {
+  return (
+    <header className={p.head} data-reveal>
+      <p className={p.kicker}>
+        <span>/{n}</span>
+      </p>
+      <h2>
+        <Rise text={loud} />
+        <span className={p.slot}>
+          <em style={{ "--d": loud.split(" ").length }}>{soft}</em>
+        </span>
+      </h2>
+      {lead && <p className={p.lead}>{lead}</p>}
     </header>
   );
 }
 
-/** Their part of The ALT Ecosystem: the modules they answered for, and what they built. */
+/** Their part of The ALT Ecosystem: the modules as big tiles, and what they built. */
 function Part({ me }) {
+  const tilt = useTilt(6);
   return (
-    <section id="part" className={s.section}>
-      <Head kicker="My part in The ALT Ecosystem" title={me.part.title} />
-      <div className={p.partGrid}>
-        <ol className={p.modules}>
-          {me.part.modules.map(([code, name], i) => (
-            <li key={code} style={{ "--i": i }} data-reveal>
-              <span className={p.code}>{code}</span>
-              <span>{name}</span>
-            </li>
-          ))}
-        </ol>
+    <section id="part" className={p.section}>
+      <Head n="01" head={["My part in", "the project"]} lead={me.part.title} />
+      <div className={p.bento}>
+        {me.part.modules.map(([code, name], i) => (
+          <article key={code} className={`${p.tile} tilt`} data-ink={["shout", "deep", "spark", "paper"][i % 4]} style={{ "--i": i }} data-reveal {...tilt}>
+            <span className="tilt-shine" aria-hidden="true" />
+            <b className={p.tileCode}>{code}</b>
+            <span>{name}</span>
+          </article>
+        ))}
         <div className={p.partText} data-reveal>
           <ul className={p.points}>
             {me.part.points.map((t) => (
@@ -151,14 +318,14 @@ function Part({ me }) {
             ))}
           </ul>
           <div className={p.partLinks}>
-            <Link href="/project" className={s.btnGhost}>
+            <Link href="/project" className={p.btnLine}>
               The whole project
             </Link>
-            <a href={PROJECT.repo} target="_blank" rel="noreferrer" className={s.btnGhost}>
+            <a href={PROJECT.repo} target="_blank" rel="noreferrer" className={p.btnLine}>
               Source code ↗
             </a>
             {me.part.extra && (
-              <a href={me.part.extra.url} target="_blank" rel="noreferrer" className={s.btnGhost}>
+              <a href={me.part.extra.url} target="_blank" rel="noreferrer" className={p.btnLine}>
                 {me.part.extra.label} ↗
               </a>
             )}
@@ -169,11 +336,11 @@ function Part({ me }) {
   );
 }
 
-/** Jobs or leadership: a line that draws itself down the page, a dot for each row. */
-function Timeline({ id, kicker, title, rows, also }) {
+/** Jobs or leadership: a line that draws itself down the page, a beating dot for each row. */
+function Timeline({ id, n, head, rows, also }) {
   return (
-    <section id={id} className={s.section}>
-      <Head kicker={kicker} title={title} />
+    <section id={id} className={p.section}>
+      <Head n={n} head={head} />
       <ol className={p.timeline} data-reveal>
         {rows.map((r, i) => (
           <li key={r.role + r.org} style={{ "--i": i }}>
@@ -201,16 +368,18 @@ function Timeline({ id, kicker, title, rows, also }) {
 }
 
 function Projects({ me }) {
+  const tilt = useTilt(7);
   return (
-    <section id="projects" className={s.section}>
-      <Head kicker="Projects" title="Other things I have built." />
+    <section id="projects" className={p.section}>
+      <Head n="03" head={["Things I've", "built"]} />
       <div className={p.projects}>
         {me.projects.map((pr, i) => {
           const Tag = pr.url ? "a" : "article";
           const link = pr.url ? { href: pr.url, target: "_blank", rel: "noreferrer" } : {};
           return (
-            <Tag key={pr.name} className={p.project} style={{ "--i": i }} data-reveal {...link}>
-              <span className={p.projectGlow} aria-hidden="true" />
+            <Tag key={pr.name} className={`${p.project} tilt`} style={{ "--i": i }} data-reveal {...link} {...tilt}>
+              <span className="tilt-shine" aria-hidden="true" />
+              <span className={p.projectNo}>{String(i + 1).padStart(2, "0")}</span>
               <h3>
                 {pr.name} {pr.url && <i aria-hidden="true">↗</i>}
               </h3>
@@ -229,29 +398,19 @@ function Projects({ me }) {
   );
 }
 
-/** Every skill rolling by on a ribbon, then the same skills in their groups. */
 function Skills({ me }) {
-  const all = me.skills.flatMap((g) => g.items);
   return (
-    <section id="skills" className={s.section}>
-      <Head kicker="Skills" title="What I work with." />
-      <div className={p.ribbon} aria-hidden="true">
-        <div className={p.ribbonTrack}>
-          {[...all, ...all].map((t, i) => (
-            <span key={i}>
-              {t}
-              <i>✦</i>
-            </span>
-          ))}
-        </div>
-      </div>
+    <section id="skills" className={p.section}>
+      <Head n="05" head={["What I", "work with"]} />
       <div className={p.skillGroups}>
         {me.skills.map((g, i) => (
           <div key={g.group} className={p.skillGroup} style={{ "--i": i }} data-reveal>
             <p>{g.group}</p>
             <div>
-              {g.items.map((t) => (
-                <span key={t}>{t}</span>
+              {g.items.map((t, j) => (
+                <span key={t} style={{ "--j": j }}>
+                  {t}
+                </span>
               ))}
             </div>
           </div>
@@ -263,8 +422,8 @@ function Skills({ me }) {
 
 function Education({ me }) {
   return (
-    <section id="education" className={s.section}>
-      <Head kicker="Education" title={me.certs ? "Education and certificates." : "Education."} />
+    <section id="education" className={p.section}>
+      <Head n="06" head={["Where I", "learned"]} />
       <div className={p.eduGrid}>
         {me.education.map((e, i) => (
           <article key={e.what} className={p.edu} style={{ "--i": i }} data-reveal>
@@ -300,18 +459,18 @@ function Education({ me }) {
   );
 }
 
-/** The other two, one tap away. */
+/** The other two, each in their own colours. */
 function Team({ others }) {
   return (
-    <section className={s.section} style={{ paddingBottom: "clamp(48px, 8vw, 88px)" }}>
-      <Head kicker="The team" title="Built together." />
+    <section className={p.section}>
+      <Head n="07" head={["Built", "together"]} />
       <div className={p.team}>
         {others.map((o, i) => (
-          <Link key={o.id} href={`/project/team/${o.id}`} className={p.mate} style={{ "--i": i, "--mate": o.accent }} data-reveal>
+          <Link key={o.id} href={`/project/team/${o.id}`} className={p.mate} data-cv={o.palette} style={{ "--i": i }} data-reveal>
             <span className={p.mateInitials} aria-hidden="true">
               {initials(o)}
             </span>
-            <span>
+            <span className={p.mateText}>
               <b>{o.name}</b>
               <small>{o.role}</small>
             </span>
@@ -323,13 +482,128 @@ function Team({ others }) {
   );
 }
 
+/** The way out: say hello, in letters as big as the page allows. */
+function Outro({ me }) {
+  return (
+    <footer className={p.outro}>
+      <div className={p.outroBand} aria-hidden="true">
+        <div className={p.track}>
+          {Array.from({ length: 10 }, (_, i) => (
+            <span key={i}>
+              Say hello <i>✦</i>
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className={p.outroInner} data-reveal>
+        <p className={p.kicker}>
+          <span>/08</span>
+        </p>
+        <h2 className={p.outroTitle}>
+          <Rise text="Let's talk" />
+          <span className={p.slot}>
+            <em style={{ "--d": 2 }}>with {me.first}</em>
+          </span>
+        </h2>
+        <a href={`mailto:${me.email}`} className={p.mail}>
+          <span>{me.email}</span>
+          <i aria-hidden="true">↗</i>
+        </a>
+        <div className={p.ctas}>
+          <PrintButton className={p.btnLoud} />
+          {me.links.map((l) => (
+            <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className={p.btnLine}>
+              {l.label} ↗
+            </a>
+          ))}
+          <Link href="/project" className={p.btnLine}>
+            The project
+          </Link>
+        </div>
+        <p className={p.outroMark}>
+          <BrandLogo kind="alt" animated className="h-9 w-9" title="" />
+          <span>
+            <b>{PROJECT.name}</b> · {PROJECT.university} · {PROJECT.kind}
+          </span>
+        </p>
+      </div>
+    </footer>
+  );
+}
+
+// ------------------------------------------------------------------ the theme button
+
+function LookSwitch({ look }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => !box.current?.contains(e.target) && setOpen(false);
+    const esc = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const current = LOOKS.find((l) => l.id === look) ?? LOOKS[0];
+  const next = () => setLook(LOOKS[(LOOKS.indexOf(current) + 1) % LOOKS.length].id);
+  return (
+    <div className={p.switch} ref={box}>
+      {open && (
+        <div className={p.switchMenu} role="group" aria-label="Page theme">
+          {LOOKS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              aria-pressed={l.id === look}
+              className={p.switchItem}
+              onClick={() => {
+                setLook(l.id);
+                setOpen(false);
+              }}
+            >
+              <span className={p.swatch} data-look={l.id} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span>
+                <b>{l.name}</b>
+                <small>{l.note}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={p.switchBar}>
+        <button type="button" className={p.switchMain} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`Theme: ${current.name}. Choose a theme`}>
+          <span className={p.swatch} data-look={current.id} aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span>
+            <small>Theme</small>
+            <b>{current.name}</b>
+          </span>
+        </button>
+        <button type="button" className={p.switchNext} onClick={next} aria-label="Next theme" title="Next theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ the printed résumé
 
-/** One A4 page, ink on white, shown only when printing. */
-const never = () => () => {};
-
+/** One A4 page, plain ink on white, shown only when printing. */
 function Sheet({ me }) {
-  const origin = useSyncExternalStore(never, () => window.location.origin, () => "");
+  const origin = useOrigin();
   const contact = [me.place, me.email, ...me.links.map((l) => l.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))];
   return (
     <article className={p.sheet} aria-hidden="true">
