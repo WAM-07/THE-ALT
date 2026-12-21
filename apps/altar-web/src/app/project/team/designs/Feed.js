@@ -5,6 +5,7 @@ import { BrandLogo } from "../../../../components/BrandLogo";
 import { PROJECT } from "../../content";
 import { bare, handle, initials, PrintButton, slug, useActive, useDialog } from "../bits";
 import { Scene } from "../Scenes";
+import { groupIcon, skillIcon } from "./skillIcons";
 import f from "./feed.module.css";
 
 /** Feed: the CV as a social profile. Skills are stories that play one after another, the project is a pinned thread,
@@ -86,7 +87,9 @@ export default function Feed({ me, photo, pdf, others }) {
           {me.skills.map((g, i) => (
             <button key={g.group} type="button" onClick={() => setStory(i)}>
               <span className={f.ring}>
-                <b>{g.items[0].replace(/[^A-Za-z#+]/g, "").slice(0, 2)}</b>
+                <b>
+                  <Glyph {...groupIcon(g.group)} />
+                </b>
               </span>
               {g.group}
             </button>
@@ -207,6 +210,13 @@ const Icon = ({ d, className }) => (
   </svg>
 );
 
+/** A logo is a filled mark; a drawing is lines. */
+const Glyph = ({ d, line = false }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={line ? f.line : f.mark}>
+    <path d={d} />
+  </svg>
+);
+
 const Face = ({ me, photo, big = false }) => (
   <span className={big ? f.faceBig : f.face} aria-hidden="true">
     {photo ? <img src={photo} alt="" /> : initials(me)}
@@ -261,6 +271,12 @@ function Post({ by, when, id, reply = false, children }) {
   );
 }
 
+/** The icons that circle a story's drawing: one of each, so a logo two skills share shows once. */
+const marks = (g) => {
+  const own = groupIcon(g.group).d;
+  return [...new Map(g.items.map((t) => [skillIcon(t).d, skillIcon(t)])).values()].filter((m) => m.d !== own).slice(0, 8);
+};
+
 /** The skills, played like stories: tap the right side for the next, the left for the one before. */
 function Story({ me, at, go }) {
   const box = useDialog(() => go(-1));
@@ -291,10 +307,23 @@ function Story({ me, at, go }) {
         <p className={f.storyBy}>
           <Face me={me} /> <b>{me.first}</b>
         </p>
+        <div className={f.art} key={`${g.group}-art`} aria-hidden="true">
+          <div>
+            <b>
+              <Glyph {...groupIcon(g.group)} />
+            </b>
+            {marks(g).map((m, i, all) => (
+              <i key={m.d} style={{ "--i": i, "--a": `${(i / all.length) * 360 - 90}deg` }}>
+                <Glyph {...m} />
+              </i>
+            ))}
+          </div>
+        </div>
         <h2 key={g.group}>{g.group}</h2>
         <ul key={`${g.group}-list`}>
           {g.items.map((t, i) => (
             <li key={t} style={{ "--i": i }}>
+              <Glyph {...skillIcon(t)} />
               {t}
             </li>
           ))}

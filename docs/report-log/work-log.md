@@ -285,3 +285,10 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **Design decisions:** white plaster with the page's one blue, not the members' own colours, so the main page keeps its look. The page states that the heads are AI-made and not portraits.
 - **Checked:** ESLint, `next build`, 1440, 1200, 900 and 320 px, hover and click.
 - **Revised the same day:** the owner wanted plain profile icons in a column, not busts, so the heads are now cropped into circles with the name and role beside each, and the platform orbit is gone from the first screen (the platforms follow in the next section).
+
+### 2026-12-22 (later): icons in the Feed design's stories
+
+- **Asked:** icons related to each story in the Feed theme.
+- **Done:** a drawing for each skill group on its story bubble and in the middle of the opened story, the logos of the group's tools around it, and an icon beside every skill's name.
+- **Design decisions:** one colour per story, so the logos sit with the person's palette. Where Simple Icons has no logo, a plain drawing of what the tool does stands in, so no logo is invented. Very short screens keep only the middle drawing.
+- **Checked:** ESLint, `next build`, all 16 stories at 420 and 320 px.
