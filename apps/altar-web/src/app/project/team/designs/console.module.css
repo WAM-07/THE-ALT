@@ -1,0 +1,564 @@
+/* Console (Console.js): a code editor and a terminal. Colours are the design's tokens (globals.css,
+   data-cv-design="console"); --cv-key, --cv-str and --cv-prop colour the code. */
+
+.ide {
+  font-family: var(--font-code), ui-monospace, monospace;
+  font-size: 14px;
+  line-height: 1.75;
+  font-variant-ligatures: none;
+  color: var(--ink);
+}
+.ide a {
+  color: var(--accent);
+}
+.ide a:hover {
+  text-decoration: underline;
+}
+
+/* the window */
+.title {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 44px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.dots {
+  display: flex;
+  gap: 7px;
+}
+.dots i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--cv-shout);
+}
+.dots i:nth-child(2) {
+  background: var(--cv-tint);
+}
+.dots i:nth-child(3) {
+  background: var(--cv-spark);
+}
+.path {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  color: var(--ink-3);
+}
+.path b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.ide .back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.body {
+  display: grid;
+}
+.files {
+  position: sticky;
+  top: 44px;
+  z-index: 30;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--sunken);
+  border-bottom: 1px solid var(--line);
+}
+.files p {
+  display: none;
+}
+.ide .files a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  padding: 9px 14px;
+  font-size: 13px;
+  color: var(--ink-3);
+  text-decoration: none;
+  transition: color 0.2s, background-color 0.2s;
+}
+.files a i {
+  min-width: 20px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--cv-prop);
+}
+.ide .files a:hover {
+  color: var(--ink);
+}
+.ide .files a[aria-current] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.main {
+  min-width: 0;
+  padding: 0 clamp(14px, 3vw, 44px) 80px;
+}
+@media (min-width: 1000px) {
+  .body {
+    grid-template-columns: 224px minmax(0, 1fr);
+  }
+  .files {
+    flex-direction: column;
+    height: calc(100svh - 44px);
+    padding: 14px 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+  .files p {
+    display: block;
+    margin: 0 0 8px;
+    padding: 0 16px;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+  .ide .files a {
+    padding: 6px 16px;
+  }
+  .ide .files a[aria-current] {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+}
+
+/* README and its preview, side by side */
+.hero {
+  display: grid;
+  gap: 28px;
+  align-items: center;
+  max-width: 1240px;
+  padding: clamp(24px, 4vw, 52px) 0;
+}
+@media (min-width: 1200px) {
+  .hero {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    min-height: calc(100svh - 72px);
+  }
+}
+.readme {
+  min-width: 0;
+}
+.name {
+  margin: 10px 0 0;
+  font-size: clamp(38px, 6.4vw, 84px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+  color: var(--accent);
+}
+.hash {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.name span span {
+  animation: key 0.01s both;
+  animation-delay: calc(0.35s + var(--i) * 65ms);
+}
+.caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.86em;
+  margin-left: 0.08em;
+  vertical-align: -0.08em;
+  background: var(--cv-spark);
+  animation: blink 1.1s steps(1) infinite;
+}
+.role {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 0;
+  font-size: clamp(16px, 1.8vw, 20px);
+  color: var(--cv-prop);
+}
+.role img {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.text {
+  max-width: 64ch;
+  margin: 14px 0 0;
+  color: var(--ink-2);
+}
+.stats {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+}
+.stats span {
+  color: var(--ink-3);
+}
+.stats b {
+  color: var(--accent);
+}
+.cmds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+.ide .cmds > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.16s var(--ease);
+}
+.ide .cmds > *:hover {
+  border-color: var(--accent);
+}
+.ide .cmds > *:active {
+  transform: scale(0.97);
+}
+.ide .cmds > .run {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.icon {
+  width: 17px;
+  height: 17px;
+}
+.preview {
+  min-width: 0;
+  max-width: 520px;
+  width: 100%;
+  justify-self: center;
+  padding: 0 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--sunken);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.preview .tab {
+  margin: 0 -22px 18px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* files */
+.file {
+  max-width: 1000px;
+  margin-top: 26px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--sunken);
+  scroll-margin-top: 100px;
+}
+@media (min-width: 1000px) {
+  .file {
+    scroll-margin-top: 60px;
+  }
+}
+.tab {
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.tab b {
+  margin-right: 8px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.code {
+  counter-reset: line;
+  padding: 12px 0;
+}
+.line {
+  counter-increment: line;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  min-height: 1.75em;
+  transition: background-color 0.15s;
+}
+.line::before {
+  content: counter(line);
+  padding-right: 18px;
+  text-align: right;
+  color: var(--ink-3);
+  opacity: 0.6;
+  user-select: none;
+}
+.line > span {
+  padding-left: calc(var(--n) * 2ch);
+  padding-right: 16px;
+  overflow-wrap: anywhere;
+}
+.line[data-hot]:hover {
+  background: color-mix(in oklab, var(--accent) 9%, transparent);
+}
+.k {
+  color: var(--cv-key);
+}
+.s {
+  color: var(--cv-str);
+}
+.p {
+  color: var(--cv-prop);
+}
+.comment {
+  margin: 0;
+  color: var(--ink-3);
+}
+.token {
+  display: inline-block;
+  color: var(--cv-str);
+  opacity: 0;
+  transition: opacity 0.3s;
+  transition-delay: calc(0.2s + var(--j) * 50ms);
+}
+.file[data-in] .token {
+  opacity: 1;
+}
+
+/* commands and what they print */
+.prompt {
+  margin: 0;
+  padding: 16px 20px 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.prompt span {
+  color: var(--accent);
+}
+.prompt code {
+  display: inline-block;
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-family: inherit;
+}
+.file[data-in] .prompt code {
+  max-width: calc(var(--n) * 1ch);
+  transition: max-width calc(var(--n) * 38ms) steps(var(--n)) 0.2s;
+}
+.log,
+.tree {
+  margin: 0;
+  padding: 14px 20px 20px;
+  list-style: none;
+}
+.log p,
+.tree p {
+  margin: 0;
+}
+.log li,
+.tree li {
+  position: relative;
+  padding: 0 0 18px 42px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.4s var(--ease), transform 0.4s var(--ease);
+  transition-delay: calc(0.6s + var(--i) * 0.12s);
+}
+.file[data-in] :is(.log, .tree) li {
+  opacity: 1;
+  transform: none;
+}
+.log li:last-child,
+.tree li:last-child {
+  padding-bottom: 0;
+}
+.log li::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 14px;
+  bottom: -14px;
+  width: 2px;
+  background: var(--cv-spark);
+}
+.log li:last-child::before {
+  display: none;
+}
+.log li::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--sunken);
+}
+.log li:first-child::after {
+  background: var(--accent);
+}
+.log p,
+.tree p {
+  color: var(--ink-2);
+}
+.log b,
+.tree b,
+.ide .tree a {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ide .tree a {
+  color: var(--accent);
+}
+.ide .meta {
+  color: var(--cv-prop);
+}
+.head {
+  margin-left: 10px;
+  padding: 1px 8px;
+  border-radius: 5px;
+  background: var(--cv-spark);
+  color: var(--cv-on-spark);
+  font-size: 11px;
+  font-weight: 700;
+}
+.tree li::before {
+  content: "├──";
+  position: absolute;
+  left: 0;
+  color: var(--ink-3);
+}
+.tree li:last-child::before {
+  content: "└──";
+}
+
+/* the terminal */
+.shell {
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+}
+.screen {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 14px 18px 0;
+}
+.screen p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.out {
+  color: var(--ink-2);
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px 12px;
+}
+.entry label {
+  white-space: nowrap;
+}
+.entry input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: transparent;
+  outline: none;
+  caret-color: var(--accent);
+}
+.entry:focus-within {
+  background: color-mix(in oklab, var(--accent) 7%, transparent);
+}
+.entry input::placeholder {
+  color: var(--ink-3);
+}
+.tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--line);
+}
+.tries button {
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+.tries button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.status {
+  position: sticky;
+  bottom: 0;
+  z-index: 35;
+  display: flex;
+  gap: 22px;
+  height: 28px;
+  padding: 0 14px;
+  align-items: center;
+  background: var(--cv-spark);
+  color: var(--cv-on-spark);
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .ide {
+    font-size: 13px;
+  }
+  .path,
+  .wide,
+  .dots {
+    display: none;
+  }
+  .title {
+    justify-content: space-between;
+  }
+  .line {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+  .line::before {
+    padding-right: 10px;
+  }
+}
+
+@keyframes key {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}

@@ -1,25 +1,16 @@
-/* The team's portfolio pages (/project/team/<id>). Colours come only from tokens: the person's inks (--cv-*) and
-   the look's surfaces (--canvas, --ink, --cv-hero…), both in globals.css. Type: --font-shout (Big Shoulders),
-   --font-serif-i (Instrument Serif) and --font-mono-cv (Space Mono), loaded in ./layout.js. The printed résumé
-   (.sheet) shows only on paper. */
+/* The team's portfolio pages (/project/team/<id>): the page shell and the theme button, the Poster design
+   (designs/Poster.js) and the moving pictures (Scenes.js), which other designs reuse. Colours come only from tokens:
+   the person's inks (--cv-*) and the design's surfaces (--canvas, --ink, --cv-hero…), both in globals.css. Fonts are
+   loaded in ./layout.js. The other designs have their own stylesheets in ./designs. */
 
 .root {
   --me: var(--accent);
   --shout-type: var(--font-shout), var(--font-bricolage), Impact, sans-serif;
   --serif-type: var(--font-serif-i), Georgia, serif;
   --mono-type: var(--font-mono-cv), ui-monospace, monospace;
-  --round: 22px;
-  transition:
-    background-color 0.5s var(--ease),
-    color 0.5s var(--ease);
-}
-.root[data-cv-look="poster"],
-.root[data-cv-look="flood"] {
   --round: 16px;
 }
-.root[data-cv-look="riso"] {
-  --round: 4px;
-}
+
 .btnIcon {
   width: 18px;
   height: 18px;
@@ -30,31 +21,8 @@
   stroke-linecap: round;
 }
 
-/* Riso: paper grain over everything, like ink pressed into paper. */
-.root[data-cv-look="riso"]::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  opacity: 0.22;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-/* Afterglow: two lights hanging over the page. */
-.root[data-cv-look="night"]::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(60vw 50vh at 85% 10%, color-mix(in oklab, var(--cv-shout) 22%, transparent), transparent 70%),
-    radial-gradient(50vw 50vh at 5% 70%, color-mix(in oklab, var(--cv-spark) 20%, transparent), transparent 70%);
-}
 .screen {
   position: relative;
-  z-index: 1;
 }
 
 /* How far down the page you are: a bar along the top (where the browser can tie it to scrolling). */
@@ -101,13 +69,7 @@
   color: var(--cv-on-spark);
   box-shadow: 4px 4px 0 var(--ink);
 }
-.root[data-cv-look="night"] .btnLoud {
-  border-color: transparent;
-  background: var(--cv-shout);
-  color: var(--cv-deep);
-  box-shadow: 0 0 0 0 var(--cv-shout);
-  animation: beacon 2.6s ease-out infinite;
-}
+
 .btnLoud:hover {
   transform: translate(-2px, -2px);
   box-shadow: 7px 7px 0 var(--ink);
@@ -169,9 +131,7 @@
   --px: 0;
   --py: 0;
 }
-.root[data-cv-look="night"] .hero {
-  border-bottom: 0;
-}
+
 .heroInner {
   position: relative;
   z-index: 2;
@@ -285,12 +245,7 @@
   transform-origin: left;
   animation: draw-x 0.9s 0.9s var(--ease) both;
 }
-.root[data-cv-look="riso"] .name {
-  text-shadow: 4px 3px 0 color-mix(in oklab, var(--cv-spark) 55%, transparent);
-}
-.root[data-cv-look="night"] .nameLast > span {
-  text-shadow: 0 0 34px color-mix(in oklab, var(--cv-shout) 60%, transparent);
-}
+
 .role {
   margin: 22px 0 0;
   font-family: var(--shout-type);
@@ -308,17 +263,11 @@
   background: linear-gradient(var(--cv-tint), var(--cv-tint)) no-repeat 0 85% / 100% 45%;
   animation: swipe-in 0.9s 0.8s var(--ease) both;
 }
-.root[data-cv-look="night"] .role mark {
-  background-image: linear-gradient(color-mix(in oklab, var(--cv-spark) 70%, transparent), color-mix(in oklab, var(--cv-spark) 70%, transparent));
-}
-.root[data-cv-look="poster"] .role mark {
+
+.root .role mark {
   background-image: linear-gradient(var(--surface), var(--surface));
 }
-.root[data-cv-look="flood"] .role mark {
-  background-image: linear-gradient(var(--cv-shout), var(--cv-shout));
-  background-size: 100% 100%;
-  color: var(--cv-deep);
-}
+
 .summary {
   max-width: 600px;
   margin: 14px 0 0;
@@ -353,10 +302,7 @@
 .stage:hover {
   rotate: 0deg;
 }
-.root[data-cv-look="night"] .stage {
-  background: color-mix(in oklab, var(--surface) 70%, transparent);
-  backdrop-filter: blur(10px);
-}
+
 .sticker {
   position: absolute;
   right: -26px;
@@ -463,33 +409,9 @@
   --depth: 16px;
   animation: bob 10s ease-in-out infinite;
 }
-.root[data-cv-look="night"] .shape {
-  opacity: 0.55;
-  filter: drop-shadow(0 0 14px color-mix(in oklab, var(--cv-shout) 70%, transparent));
-}
-.root[data-cv-look="riso"] .shape {
-  mix-blend-mode: multiply;
-}
-.root[data-cv-look="flood"] .sPill,
-.root[data-cv-look="poster"] .sPill {
+
+.root .sPill {
   background: var(--surface);
-}
-/* Flood: the hero is the spark ink, so what was spark there turns to the shout ink. */
-.root[data-cv-look="flood"] .sStar {
-  fill: var(--cv-shout);
-}
-.root[data-cv-look="flood"] .sWave {
-  stroke: var(--cv-shout);
-}
-.root[data-cv-look="flood"] .sRing {
-  border-color: color-mix(in oklab, var(--cv-shout) 80%, transparent);
-}
-.root[data-cv-look="flood"] .nameLast > span::after {
-  background: var(--cv-shout);
-}
-.root[data-cv-look="flood"] .hero .btnLoud {
-  background: var(--cv-shout);
-  color: var(--cv-deep);
 }
 
 /* the numbers under the hero: three inked tiles */
@@ -545,12 +467,6 @@
   background: var(--cv-shout);
   color: var(--cv-deep);
 }
-.root[data-cv-look="night"] [data-ink="deep"] {
-  background: var(--surface);
-}
-.root[data-cv-look="flood"] [data-ink="shout"] {
-  background: var(--cv-tint);
-}
 
 /* ------------------------------------------------------------ the crossing ribbons */
 
@@ -583,10 +499,7 @@
   rotate: 2.5deg;
   translate: 0 -22%;
 }
-.root[data-cv-look="night"] .bandA {
-  background: var(--cv-shout);
-  color: var(--cv-deep);
-}
+
 .track {
   display: flex;
   width: max-content;
@@ -660,9 +573,7 @@
   letter-spacing: -0.02em;
   color: var(--me);
 }
-.root[data-cv-look="riso"] .head h2 {
-  text-shadow: 3px 3px 0 color-mix(in oklab, var(--cv-spark) 45%, transparent);
-}
+
 .lead {
   max-width: 720px;
   margin: 14px 0 0;
@@ -750,9 +661,7 @@
   color: var(--cv-spark);
   font-size: 17px;
 }
-.root[data-cv-look="night"] .points li::before {
-  color: var(--cv-shout);
-}
+
 .partLinks {
   display: flex;
   flex-wrap: wrap;
@@ -820,9 +729,7 @@
   animation: ping 2.4s ease-out infinite;
   animation-delay: calc(var(--i) * 0.4s);
 }
-.root[data-cv-look="night"] .timeline > li::before {
-  border-color: var(--canvas);
-}
+
 .tlHead {
   display: flex;
   flex-wrap: wrap;
@@ -882,9 +789,7 @@
   background: var(--cv-deep);
   color: var(--cv-soft);
 }
-.root[data-cv-look="night"] .project:nth-child(2n) {
-  background: color-mix(in oklab, var(--cv-shout) 20%, var(--surface));
-}
+
 .projectNo {
   position: absolute;
   right: 16px;
@@ -1160,10 +1065,7 @@
   background: var(--cv-deep);
   color: var(--cv-soft);
 }
-.root[data-cv-look="night"] .outro {
-  background: var(--sunken);
-  border-top: 1px solid var(--line);
-}
+
 .outroBand {
   padding: 14px 0;
   background: var(--cv-shout);
@@ -1241,8 +1143,27 @@
   color: var(--cv-soft);
 }
 
-/* ------------------------------------------------------------ the theme button */
+/* ------------------------------------------------------------ the theme button (every design) */
 
+.root {
+  --switch-font: var(--shout-type);
+  --switch-radius: 999px;
+}
+.root[data-cv-design="console"] {
+  --switch-font: var(--font-code), ui-monospace, monospace;
+  --switch-radius: 8px;
+}
+.root[data-cv-design="agency"] {
+  --switch-font: var(--font-tight), sans-serif;
+}
+.root[data-cv-design="paper"] {
+  --switch-font: var(--font-news), Georgia, serif;
+  --switch-radius: 0;
+}
+.root[data-cv-design="store"],
+.root[data-cv-design="feed"] {
+  --switch-font: var(--font-figtree), sans-serif;
+}
 .switch {
   position: fixed;
   right: 18px;
@@ -1251,6 +1172,10 @@
   display: grid;
   gap: 10px;
   justify-items: end;
+  font-family: var(--switch-font);
+}
+.root[data-cv-design="console"] .switch {
+  bottom: 42px;
 }
 /* An admin's "Edit the showcase" button sits above the theme button. */
 .adminSpot > a {
@@ -1259,47 +1184,76 @@
 .switchBar {
   display: flex;
   align-items: stretch;
-  border: 2.5px solid var(--cv-deep);
-  border-radius: 999px;
-  background: var(--cv-soft);
-  color: var(--cv-deep);
-  box-shadow: 4px 4px 0 var(--cv-deep);
   overflow: hidden;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--switch-radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 14px 34px -14px color-mix(in oklab, var(--cv-deep) 70%, transparent);
   animation: drop-in 0.8s 1.2s var(--ease) both;
+}
+.root[data-cv-design="poster"] .switchBar {
+  border-width: 2.5px;
+  box-shadow: 4px 4px 0 var(--cv-deep);
+}
+.root[data-cv-design="agency"] .switchBar,
+.root[data-cv-design="console"] .switchBar {
+  border-color: var(--line);
+  backdrop-filter: blur(12px);
+  background: color-mix(in oklab, var(--surface) 80%, transparent);
 }
 .switchMain {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 14px 7px 8px;
+  padding: 7px 14px 7px 10px;
   text-align: left;
   cursor: pointer;
 }
 .switchMain small {
   display: block;
-  font-family: var(--mono-type);
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  opacity: 0.7;
+  opacity: 0.65;
 }
 .switchMain b {
   display: block;
-  font-family: var(--shout-type);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.root[data-cv-design="poster"] .switchMain b {
   font-size: 20px;
   font-weight: 900;
-  line-height: 1.05;
   text-transform: uppercase;
+}
+.glyph {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: var(--switch-radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .switchNext {
   display: grid;
   place-items: center;
   width: 46px;
-  border-left: 2.5px solid var(--cv-deep);
-  background: var(--cv-shout);
+  border-left: 1.5px solid var(--line);
   cursor: pointer;
   transition: background-color 0.2s;
+}
+.switchNext:hover {
+  background: var(--sunken);
 }
 .switchNext svg {
   width: 20px;
@@ -1316,14 +1270,14 @@
 }
 .switchMenu {
   display: grid;
-  gap: 6px;
-  width: min(280px, calc(100vw - 36px));
+  gap: 4px;
+  width: min(300px, calc(100vw - 36px));
   padding: 8px;
-  border: 2.5px solid var(--cv-deep);
-  border-radius: 20px;
-  background: var(--cv-soft);
-  color: var(--cv-deep);
-  box-shadow: 6px 6px 0 var(--cv-deep);
+  border: 1.5px solid var(--ink);
+  border-radius: min(var(--switch-radius), 20px);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 50px -20px color-mix(in oklab, var(--cv-deep) 70%, transparent);
   animation: menu-in 0.3s var(--ease) both;
   transform-origin: bottom right;
 }
@@ -1332,80 +1286,48 @@
   align-items: center;
   gap: 12px;
   padding: 8px 10px;
-  border-radius: 14px;
+  border-radius: min(var(--switch-radius), 14px);
   text-align: left;
   cursor: pointer;
   transition: background-color 0.2s;
 }
 .switchItem:hover {
-  background: color-mix(in oklab, var(--cv-shout) 35%, var(--cv-soft));
+  background: var(--sunken);
 }
 .switchItem[aria-pressed="true"] {
-  background: var(--cv-shout);
+  background: color-mix(in oklab, var(--accent) 16%, var(--surface));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 .switchItem b {
-  display: block;
-  font-family: var(--shout-type);
-  font-size: 20px;
-  font-weight: 900;
-  line-height: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.switchItem em {
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--cv-shout);
+  color: var(--cv-deep);
+  font-family: var(--font-figtree), sans-serif;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 .switchItem small {
+  font-family: var(--font-figtree), sans-serif;
   font-size: 12.5px;
-  opacity: 0.8;
-}
-/* Three stripes that show what each look does with the person's inks. */
-.swatch {
-  display: flex;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  overflow: hidden;
-  border: 2px solid var(--cv-deep);
-  border-radius: 50%;
-  rotate: -30deg;
-}
-.swatch i {
-  flex: 1;
-}
-.swatch[data-look="poster"] i:nth-child(1) {
-  background: var(--cv-soft);
-}
-.swatch[data-look="poster"] i:nth-child(2) {
-  background: var(--cv-shout);
-}
-.swatch[data-look="poster"] i:nth-child(3) {
-  background: var(--cv-deep);
-}
-.swatch[data-look="night"] i:nth-child(1) {
-  background: var(--cv-deep);
-}
-.swatch[data-look="night"] i:nth-child(2) {
-  background: var(--cv-shout);
-}
-.swatch[data-look="night"] i:nth-child(3) {
-  background: var(--cv-spark);
-}
-.swatch[data-look="riso"] i:nth-child(1) {
-  background: var(--cv-tint);
-}
-.swatch[data-look="riso"] i:nth-child(2) {
-  background: var(--cv-spark);
-}
-.swatch[data-look="riso"] i:nth-child(3) {
-  background: var(--cv-strong);
-}
-.swatch[data-look="flood"] i {
-  background: var(--cv-shout);
-}
-.swatch[data-look="flood"] i:nth-child(3) {
-  background: var(--cv-deep);
+  opacity: 0.75;
 }
 
 /* ------------------------------------------------------------ the moving pictures (Scenes.js) */
 
 .scene {
+  container: scene / inline-size;
   width: 100%;
 }
 .sceneStage {
@@ -1475,9 +1397,7 @@
   stroke-dasharray: 6 26;
   animation: flow 1.4s linear infinite;
 }
-.root[data-cv-look="night"] .flow {
-  stroke: var(--cv-shout);
-}
+
 .coreHub {
   position: absolute;
   left: 50%;
@@ -1531,8 +1451,8 @@
   font-size: 12px;
 }
 .token {
-  right: -2%;
-  top: 4%;
+  right: -7%;
+  top: -5%;
   display: grid;
   gap: 2px;
   font-size: 12px;
@@ -1550,8 +1470,8 @@
   font-weight: 800;
 }
 .term {
-  left: -4%;
-  bottom: 4%;
+  left: -7%;
+  bottom: -7%;
   display: grid;
   gap: 4px;
   min-width: 220px;
@@ -1866,16 +1786,8 @@
 
 /* ------------------------------------------------------------ narrow phones */
 
-@media (max-width: 560px) {
-  .sticker {
-    right: -8px;
-    top: -30px;
-    width: 92px;
-    height: 92px;
-  }
-  .stage {
-    rotate: 0deg;
-  }
+/* The scenes tighten up when their frame is small, whichever design holds them. */
+@container scene (max-width: 390px) {
   .tall {
     aspect-ratio: 0.78;
   }
@@ -1908,6 +1820,17 @@
     width: 50px;
     height: 50px;
     border-radius: 16px;
+  }
+}
+@media (max-width: 560px) {
+  .sticker {
+    right: -8px;
+    top: -30px;
+    width: 92px;
+    height: 92px;
+  }
+  .stage {
+    rotate: 0deg;
   }
   .tile {
     min-height: 140px;
@@ -2158,17 +2081,9 @@
   }
 }
 
-/* ------------------------------------------------------------ the printed résumé */
-
-.sheet {
-  display: none;
-}
+/* ------------------------------------------------------------ on paper: only the résumé (Sheet.js) */
 
 @media print {
-  @page {
-    size: A4;
-    margin: 10mm 13mm;
-  }
   .root {
     min-height: 0;
     overflow: visible;
@@ -2176,95 +2091,8 @@
   }
   .root::before,
   .root::after,
-  .progress,
   .switch,
   .screen {
     display: none !important;
-  }
-  /* Paper gets the person's readable inks whatever the screen's look. */
-  .sheet {
-    --me: var(--cv-strong);
-    --ink: var(--cv-deep);
-    --ink-2: color-mix(in oklab, var(--cv-deep) 78%, var(--cv-soft));
-    --ink-3: color-mix(in oklab, var(--cv-deep) 58%, var(--cv-soft));
-    display: block;
-    color: var(--ink);
-    font-family: var(--font-figtree), Arial, sans-serif;
-    font-size: 9.1pt;
-    line-height: 1.34;
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-  }
-  .sheet ul {
-    margin: 1px 0 3px;
-    padding-left: 14px;
-    list-style: disc;
-  }
-  .sheet li {
-    margin: 1px 0;
-  }
-  .sheetHead {
-    text-align: center;
-  }
-  .sheetHead h1 {
-    margin: 0;
-    font-family: var(--shout-type);
-    font-size: 30pt;
-    font-weight: 900;
-    line-height: 1;
-    text-transform: uppercase;
-    color: var(--me);
-  }
-  .sheetRole {
-    margin: 2px 0 0;
-    font-weight: 700;
-  }
-  .sheetContact {
-    margin: 2px 0 0;
-    color: var(--ink-2);
-    font-size: 9pt;
-  }
-  .sheetSummary {
-    margin: 8px 0 0;
-  }
-  .sheetPart {
-    margin-top: 6px;
-    break-inside: avoid;
-  }
-  .sheetPart h2 {
-    margin: 0 0 4px;
-    padding-bottom: 2px;
-    border-bottom: 1.5px solid var(--me);
-    font-family: var(--shout-type);
-    font-size: 13pt;
-    font-weight: 900;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--me);
-  }
-  .sheetRow {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 3px 0 0;
-  }
-  .sheetRow i {
-    flex: none;
-    padding-right: 1px;
-    color: var(--ink-2);
-  }
-  .sheetNote {
-    margin: 2px 0 0;
-    font-style: italic;
-    color: var(--ink-2);
-  }
-  .sheetSkill {
-    margin: 1px 0;
-  }
-  .sheetFoot {
-    margin: 8px 0 0;
-    text-align: center;
-    font-size: 8pt;
-    color: var(--ink-3);
   }
 }

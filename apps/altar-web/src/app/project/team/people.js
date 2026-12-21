@@ -1,6 +1,8 @@
 // The team's portfolio pages (/project/team/<id>), written from their CVs (docs/CV, git-ignored; owner, 2026-12-21).
 // Only what the CVs say, plus each person's modules from the team's evaluation guide (docs/defense). Phone numbers
-// stay off: this page and this repository are public. `palette` picks the person's inks in globals.css (data-cv).
+// stay off: this page and this repository are public. `palette` picks the person's inks in globals.css (data-cv);
+// `design` is the page design they open in (team/designs, owner: a different one for each of us); `tagline` is the
+// headline some designs use, its last word set apart; `sheet` is the layout of their printed résumé.
 
 export const PEOPLE = [
   {
@@ -10,6 +12,9 @@ export const PEOPLE = [
     cvSlug: "cv-wamiq",
     scene: "core",
     palette: "wamiq",
+    design: "console",
+    sheet: "classic",
+    tagline: ["Building the core", "that holds it", "together"],
     ribbon: ["Full-stack", "Smart contracts", "Microservices", "ML pipelines", "Flutter", "IEEE chair"],
     role: "Full-stack developer",
     summary:
@@ -113,6 +118,9 @@ export const PEOPLE = [
     cvSlug: "cv-soban",
     scene: "market",
     palette: "soban",
+    design: "store",
+    sheet: "sidebar",
+    tagline: ["Building markets", "people can", "trust"],
     ribbon: ["Full-stack web", "Next.js", ".NET Core", "Web3 marketplace", "Redis", "REST APIs"],
     role: "Full-stack web developer",
     summary:
@@ -186,6 +194,9 @@ export const PEOPLE = [
     cvSlug: "cv-tayyab",
     scene: "social",
     palette: "tayyab",
+    design: "agency",
+    sheet: "banner",
+    tagline: ["Building social", "spaces that stay", "safe"],
     ribbon: ["Software engineering", "AI", "Cybersecurity", "ALTERA", "Moderation", "Flutter"],
     role: "Software engineering and AI",
     summary:

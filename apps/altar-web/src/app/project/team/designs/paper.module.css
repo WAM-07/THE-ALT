@@ -1,0 +1,438 @@
+/* Broadsheet (Paper.js): the CV as a newspaper, black ink and one spot colour (--accent). Colours are the design's
+   tokens (globals.css, data-cv-design="paper"). */
+
+.sheet {
+  width: min(1280px, 100% - 2 * clamp(14px, 3.4vw, 44px));
+  margin: 0 auto;
+  padding-bottom: 110px;
+  font-family: var(--font-news), Georgia, serif;
+  font-size: 17px;
+  line-height: 1.48;
+  color: var(--ink);
+}
+.sheet h1,
+.sheet h2,
+.sheet h3,
+.sheet p,
+.sheet figure,
+.sheet dl,
+.sheet dd {
+  margin: 0;
+}
+.sheet h2,
+.sheet h3 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.sheet main a {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.sheet main a:hover {
+  color: var(--accent);
+}
+
+/* masthead */
+.mast {
+  container-type: inline-size;
+  padding-top: 12px;
+  text-align: center;
+}
+.folio {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 18px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.title {
+  padding: 0.12em 0 0.16em;
+  font-family: var(--font-black), Georgia, serif;
+  font-size: calc(100cqi / (var(--len) * 0.52));
+  line-height: 1;
+  white-space: nowrap;
+  animation: press 0.9s var(--ease) both;
+}
+.sections {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  justify-content: safe center;
+  gap: 4px 30px;
+  border-top: 4px double var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+  font-weight: 600;
+}
+.sections a {
+  flex: none;
+  padding: 10px 0;
+}
+.sections a:hover {
+  color: var(--accent);
+}
+
+@media (max-width: 520px) {
+  .folio span:last-child {
+    display: none;
+  }
+}
+
+/* the front page */
+.front {
+  display: grid;
+  gap: 28px 34px;
+  padding: 26px 0 28px;
+}
+@media (min-width: 960px) {
+  .front {
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+  }
+  .rightCol {
+    padding-left: 34px;
+    border-left: 1px solid var(--line);
+  }
+}
+.person {
+  display: block;
+  margin-bottom: 10px;
+  font-size: clamp(19px, 2vw, 25px);
+  font-style: italic;
+  font-weight: 500;
+  color: var(--accent);
+}
+.ink {
+  display: block;
+  font-size: clamp(42px, 7vw, 98px);
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  animation: soak 1.3s 0.35s var(--ease) both;
+}
+.ink em {
+  color: var(--accent);
+}
+.deck {
+  margin: 18px 0 !important;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  font-size: clamp(19px, 2vw, 25px);
+  line-height: 1.3;
+}
+.columns {
+  columns: 250px 3;
+  column-gap: 30px;
+  column-rule: 1px solid color-mix(in oklab, var(--line) 35%, transparent);
+  hyphens: auto;
+}
+.columns p + p {
+  text-indent: 1.2em;
+}
+.drop::first-letter {
+  float: left;
+  padding: 0.06em 0.09em 0 0;
+  font-family: var(--font-black), serif;
+  font-size: 5.1em;
+  line-height: 0.74;
+  color: var(--accent);
+}
+/* the plate: the moving picture under a dot screen */
+.plate > div {
+  position: relative;
+  padding: 26px 26px 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.plate > div::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(var(--ink) 0.7px, transparent 0.9px);
+  background-size: 4px 4px;
+  opacity: 0.2;
+  mix-blend-mode: multiply;
+}
+.sheet figcaption {
+  display: block;
+  margin-top: 7px;
+  font-size: 15px;
+  font-style: italic;
+  color: var(--ink-2);
+}
+.figures {
+  margin-top: 20px !important;
+  border-top: 4px solid var(--line);
+}
+.figures div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.figures dd {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--accent);
+}
+
+.modules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 4px double var(--line);
+}
+@media (min-width: 860px) {
+  .modules {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.modules article {
+  padding: 16px 16px 18px;
+}
+.modules article + article {
+  border-left: 1px solid var(--line);
+}
+.modules b {
+  display: block;
+  font-size: clamp(40px, 5vw, 58px);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+}
+.modules article:nth-child(odd) b {
+  color: var(--accent);
+}
+.modules h3 {
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+@media (max-width: 859px) {
+  .modules article:nth-child(3) {
+    border-left: 0;
+  }
+  .modules article:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* inside pages */
+.section {
+  padding-top: 44px;
+  scroll-margin-top: 0;
+}
+.section > h2,
+.letters h2 {
+  margin-bottom: 18px;
+  padding-top: 6px;
+  border-top: 5px solid var(--line);
+  font-size: clamp(30px, 3.8vw, 46px);
+  font-weight: 800;
+  line-height: 1.05;
+}
+.jobs {
+  display: grid;
+  gap: 26px 30px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+}
+.jobs h3 {
+  font-size: 25px;
+  line-height: 1.08;
+}
+.dateline {
+  margin: 5px 0 6px !important;
+  font-style: italic;
+  color: var(--accent);
+}
+.arts {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+}
+.arts article {
+  padding: 22px 24px 24px;
+  border: 1px solid var(--line);
+  outline: 1px solid var(--line);
+  outline-offset: 3px;
+  text-align: center;
+}
+.arts h3 {
+  margin-bottom: 8px;
+  font-size: clamp(34px, 4.4vw, 58px);
+  font-weight: 800;
+  line-height: 0.96;
+}
+.arts article:nth-child(2n) {
+  background: var(--ink);
+  color: var(--canvas);
+}
+.arts article:nth-child(2n) .dateline {
+  color: inherit;
+}
+.arts a {
+  overflow-wrap: anywhere;
+}
+
+/* small ads, each set differently, the way they used to be */
+.adsGrid {
+  display: grid;
+  gap: 28px;
+}
+@media (min-width: 900px) {
+  .adsGrid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  }
+}
+.ads {
+  columns: 230px;
+  column-gap: 14px;
+}
+.ads article {
+  break-inside: avoid;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+}
+.ads h3 {
+  margin-bottom: 4px;
+  font-size: 25px;
+  line-height: 1.05;
+}
+.ads [data-kind="1"] {
+  background: var(--ink);
+  color: var(--canvas);
+}
+.ads [data-kind="1"] h3 {
+  font-style: italic;
+}
+.ads [data-kind="2"] {
+  border: 4px double var(--line);
+  text-align: center;
+}
+.ads [data-kind="2"] h3 {
+  font-family: var(--font-black), serif;
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ads [data-kind="3"] {
+  border: 2px dashed var(--accent);
+}
+.ads [data-kind="3"] h3 {
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--accent);
+}
+.cross svg {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+}
+.cross rect {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 0.05;
+}
+.cross text {
+  fill: var(--accent);
+  font-size: 0.68px;
+  font-style: italic;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.25s;
+  transition-delay: calc(0.5s + var(--i) * 0.13s);
+}
+.cross[data-in] text {
+  opacity: 1;
+}
+
+.letters {
+  display: grid;
+  gap: 34px;
+  padding-top: 48px;
+}
+@media (min-width: 860px) {
+  .letters {
+    grid-template-columns: 1.5fr 1fr;
+  }
+}
+.letters img {
+  float: right;
+  width: 110px;
+  margin-left: 16px;
+}
+.mail {
+  font-size: clamp(22px, 3.4vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px !important;
+}
+.sheet .buttons > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+.sheet .buttons > :first-child {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.sheet .buttons > :hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--canvas);
+}
+.icon {
+  width: 18px;
+  height: 18px;
+}
+.sheet main a.other {
+  display: block;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+.other b {
+  display: block;
+  font-family: var(--font-black), serif;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+@keyframes press {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+@keyframes soak {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+}

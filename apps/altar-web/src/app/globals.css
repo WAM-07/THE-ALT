@@ -203,10 +203,9 @@
   --logo-dot: #2f55d4;
 }
 
-/* The team's portfolio pages (/project/team; owner, 2026-12-21: "bold and shouting", a palette of their own for
- * each: Wamiq greens, Soban blush, Tayyab orange). data-cv picks the person's inks; data-cv-look lays them on the
- * page: Poster (loud ink on bright paper), Afterglow (lit in the dark), Riso (two-ink print), Flood (wall-to-wall).
- * The look's tokens replace the showcase's, so every shared piece (top bar, buttons) follows. */
+/* The team's portfolio pages (/project/team; owner, 2026-12-21: each member their own colours, Wamiq greens, Soban
+ * blush, Tayyab orange, and designs that differ in layout and idea, not only colour). data-cv picks the person's
+ * inks; data-cv-design picks the design (team/designs/*), whose surfaces are set here from those inks. */
 [data-cv="wamiq"] {
   --cv-shout: #c5f23a; /* absinthe */
   --cv-strong: #0e8048; /* jade, readable on paper */
@@ -234,16 +233,23 @@
   --cv-spark: #2f3bff; /* electric blue */
   --cv-on-spark: #ffffff;
 }
-[data-theme="showcase"][data-cv-look="poster"] {
+[data-cv] {
+  --cv-black: #070605;
+  --cv-white: #ffffff;
+  --cv-news: #efe9dc; /* newsprint */
+  --cv-news-ink: #1b1813;
+}
+/* Poster: loud ink on bright paper, thick outlines and hard shadows. */
+[data-theme="showcase"][data-cv-design="poster"] {
   --canvas: var(--cv-soft);
-  --surface: #ffffff;
+  --surface: var(--cv-white);
   --sunken: color-mix(in oklab, var(--cv-soft) 70%, var(--cv-tint));
   --ink: var(--cv-deep);
   --ink-2: color-mix(in oklab, var(--cv-deep) 80%, var(--cv-soft));
   --ink-3: color-mix(in oklab, var(--cv-deep) 62%, var(--cv-soft));
   --line: var(--cv-deep);
   --accent: var(--cv-strong);
-  --accent-ink: #ffffff;
+  --accent-ink: var(--cv-white);
   --pop: var(--cv-deep);
   --pop-ink: var(--cv-soft);
   --shadow: 5px 5px 0 var(--cv-deep);
@@ -253,64 +259,97 @@
   --cv-edge: 2.5px solid var(--cv-deep);
   --cv-drop: 6px 6px 0 var(--cv-deep);
 }
-[data-theme="showcase"][data-cv-look="night"] {
+/* Console: a code editor and terminal at night. */
+[data-theme="showcase"][data-cv-design="console"] {
   color-scheme: dark;
-  --canvas: color-mix(in oklab, var(--cv-deep) 50%, #050505);
-  --surface: color-mix(in oklab, var(--cv-deep) 88%, #ffffff);
-  --sunken: color-mix(in oklab, var(--cv-deep) 70%, #000000);
-  --ink: var(--cv-soft);
-  --ink-2: color-mix(in oklab, var(--cv-soft) 76%, var(--cv-deep));
-  --ink-3: color-mix(in oklab, var(--cv-soft) 56%, var(--cv-deep));
-  --line: color-mix(in oklab, var(--cv-soft) 18%, transparent);
+  --canvas: color-mix(in oklab, var(--cv-deep) 45%, var(--cv-black));
+  --surface: color-mix(in oklab, var(--cv-deep) 70%, var(--cv-black));
+  --sunken: color-mix(in oklab, var(--cv-deep) 25%, var(--cv-black));
+  --ink: color-mix(in oklab, var(--cv-soft) 92%, var(--cv-shout));
+  --ink-2: color-mix(in oklab, var(--cv-soft) 70%, var(--cv-deep));
+  --ink-3: color-mix(in oklab, var(--cv-soft) 45%, var(--cv-deep));
+  --line: color-mix(in oklab, var(--cv-soft) 12%, transparent);
   --accent: var(--cv-shout);
   --accent-ink: var(--cv-deep);
   --pop: var(--cv-shout);
   --pop-ink: var(--cv-deep);
-  --shadow: 0 18px 50px -18px color-mix(in oklab, var(--cv-shout) 55%, transparent);
-  --cv-hero: transparent;
-  --cv-hero-ink: var(--cv-soft);
-  --cv-hero-accent: var(--cv-shout);
-  --cv-edge: 1px solid color-mix(in oklab, var(--cv-soft) 18%, transparent);
-  --cv-drop: 0 24px 60px -24px color-mix(in oklab, var(--cv-shout) 60%, transparent);
+  --shadow: 0 20px 50px -20px var(--cv-black);
+  --cv-edge: 1px solid color-mix(in oklab, var(--cv-soft) 16%, transparent);
+  --cv-drop: 0 20px 50px -20px var(--cv-black);
+  --cv-key: color-mix(in oklab, var(--cv-spark) 55%, var(--cv-white));
+  --cv-str: var(--cv-shout);
+  --cv-prop: var(--cv-tint);
   --logo-mark: var(--cv-soft);
 }
-[data-theme="showcase"][data-cv-look="riso"] {
-  --canvas: #f3eee2;
-  --surface: #fbf8f1;
-  --sunken: #e9e2d1;
+/* Store: the person as a product page in a bright shop. */
+[data-theme="showcase"][data-cv-design="store"] {
+  --canvas: var(--cv-white);
+  --surface: color-mix(in oklab, var(--cv-soft) 60%, var(--cv-white));
+  --sunken: var(--cv-soft);
   --ink: var(--cv-deep);
-  --ink-2: color-mix(in oklab, var(--cv-deep) 78%, #f3eee2);
-  --ink-3: color-mix(in oklab, var(--cv-deep) 60%, #f3eee2);
-  --line: color-mix(in oklab, var(--cv-deep) 30%, #f3eee2);
+  --ink-2: color-mix(in oklab, var(--cv-deep) 76%, var(--cv-white));
+  --ink-3: color-mix(in oklab, var(--cv-deep) 55%, var(--cv-white));
+  --line: color-mix(in oklab, var(--cv-deep) 14%, var(--cv-white));
   --accent: var(--cv-strong);
-  --accent-ink: #ffffff;
-  --pop: var(--cv-spark);
-  --pop-ink: var(--cv-on-spark);
-  --shadow: 5px 4px 0 color-mix(in oklab, var(--cv-spark) 70%, transparent);
-  --cv-hero: #f3eee2;
-  --cv-hero-ink: var(--cv-deep);
-  --cv-hero-accent: var(--cv-strong);
-  --cv-edge: 1.5px solid var(--cv-deep);
-  --cv-drop: 6px 5px 0 color-mix(in oklab, var(--cv-spark) 75%, transparent);
-}
-[data-theme="showcase"][data-cv-look="flood"] {
-  --canvas: var(--cv-shout);
-  --surface: var(--cv-soft);
-  --sunken: color-mix(in oklab, var(--cv-shout) 70%, var(--cv-soft));
-  --ink: var(--cv-deep);
-  --ink-2: color-mix(in oklab, var(--cv-deep) 84%, var(--cv-shout));
-  --ink-3: color-mix(in oklab, var(--cv-deep) 70%, var(--cv-shout));
-  --line: var(--cv-deep);
-  --accent: var(--cv-deep);
-  --accent-ink: var(--cv-shout);
+  --accent-ink: var(--cv-white);
   --pop: var(--cv-deep);
-  --pop-ink: var(--cv-shout);
-  --shadow: 7px 7px 0 var(--cv-deep);
-  --cv-hero: var(--cv-spark);
-  --cv-hero-ink: var(--cv-on-spark);
-  --cv-hero-accent: var(--cv-on-spark);
-  --cv-edge: 3px solid var(--cv-deep);
-  --cv-drop: 8px 8px 0 var(--cv-deep);
+  --pop-ink: var(--cv-white);
+  --shadow: 0 1px 2px color-mix(in oklab, var(--cv-deep) 10%, transparent), 0 18px 40px -18px color-mix(in oklab, var(--cv-deep) 35%, transparent);
+  --cv-edge: 1px solid color-mix(in oklab, var(--cv-deep) 14%, var(--cv-white));
+  --cv-drop: 0 18px 40px -18px color-mix(in oklab, var(--cv-deep) 35%, transparent);
+}
+/* Agency: a dark studio site with one warm light. */
+[data-theme="showcase"][data-cv-design="agency"] {
+  color-scheme: dark;
+  --canvas: color-mix(in oklab, var(--cv-deep) 35%, var(--cv-black));
+  --surface: color-mix(in oklab, var(--cv-soft) 7%, var(--canvas));
+  --sunken: color-mix(in oklab, var(--cv-deep) 20%, var(--cv-black));
+  --ink: var(--cv-soft);
+  --ink-2: color-mix(in oklab, var(--cv-soft) 72%, var(--cv-black));
+  --ink-3: color-mix(in oklab, var(--cv-soft) 48%, var(--cv-black));
+  --line: color-mix(in oklab, var(--cv-soft) 13%, transparent);
+  --accent: var(--cv-shout);
+  --accent-ink: var(--cv-deep);
+  --pop: var(--cv-soft);
+  --pop-ink: var(--cv-deep);
+  --shadow: 0 30px 70px -30px var(--cv-black);
+  --cv-edge: 1px solid color-mix(in oklab, var(--cv-soft) 14%, transparent);
+  --cv-drop: 0 30px 70px -30px var(--cv-black);
+  --logo-mark: var(--cv-soft);
+}
+/* Feed: a social profile. */
+[data-theme="showcase"][data-cv-design="feed"] {
+  --canvas: color-mix(in oklab, var(--cv-soft) 45%, var(--cv-white));
+  --surface: var(--cv-white);
+  --sunken: var(--cv-soft);
+  --ink: color-mix(in oklab, var(--cv-deep) 85%, var(--cv-black));
+  --ink-2: color-mix(in oklab, var(--cv-deep) 70%, var(--cv-white));
+  --ink-3: color-mix(in oklab, var(--cv-deep) 50%, var(--cv-white));
+  --line: color-mix(in oklab, var(--cv-deep) 10%, var(--cv-white));
+  --accent: var(--cv-strong);
+  --accent-ink: var(--cv-white);
+  --pop: var(--cv-deep);
+  --pop-ink: var(--cv-white);
+  --shadow: 0 1px 3px color-mix(in oklab, var(--cv-deep) 10%, transparent);
+  --cv-edge: 1px solid color-mix(in oklab, var(--cv-deep) 10%, var(--cv-white));
+  --cv-drop: 0 12px 30px -16px color-mix(in oklab, var(--cv-deep) 30%, transparent);
+}
+/* Paper: a broadsheet newspaper with one spot colour. */
+[data-theme="showcase"][data-cv-design="paper"] {
+  --canvas: var(--cv-news);
+  --surface: color-mix(in oklab, var(--cv-news) 60%, var(--cv-white));
+  --sunken: color-mix(in oklab, var(--cv-news) 85%, var(--cv-news-ink));
+  --ink: var(--cv-news-ink);
+  --ink-2: color-mix(in oklab, var(--cv-news-ink) 80%, var(--cv-news));
+  --ink-3: color-mix(in oklab, var(--cv-news-ink) 58%, var(--cv-news));
+  --line: var(--cv-news-ink);
+  --accent: var(--cv-strong);
+  --accent-ink: var(--cv-white);
+  --pop: var(--cv-news-ink);
+  --pop-ink: var(--cv-news);
+  --shadow: none;
+  --cv-edge: 1px solid var(--cv-news-ink);
+  --cv-drop: none;
 }
 
 body {
@@ -643,6 +682,10 @@ input::-ms-clear {
   html,
   body {
     background: none;
+  }
+  /* the page's film grain is for screens */
+  [data-design="skills"] body::after {
+    display: none !important;
   }
 }
 

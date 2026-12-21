@@ -1,0 +1,186 @@
+/* The printed résumé (Sheet.js): hidden on screen; on paper one A4 page in the person's deep and strong inks. Three
+   layouts: classic, sidebar and banner (data-layout). */
+
+.sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm 13mm;
+  }
+  .sheet {
+    --me: var(--cv-strong);
+    --ink: var(--cv-deep);
+    --ink-2: color-mix(in oklab, var(--cv-deep) 78%, var(--cv-soft));
+    --ink-3: color-mix(in oklab, var(--cv-deep) 58%, var(--cv-soft));
+    display: block;
+    color: var(--ink);
+    font-family: var(--font-figtree), Arial, sans-serif;
+    font-size: 9.1pt;
+    line-height: 1.34;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .sheet ul {
+    margin: 1px 0 3px;
+    padding-left: 14px;
+    list-style: disc;
+  }
+  .sheet li {
+    margin: 1px 0;
+  }
+  .head h1 {
+    margin: 0;
+    font-family: var(--font-shout), Impact, sans-serif;
+    font-size: 30pt;
+    font-weight: 900;
+    line-height: 1;
+    text-transform: uppercase;
+    color: var(--me);
+  }
+  .role {
+    margin: 2px 0 0;
+    font-weight: 700;
+  }
+  .contact {
+    margin: 2px 0 0;
+    color: var(--ink-2);
+    font-size: 9pt;
+  }
+  .summary {
+    margin: 8px 0 0;
+  }
+  .part {
+    margin-top: 6px;
+    break-inside: avoid;
+  }
+  .part h2 {
+    margin: 0 0 4px;
+    padding-bottom: 2px;
+    border-bottom: 1.5px solid var(--me);
+    font-family: var(--font-shout), Impact, sans-serif;
+    font-size: 13pt;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--me);
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 3px 0 0;
+  }
+  .row i {
+    flex: none;
+    padding-right: 1px;
+    color: var(--ink-2);
+  }
+  .row[data-stack] {
+    display: block;
+  }
+  .row[data-stack] i {
+    display: block;
+  }
+  .note {
+    margin: 2px 0 0;
+    font-style: italic;
+    color: var(--ink-2);
+  }
+  .line {
+    margin: 1px 0;
+  }
+  .foot {
+    margin: 8px 0 0;
+    text-align: center;
+    font-size: 8pt;
+    color: var(--ink-3);
+  }
+
+  /* classic: centred heading, one column */
+  .sheet[data-layout="classic"] .head {
+    text-align: center;
+  }
+
+  /* These two have less to say, so they say it larger. */
+  .sheet:is([data-layout="sidebar"], [data-layout="banner"]) {
+    font-size: 10.6pt;
+    line-height: 1.42;
+  }
+
+  /* sidebar: a tinted column for contact, skills and education beside the story */
+  .sheet[data-layout="sidebar"] .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 5px;
+    border-bottom: 3px solid var(--me);
+  }
+  .sheet[data-layout="sidebar"] .head h1 {
+    font-size: 26pt;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: 31% 1fr;
+    gap: 16px;
+    margin-top: 10px;
+  }
+  .side {
+    padding: 6px 8px 8px;
+    background: var(--cv-soft);
+    border-radius: 3px;
+    font-size: 9.8pt;
+  }
+  .side .part:first-child {
+    margin-top: 0;
+  }
+  .side .part h2,
+  .sheet[data-layout="sidebar"] .main .part h2 {
+    font-size: 11.5pt;
+  }
+  .main .summary {
+    margin-top: 0;
+  }
+
+  /* banner: the name on a coloured band, section headings down the left */
+  .sheet[data-layout="banner"] .head {
+    margin: 0 0 6px;
+    padding: 9px 12px 8px;
+    background: var(--cv-deep);
+    color: var(--cv-soft);
+    border-left: 7px solid var(--cv-shout);
+  }
+  .sheet[data-layout="banner"] .head h1 {
+    color: var(--cv-soft);
+  }
+  .sheet[data-layout="banner"] .role {
+    color: var(--cv-shout);
+  }
+  .sheet[data-layout="banner"] .contact {
+    color: color-mix(in oklab, var(--cv-soft) 80%, var(--cv-deep));
+  }
+  .sheet[data-layout="banner"] .part {
+    display: grid;
+    grid-template-columns: 32mm 1fr;
+    gap: 10px;
+    margin-top: 11px;
+    padding-top: 9px;
+    border-top: 0.75pt dotted var(--ink-3);
+  }
+  .sheet[data-layout="banner"] .part h2 {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 13pt;
+    line-height: 1.1;
+  }
+  .sheet[data-layout="banner"] .summary {
+    margin: 0;
+  }
+  .sheet[data-layout="banner"] .row:first-child {
+    margin-top: 0;
+  }
+}
