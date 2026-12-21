@@ -13,6 +13,7 @@ import {
   useShowcase,
   VideoBlock,
 } from "./parts";
+import { PEOPLE } from "./team/people";
 import { TECH } from "./tech";
 import s from "./project.module.css";
 
@@ -72,8 +73,8 @@ export default function ProjectPage() {
           {items === null
             ? TEAM.map((n) => <div key={n} className={`${s.cv} ${s.skeleton}`} />)
             : team.length
-              ? team.map((item) => <CvCard key={item.id} item={item} />)
-              : TEAM.map((name) => <CvCard key={name} item={{ title: name, slug: null, links: [] }} />)}
+              ? team.map((item) => <CvCard key={item.id} item={item} portfolio={portfolioOf(item.slug)} />)
+              : PEOPLE.map((m) => <CvCard key={m.id} item={{ title: m.name, subtitle: m.role, slug: null, links: [] }} portfolio={`/project/team/${m.id}`} />)}
         </div>
         <p className={s.mentor} data-reveal>
           <img src="/project/comsats.png" alt="" width={36} height={36} />
@@ -89,6 +90,12 @@ export default function ProjectPage() {
     </div>
   );
 }
+
+/** The portfolio page of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
+const portfolioOf = (slug) => {
+  const m = PEOPLE.find((p) => p.cvSlug === slug);
+  return m ? `/project/team/${m.id}` : null;
+};
 
 function Head({ kicker, title }) {
   return (

@@ -122,10 +122,11 @@ const initials = (name) =>
     .join("")
     .toUpperCase();
 
-/** A team member's card: photo (or initials), name, role, their CV and links. `slug` null: a name only, until the
- * member's CV is added in the Command Centre. */
-export function CvCard({ item }) {
+/** A team member's card: photo (or initials), name, role, their portfolio, CV and links. `slug` null: no showcase
+ * item yet (the member's CV is added in the Command Centre). `portfolio`: their page at /project/team/<id>. */
+export function CvCard({ item, portfolio = null }) {
   const cv = item.file?.url || item.url;
+  const page = portfolio || (item.slug ? `/project/${item.slug}` : null);
   return (
     <article className={s.cv}>
       <div className={s.cvPhoto}>
@@ -136,12 +137,17 @@ export function CvCard({ item }) {
         )}
       </div>
       <div className={s.cvBody}>
-        <h3>{item.slug ? <Link href={`/project/${item.slug}`}>{item.title}</Link> : item.title}</h3>
+        <h3>{page ? <Link href={page}>{item.title}</Link> : item.title}</h3>
         {item.subtitle && <p className={s.cvRole}>{item.subtitle}</p>}
-        {(cv || item.links.length > 0) && (
+        {(portfolio || cv || item.links.length > 0) && (
           <div className={s.cvActions}>
+            {portfolio && (
+              <Link href={portfolio} className={s.btnPrimary}>
+                Portfolio
+              </Link>
+            )}
             {cv && (
-              <a href={cv} target="_blank" rel="noreferrer" className={s.btnPrimary}>
+              <a href={cv} target="_blank" rel="noreferrer" className={portfolio ? s.btnGhost : s.btnPrimary}>
                 {item.file?.label || "View CV"}
               </a>
             )}

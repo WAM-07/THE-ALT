@@ -1,0 +1,1309 @@
+/* The team's portfolio pages (/project/team/<id>). The showcase theme's tokens only (globals.css); each person's
+   colour is --me, one of those tokens. The printed résumé (.sheet) shows only on paper. */
+
+.root {
+  --me: var(--accent);
+}
+.kicker {
+  color: var(--me);
+}
+.btnIcon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* ------------------------------------------------------------ hero */
+
+.hero {
+  width: var(--wrap);
+  margin: 0 auto;
+  display: grid;
+  gap: clamp(28px, 5vw, 56px);
+  align-items: center;
+  padding: clamp(28px, 6vw, 64px) 0 clamp(8px, 2vw, 24px);
+}
+@media (min-width: 960px) {
+  .hero {
+    grid-template-columns: 1.1fr 0.9fr;
+    min-height: min(calc(100svh - 64px), 820px);
+  }
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  animation: rise 0.7s var(--ease) both;
+}
+.avatar {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.avatar img,
+.avatar b {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.avatar b {
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--me) 12%, var(--surface));
+  color: var(--me);
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 800;
+}
+.avatarRing {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--me), transparent 40%, var(--me) 70%, transparent);
+  animation: turn 6s linear infinite;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.name {
+  margin: 22px 0 0;
+  font-family: var(--display);
+  font-size: clamp(40px, 7.4vw, 84px);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+.nameLong {
+  font-size: clamp(38px, 6vw, 68px);
+}
+.name span {
+  display: inline-block;
+  margin-right: 0.22em;
+  animation: rise 0.8s var(--ease) both;
+  animation-delay: calc(0.08s + var(--i) * 0.09s);
+}
+.name span:last-child {
+  color: var(--me);
+}
+.role {
+  margin: 14px 0 0;
+  font-family: var(--display);
+  font-size: clamp(19px, 2.2vw, 24px);
+  font-weight: 700;
+  animation: rise 0.8s 0.3s var(--ease) both;
+}
+.summary {
+  max-width: 600px;
+  margin: 12px 0 0;
+  font-size: clamp(16px, 1.6vw, 18px);
+  line-height: 1.6;
+  color: var(--ink-2);
+  animation: rise 0.8s 0.38s var(--ease) both;
+}
+.ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+  animation: rise 0.8s 0.46s var(--ease) both;
+}
+.ctas > :first-child {
+  background: var(--me);
+}
+.ctas > :first-child:hover {
+  background: color-mix(in oklab, var(--me) 86%, var(--ink));
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 30px 0 0;
+  padding: 18px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.facts li {
+  display: flex;
+  flex-direction: column;
+  animation: rise 0.8s var(--ease) both;
+  animation-delay: calc(0.55s + var(--i) * 0.08s);
+}
+.facts b {
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--me);
+  font-variant-numeric: tabular-nums;
+}
+.facts span {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* ------------------------------------------------------------ the moving pictures */
+
+.scene {
+  width: 100%;
+  max-width: 500px;
+  justify-self: center;
+  animation: rise 1s 0.2s var(--ease) both;
+}
+.sceneStage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.sceneNote {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.floatCard {
+  position: absolute;
+  z-index: 3;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--surface) 94%, transparent);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(6px);
+  animation: bob 6s ease-in-out infinite;
+}
+.chip {
+  position: absolute;
+  z-index: 4;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--pop);
+  color: var(--pop-ink);
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: var(--shadow);
+  animation: bob 5s ease-in-out infinite;
+}
+
+/* Wamiq: ALT Core in the middle, requests flowing to and from every part */
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.orbitDash {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 9;
+  transform-origin: 200px 200px;
+  animation: turn 60s linear infinite;
+}
+.wire {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.flow {
+  stroke: var(--me);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 6 26;
+  animation: flow 1.6s linear infinite;
+}
+.coreHub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26%;
+  aspect-ratio: 1;
+  padding: 4.5%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.hubPulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--me);
+  animation: ripple 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.node {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  translate: -50% -50%;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  animation: pop 0.6s var(--ease) both;
+  animation-delay: calc(0.5s + var(--i) * 0.08s);
+}
+.node > i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--me) 12%, var(--surface));
+  color: var(--me);
+  font-style: normal;
+  font-size: 12px;
+}
+.token {
+  right: -2%;
+  top: 6%;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
+.token small {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--chain);
+}
+.token span {
+  color: var(--altar);
+  font-weight: 700;
+}
+.term {
+  left: -4%;
+  bottom: 4%;
+  display: grid;
+  gap: 4px;
+  min-width: 210px;
+  background: var(--pop);
+  color: var(--pop-ink);
+  border-color: transparent;
+}
+.termBar {
+  display: flex;
+  gap: 5px;
+  margin: 0 0 4px;
+}
+.termBar i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--pop-ink) 30%, transparent);
+}
+.type {
+  display: block;
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 12.5px;
+  animation: type 7s steps(var(--n)) infinite;
+}
+.ok {
+  color: color-mix(in oklab, var(--altar) 60%, var(--pop-ink));
+}
+
+/* Soban: ALTAR's store, a cursor renting an AI */
+.browser {
+  position: absolute;
+  inset: 8% 0 10% 4%;
+  z-index: 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  rotate: -2deg;
+}
+.browserBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sunken);
+}
+.browserBar > i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.browserBar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.shelf {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px;
+}
+.listing {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  animation: deal 0.7s var(--ease) both;
+  animation-delay: calc(0.4s + var(--i) * 0.14s);
+}
+.art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.6;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 30% 30%, color-mix(in oklab, var(--hue) 55%, var(--surface)), transparent 60%),
+    linear-gradient(135deg, var(--hue), color-mix(in oklab, var(--hue) 50%, var(--ink)));
+  color: var(--accent-ink);
+  font-family: var(--display);
+  font-size: 22px;
+}
+.listingName {
+  font-size: 13px;
+}
+.listing small {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.rent {
+  justify-self: start;
+  margin-top: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.rentHit {
+  animation: press 6s ease-in-out infinite;
+}
+.cursor {
+  position: absolute;
+  z-index: 5;
+  left: 30%;
+  top: 90%;
+  width: 26px;
+  height: 26px;
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  animation: cursor 6s ease-in-out infinite;
+}
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  translate: -50% 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--pop);
+  color: var(--pop-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  animation: toast 6s ease-in-out infinite;
+}
+.chip1 {
+  left: -2%;
+  top: 2%;
+}
+.chip2 {
+  right: 0;
+  top: 32%;
+  background: var(--me);
+}
+.chip3 {
+  left: 6%;
+  bottom: 0;
+}
+
+/* Tayyab: ALTERA's feed, a comment stopped by moderation */
+.rings {
+  position: absolute;
+  inset: 4%;
+}
+.rings i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid color-mix(in oklab, var(--me) 45%, transparent);
+  animation: ripple 3.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.feed {
+  position: absolute;
+  inset: 6% 9% 4%;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+}
+.post {
+  position: relative;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 1.4;
+  rotate: var(--r);
+  animation: deal 0.7s var(--ease) both;
+  animation-delay: calc(0.35s + var(--i) * 0.2s);
+}
+.post > p {
+  margin: 0;
+}
+.postHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px !important;
+}
+.postHead small {
+  color: var(--ink-3);
+}
+.face {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--me);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 800;
+}
+.faceAi {
+  background: var(--chain);
+}
+.aiTag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chain);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 800;
+}
+.comment {
+  overflow: hidden;
+}
+.redacted {
+  display: grid;
+  gap: 6px;
+}
+.redacted i {
+  height: 9px;
+  border-radius: 99px;
+  background: var(--sunken);
+}
+.redacted i:nth-child(2) {
+  width: 80%;
+}
+.redacted i:nth-child(3) {
+  width: 55%;
+}
+.stamp {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  padding: 6px 12px;
+  border: 2px solid var(--me);
+  border-radius: 10px;
+  color: var(--me);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  animation: stamp 5s var(--ease) infinite;
+}
+.scanLine {
+  position: absolute;
+  inset-inline: -4%;
+  top: 0;
+  height: 2px;
+  background: var(--me);
+  box-shadow: 0 0 18px 4px color-mix(in oklab, var(--me) 60%, transparent);
+  animation: sweep 5s ease-in-out infinite;
+}
+.shield {
+  position: absolute;
+  right: 0;
+  bottom: 6%;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: var(--pop);
+  box-shadow: var(--shadow);
+  animation: bob 5s ease-in-out infinite;
+}
+.shield svg {
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: var(--pop-ink);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chipAi {
+  left: 0;
+  top: 0;
+  background: var(--chain);
+  color: var(--accent-ink);
+}
+
+/* ------------------------------------------------------------ my part */
+
+.partGrid {
+  display: grid;
+  gap: 18px;
+}
+@media (min-width: 860px) {
+  .partGrid {
+    grid-template-columns: 0.85fr 1.15fr;
+    gap: 28px;
+  }
+}
+.modules {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.modules li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  font-weight: 600;
+  transition:
+    transform 0.25s var(--ease),
+    border-color 0.25s;
+}
+.modules li:hover {
+  transform: translateX(6px);
+  border-color: var(--me);
+}
+.code {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 50px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--me) 12%, var(--surface));
+  color: var(--me);
+  font-family: var(--display);
+  font-weight: 800;
+}
+.partText {
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+}
+.points {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.points li {
+  position: relative;
+  padding-left: 22px;
+}
+.points li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.6em;
+  width: 9px;
+  height: 9px;
+  rotate: 45deg;
+  border-radius: 2px;
+  background: var(--me);
+}
+.partLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* ------------------------------------------------------------ timeline */
+
+.timeline {
+  position: relative;
+  display: grid;
+  gap: 22px;
+  margin: 0;
+  padding: 0 0 0 28px;
+  list-style: none;
+}
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(var(--me), color-mix(in oklab, var(--me) 15%, transparent));
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 1.4s var(--ease);
+}
+.timeline[data-in]::before {
+  transform: scaleY(1);
+}
+.timeline > li {
+  position: relative;
+}
+.timeline > li::before {
+  content: "";
+  position: absolute;
+  left: -27px;
+  top: 6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 3px solid var(--me);
+  background: var(--canvas);
+}
+.tlHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+.tlHead h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 800;
+}
+.tlHead h3 span {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.tlHead time {
+  font-size: 13.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.timeline ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.also {
+  margin: 22px 0 0;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------ projects */
+
+.projects {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+.project {
+  position: relative;
+  overflow: hidden;
+  display: block;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--ink);
+  transition:
+    transform 0.3s var(--ease),
+    border-color 0.3s;
+}
+.project:hover {
+  transform: translateY(-4px);
+  border-color: var(--me);
+}
+.projectGlow {
+  position: absolute;
+  right: -50px;
+  top: -50px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: var(--me);
+  opacity: 0.12;
+  transition: transform 0.5s var(--ease);
+}
+.project:hover .projectGlow {
+  transform: scale(1.5);
+}
+.project h3 {
+  position: relative;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 21px;
+  font-weight: 800;
+}
+.project h3 i {
+  font-style: normal;
+  color: var(--me);
+}
+.project p {
+  position: relative;
+  margin: 8px 0 0;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.project .projectUrl {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--me);
+}
+.tags {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+.tags span,
+.skillGroup span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sunken);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------ skills */
+
+.ribbon {
+  overflow: hidden;
+  margin: 0 calc(50% - 50vw) 22px;
+  padding: 12px 0;
+  rotate: -1deg;
+  background: var(--me);
+  color: var(--accent-ink);
+}
+.ribbonTrack {
+  display: flex;
+  width: max-content;
+  gap: 22px;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+  animation: marquee 34s linear infinite;
+}
+.ribbonTrack span {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.ribbonTrack i {
+  font-style: normal;
+  opacity: 0.6;
+}
+.ribbon:hover .ribbonTrack {
+  animation-play-state: paused;
+}
+.skillGroups {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.skillGroup {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.skillGroup p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--me);
+}
+.skillGroup div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------ education */
+
+.eduGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.edu {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.edu img {
+  margin-bottom: 10px;
+}
+.edu h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 800;
+}
+.edu p {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+}
+.edu .eduMeta {
+  color: var(--me);
+  font-weight: 700;
+  font-size: 14px;
+}
+.certs {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.certs li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  font-weight: 600;
+}
+.certs a:hover {
+  color: var(--me);
+  text-decoration: underline;
+}
+.certs time {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------ team */
+
+.team {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+.mate {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  transition:
+    transform 0.25s var(--ease),
+    border-color 0.25s;
+}
+.mate:hover {
+  transform: translateY(-3px);
+  border-color: var(--mate);
+}
+.mate > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.mate b {
+  display: block;
+  font-family: var(--display);
+  font-size: 17px;
+}
+.mate small {
+  color: var(--ink-3);
+}
+.mate i {
+  font-style: normal;
+  color: var(--mate);
+  font-weight: 800;
+  transition: transform 0.25s var(--ease);
+}
+.mate:hover i {
+  transform: translateX(4px);
+}
+.mateInitials {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--mate) 12%, var(--surface));
+  color: var(--mate);
+  font-family: var(--display);
+  font-weight: 800;
+}
+
+/* ------------------------------------------------------------ narrow phones */
+
+@media (max-width: 520px) {
+  .tall {
+    aspect-ratio: 0.78;
+  }
+  .node {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .node svg,
+  .node > i {
+    width: 18px !important;
+    height: 18px !important;
+  }
+  .token,
+  .term {
+    display: none;
+  }
+  .chip {
+    font-size: 12px;
+    padding: 6px 11px;
+  }
+  .post {
+    font-size: 13px;
+  }
+  .stamp {
+    font-size: 10.5px;
+    right: 8px;
+  }
+  .shield {
+    bottom: 0;
+    width: 50px;
+    height: 50px;
+    border-radius: 16px;
+  }
+}
+
+/* ------------------------------------------------------------ motion */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translateY(-10px) rotate(var(--r, 0deg));
+  }
+}
+@keyframes flow {
+  to {
+    stroke-dashoffset: -64;
+  }
+}
+@keyframes ripple {
+  from {
+    transform: scale(0.7);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(30px) rotate(6deg) scale(0.94);
+  }
+}
+@keyframes type {
+  0%,
+  6% {
+    width: 0;
+  }
+  30%,
+  88% {
+    width: calc(var(--n) * 1ch);
+  }
+  100% {
+    width: 0;
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+/* The cursor glides to Miss Austen's "Rent", presses it, and the toast says what happened. */
+@keyframes cursor {
+  0%,
+  12% {
+    left: 30%;
+    top: 90%;
+  }
+  40%,
+  62% {
+    left: var(--hit-x, 60%);
+    top: var(--hit-y, 60%);
+    scale: 1;
+  }
+  44% {
+    scale: 0.82;
+  }
+  100% {
+    left: 30%;
+    top: 90%;
+  }
+}
+@keyframes press {
+  0%,
+  42% {
+    background: transparent;
+    color: var(--ink);
+  }
+  44%,
+  70% {
+    background: var(--me);
+    color: var(--accent-ink);
+    border-color: var(--me);
+  }
+  80%,
+  100% {
+    background: transparent;
+    color: var(--ink);
+  }
+}
+@keyframes toast {
+  0%,
+  44% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  50%,
+  76% {
+    opacity: 1;
+    transform: none;
+  }
+  84%,
+  100% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes stamp {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translateY(-50%) scale(1.8) rotate(-12deg);
+  }
+  48%,
+  86% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1) rotate(-6deg);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scale(1) rotate(-6deg);
+  }
+}
+@keyframes sweep {
+  0% {
+    top: 0;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  45% {
+    top: 100%;
+    opacity: 1;
+  }
+  50%,
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------ the printed résumé */
+
+.sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm 13mm;
+  }
+  .root {
+    min-height: 0;
+    overflow: visible;
+    background: transparent;
+  }
+  .screen {
+    display: none !important;
+  }
+  .sheet {
+    display: block;
+    color: var(--ink);
+    font-family: var(--font-figtree), Arial, sans-serif;
+    font-size: 9.1pt;
+    line-height: 1.34;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .sheet ul {
+    margin: 1px 0 3px;
+    padding-left: 14px;
+    list-style: disc;
+  }
+  .sheet li {
+    margin: 1px 0;
+  }
+  .sheetHead {
+    text-align: center;
+  }
+  .sheetHead h1 {
+    margin: 0;
+    font-family: var(--display);
+    font-size: 22pt;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    color: var(--me);
+  }
+  .sheetRole {
+    margin: 1px 0 0;
+    font-weight: 700;
+  }
+  .sheetContact {
+    margin: 2px 0 0;
+    color: var(--ink-2);
+    font-size: 9pt;
+  }
+  .sheetSummary {
+    margin: 8px 0 0;
+  }
+  .sheetPart {
+    margin-top: 6px;
+    break-inside: avoid;
+  }
+  .sheetPart h2 {
+    margin: 0 0 4px;
+    padding-bottom: 2px;
+    border-bottom: 1.5px solid var(--me);
+    font-size: 10.5pt;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--me);
+  }
+  .sheetRow {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 3px 0 0;
+  }
+  .sheetRow i {
+    flex: none;
+    padding-right: 1px;
+    color: var(--ink-2);
+  }
+  .sheetNote {
+    margin: 2px 0 0;
+    font-style: italic;
+    color: var(--ink-2);
+  }
+  .sheetSkill {
+    margin: 1px 0;
+  }
+  .sheetFoot {
+    margin: 8px 0 0;
+    text-align: center;
+    font-size: 8pt;
+    color: var(--ink-3);
+  }
+}

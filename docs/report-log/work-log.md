@@ -251,3 +251,14 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
   orange look); its colours became palette getters instead of compile-time constants.
 - 21 Dec: the centre of both apps' bottom bars became the app's own mark (the A and its small icon, no outline
   or background), drawn by a new shared widget, AltLogoGlyph.
+
+### 2026-12-21: the team's portfolio pages
+
+- From the three CVs, each member got a portfolio page under the showcase (`/project/team/<name>`): their part of
+  The ALT Ecosystem (modules and what they built), experience, projects, skills and education, in the showcase's
+  light theme with one colour per person.
+- Each page opens on a moving picture of that person's part, drawn in SVG and CSS like the app download pages: ALT
+  Core's services with requests flowing through them, ALTAR's store with a cursor renting an AI, ALTERA's feed with a
+  comment blocked by moderation. All motion stops for people who ask for reduced motion.
+- "Print résumé" prints a separate one-page A4 résumé built from the same data, so the screen design can stay
+  playful while the paper stays plain. Phone numbers were left off because the site and the repository are public.

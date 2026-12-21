@@ -522,6 +522,20 @@ input::-ms-clear {
   opacity: 1;
 }
 
+/* Paper doesn't move: printing shows every element in its final state (the portfolio's résumé, for one). */
+@media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  html,
+  body {
+    background: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
