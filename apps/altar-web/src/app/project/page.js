@@ -143,45 +143,24 @@ function Hero() {
   );
 }
 
-/** The team on the first screen (owner, 2026-12-22): a head and a name each, opening their page, ALT's orbit behind. */
+/** The team on the first screen (owner, 2026-12-22): profile icons in a column, each opening that person's page. */
 function Heads() {
   return (
-    <div className={s.stage}>
-      <Orbit />
-      <ul className={s.heads}>
-        {PEOPLE.map((m, n) => (
-          <li key={m.id} style={{ "--n": n }}>
-            <Link href={`/project/team/${m.id}`} className={s.person} style={{ "--head": `url(${m.head.src})` }}>
-              <span className={s.bust}>
-                <i aria-hidden="true" />
-                <img {...m.head} alt="" />
-              </span>
+    <ul className={s.heads}>
+      {PEOPLE.map((m, n) => (
+        <li key={m.id} style={{ "--n": n }}>
+          <Link href={`/project/team/${m.id}`} className={s.person}>
+            <span className={s.icon}>
+              <img {...m.head} alt="" />
+            </span>
+            <span>
               <b>{m.name}</b>
               <small>{m.role}</small>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** ALT's three platforms going round: plain SVG and CSS, no 3D library. */
-function Orbit() {
-  return (
-    <div className={s.orbit} aria-hidden="true">
-      <i className={s.ring} />
-      <i className={`${s.ring} ${s.ring2}`} />
-      <div className={s.spin}>
-        {PLATFORMS.map((p, n) => (
-          <span key={p.kind} className={s.moon} style={{ "--a": `${n * 120 - 90}deg`, "--c": `var(--${p.kind})` }}>
-            <span>
-              <BrandLogo kind={p.kind} className="h-full w-full" title="" />
             </span>
-          </span>
-        ))}
-      </div>
-    </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

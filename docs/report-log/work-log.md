@@ -284,3 +284,4 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **How the heads were made:** two with Z-Image Turbo (Apache 2.0) from a written description only, no photos or names; the third is the advert's AI-made sphere bust recoloured to match. Backgrounds were removed locally with ISNet. Each material stands for the person's part: slabs for ALT Core, round tokens for ALTAR, sound ripples for ALTERA.
 - **Design decisions:** white plaster with the page's one blue, not the members' own colours, so the main page keeps its look. The page states that the heads are AI-made and not portraits.
 - **Checked:** ESLint, `next build`, 1440, 1200, 900 and 320 px, hover and click.
+- **Revised the same day:** the owner wanted plain profile icons in a column, not busts, so the heads are now cropped into circles with the name and role beside each, and the platform orbit is gone from the first screen (the platforms follow in the next section).
