@@ -11,6 +11,18 @@
   color: var(--ink);
   overflow-x: clip;
 }
+/* the floating objects stand behind everything on the page */
+.floats {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.page > section,
+.page > footer {
+  position: relative;
+  z-index: 1;
+}
 .page ::selection {
   background: color-mix(in oklab, var(--accent) 25%, transparent);
 }
@@ -274,14 +286,6 @@
   box-shadow: 0 0 0 0 var(--accent);
   transition: box-shadow 0.25s var(--ease);
 }
-.icon img {
-  width: 100%;
-  height: 150%;
-  margin-top: 10%;
-  object-fit: contain;
-  object-position: top;
-  transition: transform 0.4s var(--ease);
-}
 .person b {
   display: block;
   font-family: var(--display);
@@ -303,9 +307,6 @@
   .person:hover .icon {
     box-shadow: 0 0 0 4px var(--accent);
   }
-  .person:hover .icon img {
-    transform: scale(1.06);
-  }
   .person:hover b {
     color: var(--accent);
   }
@@ -316,25 +317,109 @@
 
 /* ------------------------------------------------------------ how it works */
 
+/* wide: the words and the three platforms on the left, the orbit turning on the right */
+@media (min-width: 900px) {
+  .how {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1.1fr) minmax(0, 0.9fr);
+    column-gap: clamp(24px, 5vw, 72px);
+  }
+  .how .orbit {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+  }
+}
+/* the orbit: ALT in the middle, its platforms going round */
+.orbit {
+  position: relative;
+  width: min(100%, 440px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.ring {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  border: 1.5px dashed color-mix(in oklab, var(--ink-3) 45%, transparent);
+}
+.ring2 {
+  inset: 26%;
+  border-style: solid;
+  border-color: var(--line);
+  background: radial-gradient(circle, color-mix(in oklab, var(--accent) 10%, transparent), transparent 70%);
+}
+.core {
+  position: absolute;
+  inset: 37%;
+  color: var(--ink);
+}
+.spin {
+  position: absolute;
+  inset: 0;
+  animation: turn 48s linear infinite;
+}
+.moon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 19%;
+  aspect-ratio: 1;
+  margin: -9.5% 0 0 -9.5%;
+  transform: rotate(var(--a)) translateX(221%) rotate(calc(-1 * var(--a)));
+}
+.moon > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 18%;
+  border-radius: 28%;
+  background: var(--surface);
+  border: 1px solid color-mix(in oklab, var(--c) 30%, var(--line));
+  box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--c) 60%, transparent);
+  color: var(--ink);
+  animation: turn 48s linear infinite reverse;
+}
+.moon small {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--c);
+}
+.moon > span {
+  position: relative;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .platforms {
   display: grid;
   gap: 14px;
 }
-@media (min-width: 800px) {
-  .platforms {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
 .platform {
-  padding: 22px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  padding: 18px 20px;
   border-radius: 20px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-top: 3px solid var(--c);
   color: var(--ink);
 }
+.platform > svg {
+  grid-row: span 2;
+}
 .platform h3 {
-  margin: 14px 0 6px;
+  margin: 0 0 4px;
   font-family: var(--display);
   font-size: 22px;
   font-weight: 800;
@@ -508,12 +593,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.cvPhoto .cvHead {
-  height: 150%;
-  margin-top: 62%;
-  object-fit: contain;
-  object-position: top;
 }
 .cvBody {
   min-width: 0;
@@ -870,17 +949,9 @@
   height: min(420px, 115vw);
 }
 @media (max-width: 899px) {
-  .platform {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 14px;
-    padding: 16px 18px;
-  }
-  .platform > svg {
-    grid-row: span 2;
-  }
-  .platform h3 {
-    margin: 0 0 4px;
+  .orbit {
+    width: min(74%, 280px);
+    margin-bottom: 44px;
   }
   .numbers {
     grid-template-columns: repeat(3, minmax(0, 1fr));

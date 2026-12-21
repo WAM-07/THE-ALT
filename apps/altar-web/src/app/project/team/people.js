@@ -2,9 +2,8 @@
 // Only what the CVs say, plus each person's modules from the team's evaluation guide (docs/defense). Phone numbers
 // stay off: this page and this repository are public. `palette` picks the person's inks in globals.css (data-cv);
 // `design` is the page design they open in (team/designs, owner: a different one for each of us); `tagline` is the
-// headline some designs use, its last word set apart; `sheet` is the layout of their printed résumé; `head` is the
-// sculpture that stands for them on /project: AI-made and not a likeness, its material taken from their part (slabs
-// for ALT Core, round tokens for ALTAR, sound ripples for ALTERA).
+// headline some designs use, its last word set apart; `sheet` is the layout of their printed résumé; `look` is the
+// cartoon face that stands for them on /project (Face.js): a drawing, not a likeness.
 
 export const PEOPLE = [
   {
@@ -14,7 +13,7 @@ export const PEOPLE = [
     cvSlug: "cv-wamiq",
     scene: "core",
     palette: "wamiq",
-    head: { src: "/project/heads/wamiq.webp", width: 415, height: 800 },
+    look: { hair: "swept", extra: "glasses", wear: "hoodie", skin: ["#f3c6a0", "#d99a6c"], hairInk: ["#3b2a24", "#1a1210"], top: ["#4a7bff", "#1f49c9"] },
     design: "console",
     sheet: "classic",
     tagline: ["Building the core", "that holds it", "together"],
@@ -121,7 +120,7 @@ export const PEOPLE = [
     cvSlug: "cv-soban",
     scene: "market",
     palette: "soban",
-    head: { src: "/project/heads/soban.webp", width: 481, height: 800 },
+    look: { hair: "curly", extra: "headphones", wear: "crew", skin: ["#eebd95", "#cf8f62"], hairInk: ["#2c211f", "#120d0c"], top: ["#ffffff", "#cfd6e6"] },
     design: "store",
     sheet: "sidebar",
     tagline: ["Building markets", "people can", "trust"],
@@ -198,7 +197,7 @@ export const PEOPLE = [
     cvSlug: "cv-tayyab",
     scene: "social",
     palette: "tayyab",
-    head: { src: "/project/heads/tayyab.webp", width: 509, height: 800 },
+    look: { hair: "quiff", extra: null, wear: "hoodie", skin: ["#f6cdaa", "#dda076"], hairInk: ["#4a3428", "#20150f"], top: ["#3a4054", "#14161d"] },
     design: "agency",
     sheet: "banner",
     tagline: ["Building social", "spaces that stay", "safe"],

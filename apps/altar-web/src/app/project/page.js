@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import { BrandLogo } from "../../components/BrandLogo";
@@ -9,13 +10,18 @@ import {
   FileBlock,
   ItemActions,
   TopBar,
+  useGaze,
   useReveal,
   useShowcase,
   VideoBlock,
 } from "./parts";
+import Face from "./Face";
 import { PEOPLE } from "./team/people";
 import { TECH } from "./tech";
 import s from "./project.module.css";
+
+// three.js comes after the page itself, and only in the browser.
+const FloatScene = dynamic(() => import("../../components/skills/FloatScene"), { ssr: false });
 
 /**
  * The project showcase (owner, 2026-12-20): what the banner's QR code opens. Recruiters give it a glance, so it is
@@ -26,6 +32,7 @@ import s from "./project.module.css";
 export default function ProjectPage() {
   const { items } = useShowcase();
   const root = useReveal([items]);
+  useGaze();
   const all = items ?? [];
   const team = all.filter((i) => i.kind === "cv");
   const shared = all.filter((i) => i.kind === "video");
@@ -35,12 +42,13 @@ export default function ProjectPage() {
 
   return (
     <div data-theme="showcase" className={s.page} ref={root}>
+      <FloatScene className={s.floats} />
       <TopBar home film />
       <Hero />
       <Platforms />
 
       <section id="film" className={s.section}>
-        <Head kicker="Watch" title="See it working." />
+        <Head kicker="Watch" title="See it working." float="film" />
         <div className={media.length ? s.filmGrid : undefined} data-reveal>
           {videos.map((v) => (
             <figure key={v.id} className={s.filmMain}>
@@ -89,15 +97,15 @@ export default function ProjectPage() {
   );
 }
 
-/** The portfolio page and head of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
+/** The portfolio page and face of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
 const pageOf = (slug) => {
   const m = PEOPLE.find((p) => p.cvSlug === slug);
-  return m ? { portfolio: `/project/team/${m.id}`, head: m.head } : {};
+  return m ? { portfolio: `/project/team/${m.id}`, face: { id: m.id, look: m.look } } : {};
 };
 
-function Head({ kicker, title }) {
+function Head({ kicker, title, float }) {
   return (
-    <header className={s.head} data-reveal>
+    <header className={s.head} data-float={float} data-reveal>
       <p className={s.kicker}>{kicker}</p>
       <h2>{title}</h2>
     </header>
@@ -126,7 +134,7 @@ function Hero() {
             Try it live ↗
           </Link>
         </div>
-        <ul className={s.facts}>
+        <ul className={s.facts} data-float="facts">
           {NUMBERS.filter((n) => ["apps", "automated", "smart"].some((k) => n.label.includes(k))).map((n) => (
             <li key={n.label}>
               <b>
@@ -143,7 +151,7 @@ function Hero() {
   );
 }
 
-/** The team on the first screen (owner, 2026-12-22): profile icons in a column, each opening that person's page. */
+/** The team on the first screen (owner, 2026-12-22): faces in a column, each opening that person's page. */
 function Heads() {
   return (
     <ul className={s.heads}>
@@ -151,7 +159,7 @@ function Heads() {
         <li key={m.id} style={{ "--n": n }}>
           <Link href={`/project/team/${m.id}`} className={s.person}>
             <span className={s.icon}>
-              <img {...m.head} alt="" />
+              <Face id={m.id} look={m.look} n={n} />
             </span>
             <span>
               <b>{m.name}</b>
@@ -164,21 +172,47 @@ function Heads() {
   );
 }
 
-/** The three platforms and what joins them, in one row. */
+/** ALT at the centre, its three platforms going round it: plain SVG and CSS, no 3D library. */
+function Orbit() {
+  return (
+    <div className={s.orbit} aria-hidden="true" data-float="orbit" data-reveal>
+      <i className={s.ring} />
+      <i className={`${s.ring} ${s.ring2}`} />
+      <div className={s.core}>
+        <BrandLogo kind="alt" className="h-full w-full" title="" />
+      </div>
+      <div className={s.spin}>
+        {PLATFORMS.map((p, n) => (
+          <span key={p.kind} className={s.moon} style={{ "--a": `${n * 120 - 90}deg`, "--c": `var(--${p.kind})` }}>
+            <span>
+              <BrandLogo kind={p.kind} className="h-full w-full" title="" />
+              <small>{p.name}</small>
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The three platforms, what joins them, and the orbit beside them. */
 function Platforms() {
   return (
     <section id="how" className={s.section}>
-      <Head kicker="How it works" title="One AI. Three places to live." />
-      <div className={s.platforms}>
-        {PLATFORMS.map((p, n) => (
-          <article key={p.kind} className={s.platform} style={{ "--c": `var(--${p.kind})`, "--i": n }} data-reveal>
-            <BrandLogo kind={p.kind} className="h-11 w-11" title="" />
-            <h3>
-              {p.name} <small>{p.what}</small>
-            </h3>
-            <p>{p.line}</p>
-          </article>
-        ))}
+      <div className={s.how}>
+        <Head kicker="How it works" title="One AI. Three places to live." />
+        <Orbit />
+        <div className={s.platforms}>
+          {PLATFORMS.map((p, n) => (
+            <article key={p.kind} className={s.platform} style={{ "--c": `var(--${p.kind})`, "--i": n }} data-reveal>
+              <BrandLogo kind={p.kind} className="h-11 w-11" title="" />
+              <h3>
+                {p.name} <small>{p.what}</small>
+              </h3>
+              <p>{p.line}</p>
+            </article>
+          ))}
+        </div>
       </div>
       <p className={s.coreLine} data-reveal>
         <BrandLogo kind="alt" className="h-6 w-6" title="" />
@@ -304,7 +338,7 @@ function Ending({ more }) {
           ))}
         </div>
         <p className={s.fine}>
-          {PROJECT.name} · {PROJECT.university} · {PROJECT.kind} · The heads are AI-made sculptures, not portraits.
+          {PROJECT.name} · {PROJECT.university} · {PROJECT.kind} · The faces are drawings, not portraits.
         </p>
       </div>
     </footer>

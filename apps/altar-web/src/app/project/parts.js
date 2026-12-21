@@ -5,6 +5,7 @@ import { BrandLogo } from "../../components/BrandLogo";
 import { useAuth } from "../../contexts/AuthContext";
 import { showcase } from "../../lib/alt";
 import { KIND_LABEL, PROJECT } from "./content";
+import Face from "./Face";
 import s from "./project.module.css";
 
 /** The published showcase items, loaded once. `items` is null while loading. */
@@ -45,6 +46,46 @@ export function useReveal(deps = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return root;
+}
+
+/** Turns the eyes of every face on the page to the mouse; without one (phones) they glance about. */
+export function useGaze() {
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    let at = null;
+    let glance = 0;
+    const look = () => {
+      frame = 0;
+      for (const f of document.querySelectorAll("[data-face]")) {
+        let x = Math.random() * 2 - 1;
+        let y = Math.random() * 1.2 - 0.6;
+        if (at) {
+          const r = f.getBoundingClientRect();
+          x = at.x - (r.x + r.width / 2);
+          y = at.y - (r.y + r.height / 2);
+          const far = Math.max(140, Math.hypot(x, y));
+          x /= far;
+          y /= far;
+        }
+        f.style.setProperty("--ex", x.toFixed(2));
+        f.style.setProperty("--ey", y.toFixed(2));
+      }
+    };
+    const onMove = (e) => {
+      if (e.pointerType !== "mouse") return;
+      at = { x: e.clientX, y: e.clientY };
+      clearInterval(glance);
+      if (!frame) frame = requestAnimationFrame(look);
+    };
+    glance = setInterval(look, 2400);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      clearInterval(glance);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onMove);
+    };
+  }, []);
 }
 
 /** A YouTube, Vimeo or Google Drive link as an address that plays inside the page; null for anything else. */
@@ -124,7 +165,7 @@ const initials = (name) =>
 
 /** A team member's card: photo (or initials), name, role, their portfolio, CV and links. `slug` null: no showcase
  * item yet (the member's CV is added in the Command Centre). `portfolio`: their page at /project/team/<id>. */
-export function CvCard({ item, portfolio = null, head = null }) {
+export function CvCard({ item, portfolio = null, face = null }) {
   const cv = item.file?.url || item.url;
   const page = portfolio || (item.slug ? `/project/${item.slug}` : null);
   return (
@@ -132,8 +173,8 @@ export function CvCard({ item, portfolio = null, head = null }) {
       <div className={s.cvPhoto}>
         {item.cover ? (
           <img src={item.cover} alt={item.title} loading="lazy" />
-        ) : head ? (
-          <img {...head} alt="" className={s.cvHead} loading="lazy" />
+        ) : face ? (
+          <Face id={`card-${face.id}`} look={face.look} />
         ) : (
           <span aria-hidden="true">{initials(item.title)}</span>
         )}

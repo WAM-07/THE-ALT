@@ -292,3 +292,10 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **Done:** a drawing for each skill group on its story bubble and in the middle of the opened story, the logos of the group's tools around it, and an icon beside every skill's name.
 - **Design decisions:** one colour per story, so the logos sit with the person's palette. Where Simple Icons has no logo, a plain drawing of what the tool does stands in, so no logo is invented. Very short screens keep only the middle drawing.
 - **Checked:** ESLint, `next build`, all 16 stories at 420 and 320 px.
+
+### 2026-12-22 (evening): animated faces, the orbit and floating objects on /project
+
+- **Asked:** animated profile faces instead of the sculpted heads, the rotating animation back somewhere, and floating animated objects like ALTAR's website.
+- **Done:** three original cartoon faces in SVG with their own idle life (breathing, blinking, a small sway), eyes that follow the mouse and a grin on hover; the platform orbit beside the "Three places to live" cards; a three.js layer behind the page with tokens, hexagons, rings, coins, speech bubbles and beads at different depths.
+- **Design decisions:** the 3D layer is one transparent canvas fixed behind the page, so one renderer serves the whole scroll; edge objects are placed from the page margin's real width, and on phones each is pinned to a known empty spot, so nothing floats behind text. It loads after the page, so the first view is not held up, and all movement stops for reduced motion.
+- **Checked:** ESLint, `next build`, 320 to 1440 px, hover and click.

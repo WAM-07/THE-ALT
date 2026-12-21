@@ -1,0 +1,82 @@
+/* The faces' life of their own: breathing, a small sway, a glance and a blink, each face on its own clock. */
+.face {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.face g {
+  transform-box: view-box;
+}
+.body {
+  transform-origin: 100px 200px;
+  animation: breathe 4.2s calc(var(--n) * -1.3s) ease-in-out infinite;
+}
+.head {
+  transform-origin: 100px 150px;
+  animation: sway 6.5s calc(var(--n) * -2.1s) ease-in-out infinite;
+}
+.eyes {
+  transform-origin: 100px 95px;
+  animation: blink 5.3s calc(var(--n) * 1.4s + 0.8s) infinite;
+}
+.gaze {
+  transform: translate(calc(var(--ex, 0) * 2.6px), calc(var(--ey, 0) * 2.8px));
+  transition: transform 0.12s ease-out;
+}
+.brows {
+  transition: transform 0.25s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.smile,
+.grin {
+  transition: opacity 0.15s;
+}
+.grin {
+  opacity: 0;
+}
+:is(a, article):hover > * > .face .brows,
+a:focus-visible > * > .face .brows {
+  transform: translateY(-4px);
+}
+:is(a, article):hover > * > .face .smile,
+a:focus-visible > * > .face .smile {
+  opacity: 0;
+}
+:is(a, article):hover > * > .face .grin,
+a:focus-visible > * > .face .grin {
+  opacity: 1;
+}
+:is(a, article):hover > * > .face .head {
+  animation: nod 0.7s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes breathe {
+  50% {
+    transform: scaleY(1.018);
+  }
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-2.2deg);
+  }
+  50% {
+    transform: rotate(2.2deg) translateY(1.5px);
+  }
+}
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes nod {
+  35% {
+    transform: rotate(-5deg) translateY(4px);
+  }
+  70% {
+    transform: rotate(3deg);
+  }
+}
