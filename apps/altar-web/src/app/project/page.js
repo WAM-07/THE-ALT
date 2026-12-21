@@ -71,8 +71,8 @@ export default function ProjectPage() {
           {items === null
             ? TEAM.map((n) => <div key={n} className={`${s.cv} ${s.skeleton}`} />)
             : team.length
-              ? team.map((item) => <CvCard key={item.id} item={item} portfolio={portfolioOf(item.slug)} />)
-              : PEOPLE.map((m) => <CvCard key={m.id} item={{ title: m.name, subtitle: m.role, slug: null, links: [] }} portfolio={`/project/team/${m.id}`} />)}
+              ? team.map((item) => <CvCard key={item.id} item={item} {...pageOf(item.slug)} />)
+              : PEOPLE.map((m) => <CvCard key={m.id} item={{ title: m.name, subtitle: m.role, slug: null, links: [] }} {...pageOf(m.cvSlug)} />)}
         </div>
         <p className={s.mentor} data-reveal>
           <img src="/project/comsats.png" alt="" width={36} height={36} />
@@ -89,10 +89,10 @@ export default function ProjectPage() {
   );
 }
 
-/** The portfolio page of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
-const portfolioOf = (slug) => {
+/** The portfolio page and head of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
+const pageOf = (slug) => {
   const m = PEOPLE.find((p) => p.cvSlug === slug);
-  return m ? `/project/team/${m.id}` : null;
+  return m ? { portfolio: `/project/team/${m.id}`, head: m.head } : {};
 };
 
 function Head({ kicker, title }) {
@@ -138,26 +138,45 @@ function Hero() {
           ))}
         </ul>
       </div>
-      <Orbit />
+      <Heads />
     </section>
   );
 }
 
-/** ALT at the centre, its three platforms going round it: plain SVG and CSS, no 3D library. */
+/** The team on the first screen (owner, 2026-12-22): a head and a name each, opening their page, ALT's orbit behind. */
+function Heads() {
+  return (
+    <div className={s.stage}>
+      <Orbit />
+      <ul className={s.heads}>
+        {PEOPLE.map((m, n) => (
+          <li key={m.id} style={{ "--n": n }}>
+            <Link href={`/project/team/${m.id}`} className={s.person} style={{ "--head": `url(${m.head.src})` }}>
+              <span className={s.bust}>
+                <i aria-hidden="true" />
+                <img {...m.head} alt="" />
+              </span>
+              <b>{m.name}</b>
+              <small>{m.role}</small>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** ALT's three platforms going round: plain SVG and CSS, no 3D library. */
 function Orbit() {
   return (
     <div className={s.orbit} aria-hidden="true">
       <i className={s.ring} />
       <i className={`${s.ring} ${s.ring2}`} />
-      <div className={s.core}>
-        <BrandLogo kind="alt" className="h-full w-full" title="" />
-      </div>
       <div className={s.spin}>
         {PLATFORMS.map((p, n) => (
           <span key={p.kind} className={s.moon} style={{ "--a": `${n * 120 - 90}deg`, "--c": `var(--${p.kind})` }}>
             <span>
               <BrandLogo kind={p.kind} className="h-full w-full" title="" />
-              <small>{p.name}</small>
             </span>
           </span>
         ))}
@@ -306,7 +325,7 @@ function Ending({ more }) {
           ))}
         </div>
         <p className={s.fine}>
-          {PROJECT.name} · {PROJECT.university} · {PROJECT.kind}
+          {PROJECT.name} · {PROJECT.university} · {PROJECT.kind} · The heads are AI-made sculptures, not portraits.
         </p>
       </div>
     </footer>

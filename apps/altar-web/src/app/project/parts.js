@@ -124,7 +124,7 @@ const initials = (name) =>
 
 /** A team member's card: photo (or initials), name, role, their portfolio, CV and links. `slug` null: no showcase
  * item yet (the member's CV is added in the Command Centre). `portfolio`: their page at /project/team/<id>. */
-export function CvCard({ item, portfolio = null }) {
+export function CvCard({ item, portfolio = null, head = null }) {
   const cv = item.file?.url || item.url;
   const page = portfolio || (item.slug ? `/project/${item.slug}` : null);
   return (
@@ -132,6 +132,8 @@ export function CvCard({ item, portfolio = null }) {
       <div className={s.cvPhoto}>
         {item.cover ? (
           <img src={item.cover} alt={item.title} loading="lazy" />
+        ) : head ? (
+          <img {...head} alt="" className={s.cvHead} loading="lazy" />
         ) : (
           <span aria-hidden="true">{initials(item.title)}</span>
         )}

@@ -2,7 +2,9 @@
 // Only what the CVs say, plus each person's modules from the team's evaluation guide (docs/defense). Phone numbers
 // stay off: this page and this repository are public. `palette` picks the person's inks in globals.css (data-cv);
 // `design` is the page design they open in (team/designs, owner: a different one for each of us); `tagline` is the
-// headline some designs use, its last word set apart; `sheet` is the layout of their printed résumé.
+// headline some designs use, its last word set apart; `sheet` is the layout of their printed résumé; `head` is the
+// sculpture that stands for them on /project: AI-made and not a likeness, its material taken from their part (slabs
+// for ALT Core, round tokens for ALTAR, sound ripples for ALTERA).
 
 export const PEOPLE = [
   {
@@ -12,6 +14,7 @@ export const PEOPLE = [
     cvSlug: "cv-wamiq",
     scene: "core",
     palette: "wamiq",
+    head: { src: "/project/heads/wamiq.webp", width: 415, height: 800 },
     design: "console",
     sheet: "classic",
     tagline: ["Building the core", "that holds it", "together"],
@@ -118,6 +121,7 @@ export const PEOPLE = [
     cvSlug: "cv-soban",
     scene: "market",
     palette: "soban",
+    head: { src: "/project/heads/soban.webp", width: 481, height: 800 },
     design: "store",
     sheet: "sidebar",
     tagline: ["Building markets", "people can", "trust"],
@@ -194,6 +198,7 @@ export const PEOPLE = [
     cvSlug: "cv-tayyab",
     scene: "social",
     palette: "tayyab",
+    head: { src: "/project/heads/tayyab.webp", width: 509, height: 800 },
     design: "agency",
     sheet: "banner",
     tagline: ["Building social", "spaces that stay", "safe"],

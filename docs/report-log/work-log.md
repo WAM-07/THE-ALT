@@ -276,3 +276,11 @@ tested. Status of everything: `PROGRESS.md` → "Road to 100%". Models: `ml-mode
 - **Done:** six page designs built from the same data (`people.js`): Console (code editor and terminal), Store (boxed figure and product page), Agency (after the sample image), Feed (social profile with stories), Broadsheet (newspaper with a crossword made from the person's skills) and Poster (the earlier page). Each member has a default and the theme button offers all six. Three printed résumé layouts. The film plays on `/project` from YouTube's privacy-enhanced player.
 - **Design decisions:** each default follows the person's part of the project: the editor for ALT Core, the shop for ALTAR, the studio for the public face of ALTERA. A design sets layout, type and surfaces; the person's inks stay the same in all of them, so a page is still recognisably theirs. The store shows no prices, ratings or reviews, and likes are not counted, because those would be invented numbers.
 - **Checked:** ESLint, `next build`, headless Chrome at 1440 px and 320 px for all six (no sideways scroll or console errors), the story, shortlist, terminal and theme menu, and the print layouts (one A4 page each).
+
+### 2026-12-22: the team's heads on the first screen of /project
+
+- **Asked:** a clickable silhouette of the team on the right, with AI-generated profile heads and names.
+- **Done:** three sculpted heads beside the project's name, each linking to that person's portfolio page, with the platform orbit moved behind them; the same heads on the team cards in place of initials.
+- **How the heads were made:** two with Z-Image Turbo (Apache 2.0) from a written description only, no photos or names; the third is the advert's AI-made sphere bust recoloured to match. Backgrounds were removed locally with ISNet. Each material stands for the person's part: slabs for ALT Core, round tokens for ALTAR, sound ripples for ALTERA.
+- **Design decisions:** white plaster with the page's one blue, not the members' own colours, so the main page keeps its look. The page states that the heads are AI-made and not portraits.
+- **Checked:** ESLint, `next build`, 1440, 1200, 900 and 320 px, hover and click.
