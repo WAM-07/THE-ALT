@@ -10,6 +10,14 @@ export const PROJECT = {
   repo: "https://github.com/WAM-07/THE-ALT",
 };
 
+/** The project's film (owner, 2026-12-21). A video added in the Command Centre's Showcase takes its place. */
+export const FILM = {
+  id: "film",
+  title: "The ALT Ecosystem: the film",
+  subtitle: "ALTER, ALTAR and ALTERA, working together",
+  url: "https://youtu.be/slZreJBTFas",
+};
+
 /** The three platforms, one line each: the whole idea at a glance. */
 export const PLATFORMS = [
   { kind: "alter", name: "ALTER", what: "Phone app", line: "Create, train and talk to your AI. It learns only from what you choose to share." },

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { BrandLogo } from "../../components/BrandLogo";
-import { CORE_LINE, MODELS, NUMBERS, PLATFORMS, PROJECT, TEAM } from "./content";
+import { CORE_LINE, FILM, MODELS, NUMBERS, PLATFORMS, PROJECT, TEAM } from "./content";
 import {
   AdminEdit,
   CvCard,
@@ -28,44 +28,42 @@ export default function ProjectPage() {
   const root = useReveal([items]);
   const all = items ?? [];
   const team = all.filter((i) => i.kind === "cv");
-  const videos = all.filter((i) => i.kind === "video");
+  const shared = all.filter((i) => i.kind === "video");
+  const videos = shared.length ? shared : [FILM];
   const media = all.filter((i) => i.kind === "poster" || i.kind === "document");
   const more = all.filter((i) => i.kind === "folder" || i.kind === "link");
-  const film = videos.length > 0 || media.length > 0;
 
   return (
     <div data-theme="showcase" className={s.page} ref={root}>
-      <TopBar home film={film} />
-      <Hero film={film} />
+      <TopBar home film />
+      <Hero />
       <Platforms />
 
-      {film && (
-        <section id="film" className={s.section}>
-          <Head kicker="Watch" title="See it working." />
-          <div className={videos.length && media.length ? s.filmGrid : s.filmOne} data-reveal>
-            {videos.map((v) => (
-              <figure key={v.id} className={s.filmMain}>
-                <VideoBlock item={v} />
-                <figcaption>
-                  <b>{v.title}</b>
-                  {v.subtitle && <span>{v.subtitle}</span>}
-                </figcaption>
-              </figure>
-            ))}
-            {media.map((m) => (
-              <figure key={m.id} className={s.filmSide}>
-                <FileBlock item={m} />
-                <figcaption>
-                  <Link href={`/project/${m.slug}`}>
-                    <b>{m.title}</b>
-                  </Link>
-                  <ItemActions item={m} />
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
-      )}
+      <section id="film" className={s.section}>
+        <Head kicker="Watch" title="See it working." />
+        <div className={media.length ? s.filmGrid : undefined} data-reveal>
+          {videos.map((v) => (
+            <figure key={v.id} className={s.filmMain}>
+              <VideoBlock item={v} />
+              <figcaption>
+                <b>{v.title}</b>
+                {v.subtitle && <span>{v.subtitle}</span>}
+              </figcaption>
+            </figure>
+          ))}
+          {media.map((m) => (
+            <figure key={m.id} className={s.filmSide}>
+              <FileBlock item={m} />
+              <figcaption>
+                <Link href={`/project/${m.slug}`}>
+                  <b>{m.title}</b>
+                </Link>
+                <ItemActions item={m} />
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
 
       <section id="team" className={s.section}>
         <Head kicker="The team" title="The people who built it." />
@@ -73,8 +71,8 @@ export default function ProjectPage() {
           {items === null
             ? TEAM.map((n) => <div key={n} className={`${s.cv} ${s.skeleton}`} />)
             : team.length
-              ? team.map((item) => <CvCard key={item.id} item={item} portfolio={portfolioOf(item.slug)?.href} palette={portfolioOf(item.slug)?.palette} />)
-              : PEOPLE.map((m) => <CvCard key={m.id} item={{ title: m.name, subtitle: m.role, slug: null, links: [] }} portfolio={`/project/team/${m.id}`} palette={m.palette} />)}
+              ? team.map((item) => <CvCard key={item.id} item={item} portfolio={portfolioOf(item.slug)} />)
+              : PEOPLE.map((m) => <CvCard key={m.id} item={{ title: m.name, subtitle: m.role, slug: null, links: [] }} portfolio={`/project/team/${m.id}`} />)}
         </div>
         <p className={s.mentor} data-reveal>
           <img src="/project/comsats.png" alt="" width={36} height={36} />
@@ -91,10 +89,10 @@ export default function ProjectPage() {
   );
 }
 
-/** The portfolio page and inks of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
+/** The portfolio page of the person whose CV this showcase item is (cv-wamiq, cv-soban, cv-tayyab). */
 const portfolioOf = (slug) => {
   const m = PEOPLE.find((p) => p.cvSlug === slug);
-  return m ? { href: `/project/team/${m.id}`, palette: m.palette } : null;
+  return m ? `/project/team/${m.id}` : null;
 };
 
 function Head({ kicker, title }) {
@@ -107,7 +105,7 @@ function Head({ kicker, title }) {
 }
 
 /** The first screen: everything a glance needs, and the way in. */
-function Hero({ film }) {
+function Hero() {
   return (
     <section className={s.hero}>
       <div className={s.heroText}>
@@ -118,14 +116,12 @@ function Hero({ film }) {
         <h1>{PROJECT.name}</h1>
         <p className={s.lede}>{PROJECT.line}</p>
         <div className={s.ctas}>
-          <a href={film ? "#film" : "#team"} className={s.btnPrimary}>
-            {film ? "Watch the film" : "Meet the team"}
+          <a href="#film" className={s.btnPrimary}>
+            Watch the film
           </a>
-          {film && (
-            <a href="#team" className={s.btnGhost}>
-              Meet the team
-            </a>
-          )}
+          <a href="#team" className={s.btnGhost}>
+            Meet the team
+          </a>
           <Link href="/" className={s.btnGhost}>
             Try it live ↗
           </Link>
